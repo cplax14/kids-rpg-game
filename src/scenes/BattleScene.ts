@@ -1588,7 +1588,8 @@ export class BattleScene extends Phaser.Scene {
       ? (attacker?.abilities.find((a) => a.abilityId === action.abilityId) ?? null)
       : null
 
-    const plan = selectBattleEffect(ability, result, target.stats.currentHp)
+    const hit = result.targetResults.find((r) => r.targetId === targetId) ?? result
+    const plan = selectBattleEffect(ability, hit, target.stats.currentHp)
     if (!plan) return Promise.resolve()
 
     return playBattleEffect(
@@ -1596,7 +1597,7 @@ export class BattleScene extends Phaser.Scene {
         scene: this,
         attacker: this.findSprite(action.actorId),
         target: targetSprite,
-        damage: result.damage,
+        damage: hit.damage,
       },
       plan,
     )

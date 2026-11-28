@@ -508,39 +508,6 @@ export class BattleHUD {
     this.elements.messageBox.setVisible(false)
   }
 
-  showDamageNumber(x: number, y: number, amount: number, isCritical: boolean): void {
-    const color = isCritical ? '#ffd54f' : '#ffffff'
-    const size = isCritical ? '28px' : '22px'
-    const text = this.scene.add.text(x, y, `-${amount}`, {
-      fontFamily: 'Arial Black, Arial, sans-serif',
-      fontSize: size,
-      color,
-      stroke: '#000000',
-      strokeThickness: 3,
-    })
-    text.setOrigin(0.5)
-    text.setDepth(DEPTH.UI + 5)
-
-    // Float up slightly while fully visible
-    this.scene.tweens.add({
-      targets: text,
-      y: y - 30,
-      duration: 600,
-      ease: 'Power1',
-    })
-
-    // Then fade out after a delay
-    this.scene.tweens.add({
-      targets: text,
-      y: y - 70,
-      alpha: 0,
-      delay: 600,
-      duration: 800,
-      ease: 'Power2',
-      onComplete: () => text.destroy(),
-    })
-  }
-
   showHealNumber(x: number, y: number, amount: number): void {
     const text = this.scene.add.text(x, y, `+${amount}`, {
       fontFamily: 'Arial Black, Arial, sans-serif',
