@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, COLORS, TEXT_STYLES } from '../config'
 import { BATTLE_SPRITE_ICONS } from '../config/spriteMapping'
+import { preloadBattleFx, createBattleFxAnims } from '../ui/animations/BattleEffects'
 
 export class PreloaderScene extends Phaser.Scene {
   private revealsComplete = false
@@ -20,6 +21,7 @@ export class PreloaderScene extends Phaser.Scene {
     this.loadingComplete = true
     this.createPlayerAnimations()
     this.createNPCAnimations()
+    createBattleFxAnims(this)
     this.tryTransition()
   }
 
@@ -380,6 +382,9 @@ export class PreloaderScene extends Phaser.Scene {
     // Item icons
     this.load.image('item-coin', 'assets/ninja-adventure/items/gold-coin.png')
     this.load.image('item-heart', 'assets/ninja-adventure/items/heart.png')
+
+    // Battle attack effect strips (32x32 frames)
+    preloadBattleFx(this)
   }
 
   private loadAudioAssets(): void {

@@ -49,6 +49,8 @@ import { addToSquad, applyPostBattleBond, isSquadFull } from '../systems/SquadSy
 import { discoverSpecies, discoverMultipleSpecies } from '../systems/BestiarySystem'
 import { getSquadMonsterAction } from '../systems/SquadAI'
 import { playCaptureAnimation } from '../ui/animations/CaptureAnimation'
+import { playBattleEffect } from '../ui/animations/BattleEffects'
+import { selectBattleEffect } from '../ui/animations/battleEffectPlan'
 import { requiresTargetSelection, getValidTargets } from '../systems/TargetingSystem'
 import type { TargetPosition } from '../ui/hud/TargetSelector'
 
@@ -1488,15 +1490,16 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Animate attack
+    let attackAnimation: Promise<void> = Promise.resolve()
     if (result.damage > 0 && action.targetId) {
-      this.animateAttack(action.actorId, action.targetId, result)
+      attackAnimation = this.animateAttack(action, action.targetId, result)
 
       // Check if we should show capture hint (first battle only)
       this.checkAndShowCaptureHint(action.targetId)
     }
 
-    // Show message
-    this.hud.showMessage(result.message).then(() => {
+    // Show message; the next turn waits for both the message and the animation
+    Promise.all([this.hud.showMessage(result.message), attackAnimation]).then(() => {
       this.hud.updatePlayerStats(this.battle.playerSquad)
       this.hud.updateEnemyStats(this.battle.enemySquad, this.isBossBattle)
 
@@ -1575,54 +1578,33 @@ export class BattleScene extends Phaser.Scene {
     })
   }
 
-  private animateAttack(attackerId: string, targetId: string, result: ActionResult): void {
+  private animateAttack(
+    action: BattleAction,
+    targetId: string,
+    result: ActionResult,
+  ): Promise<void> {
     const targetSprite = this.findSprite(targetId)
-    if (!targetSprite) return
-
-    // Play hit SFX
-    playSfx(SFX_KEYS.ATTACK_HIT)
-
-    // Flash the target
-    this.tweens.add({
-      targets: targetSprite,
-      alpha: 0.2,
-      duration: 100,
-      yoyo: true,
-      repeat: 2,
-    })
-
-    // Shake the target
-    const origX = targetSprite.x
-    this.tweens.add({
-      targets: targetSprite,
-      x: origX + 8,
-      duration: 50,
-      yoyo: true,
-      repeat: 3,
-      onComplete: () => {
-        targetSprite.setX(origX)
-      },
-    })
-
-    // Show damage number
-    if (result.damage > 0) {
-      this.hud.showDamageNumber(targetSprite.x, targetSprite.y - 40, result.damage, result.isCritical)
-    }
-
-    // Check if target KO'd
     const target = this.findCurrentCombatant(targetId)
-    if (target && target.stats.currentHp <= 0) {
-      playSfx(SFX_KEYS.MONSTER_FAINT)
-      this.time.delayedCall(300, () => {
-        this.tweens.add({
-          targets: targetSprite,
-          alpha: 0,
-          scaleY: 0,
-          duration: 500,
-          ease: 'Power2',
-        })
-      })
-    }
+    if (!targetSprite || !target) return Promise.resolve()
+
+    const attacker = this.findCurrentCombatant(action.actorId)
+    const ability = action.abilityId
+      ? (attacker?.abilities.find((a) => a.abilityId === action.abilityId) ?? null)
+      : null
+
+    const hit = result.targetResults.find((r) => r.targetId === targetId) ?? result
+    const plan = selectBattleEffect(ability, hit, target.stats.currentHp)
+    if (!plan) return Promise.resolve()
+
+    return playBattleEffect(
+      {
+        scene: this,
+        attacker: this.findSprite(action.actorId),
+        target: targetSprite,
+        damage: hit.damage,
+      },
+      plan,
+    )
   }
 
   private handleVictory(): void {
