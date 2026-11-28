@@ -1578,7 +1578,11 @@ export class BattleScene extends Phaser.Scene {
     })
   }
 
-  private animateAttack(action: BattleAction, targetId: string, result: ActionResult): Promise<void> {
+  private animateAttack(
+    action: BattleAction,
+    targetId: string,
+    result: ActionResult,
+  ): Promise<void> {
     const targetSprite = this.findSprite(targetId)
     const target = this.findCurrentCombatant(targetId)
     if (!targetSprite || !target) return Promise.resolve()
