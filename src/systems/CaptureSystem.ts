@@ -1,4 +1,5 @@
 import type {
+  AchievementStats,
   BattleCombatant,
   CaptureAttempt,
   CaptureModifier,
@@ -171,4 +172,43 @@ export function attemptCaptureWithRoll(
     finalSuccessRate,
     succeeded,
   }
+}
+
+// ── First-Capture Safety Net ──
+
+/** The parts of the loaded save the first-capture safety net reads. */
+export interface FirstCaptureSaveState {
+  readonly achievementStats: Pick<AchievementStats, 'monstersCaptured'>
+  readonly squad: ReadonlyArray<MonsterInstance>
+  readonly monsterStorage: ReadonlyArray<MonsterInstance>
+}
+
+/** Enemy HP floor used during the player's first-capture battles. */
+export const FIRST_CAPTURE_ENEMY_MIN_HP = 5
+
+/**
+ * Whether the loaded save has never captured a monster.
+ *
+ * Based on the save itself (not browser tutorial storage) so a save loaded on
+ * another device or origin keeps its progress. A new game starts with only the
+ * starter monster; older saves may predate the monstersCaptured stat, so owning
+ * more than the starter also counts as having captured.
+ */
+export function isFirstCapturePending(
+  state: FirstCaptureSaveState,
+): boolean {
+  if (state.achievementStats.monstersCaptured > 0) return false
+  return state.squad.length + state.monsterStorage.length <= 1
+}
+
+/**
+ * Enemy HP floor for the current battle, or undefined when none applies.
+ * Applies only before the save's first capture and never in a boss battle.
+ */
+export function getFirstCaptureEnemyMinHp(
+  state: FirstCaptureSaveState,
+  isBossBattle: boolean,
+): number | undefined {
+  if (isBossBattle) return undefined
+  return isFirstCapturePending(state) ? FIRST_CAPTURE_ENEMY_MIN_HP : undefined
 }
