@@ -44,6 +44,8 @@ import {
   attemptCapture,
   calculateShakeCount,
   createCapturedMonster,
+  isFirstCapturePending,
+  getFirstCaptureEnemyMinHp,
 } from '../systems/CaptureSystem'
 import { addToSquad, applyPostBattleBond, isSquadFull } from '../systems/SquadSystem'
 import { discoverSpecies, discoverMultipleSpecies } from '../systems/BestiarySystem'
@@ -1312,7 +1314,7 @@ export class BattleScene extends Phaser.Scene {
 
       // Perform capture attempt
       // Guarantee success for first capture (tutorial experience)
-      const isFirstCapture = !isTutorialComplete('tutorial-first-capture')
+      const isFirstCapture = isFirstCapturePending(getGameState(this))
       const captureAttempt = attemptCapture(
         target,
         deviceSlot.item,
@@ -1473,10 +1475,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private executeActionAndAnimate(action: BattleAction): void {
-    // For the first battle (before first capture), protect enemies from being killed
-    // so the player can successfully capture their first monster
-    const isFirstBattle = !isTutorialComplete('tutorial-first-capture')
-    const options: ActionOptions | undefined = isFirstBattle ? { enemyMinHp: 5 } : undefined
+    // Until the save's first capture, protect enemies from being killed so the
+    // player can capture their first monster (never applies to bosses)
+    const enemyMinHp = getFirstCaptureEnemyMinHp(getGameState(this), this.isBossBattle)
+    const options: ActionOptions | undefined = enemyMinHp ? { enemyMinHp } : undefined
 
     const result = executeAction(this.battle, action, options)
     this.battle = result.battle
