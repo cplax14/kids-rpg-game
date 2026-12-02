@@ -194,9 +194,7 @@ export const FIRST_CAPTURE_ENEMY_MIN_HP = 5
  * starter monster; older saves may predate the monstersCaptured stat, so owning
  * more than the starter also counts as having captured.
  */
-export function isFirstCapturePending(
-  state: FirstCaptureSaveState,
-): boolean {
+export function isFirstCapturePending(state: FirstCaptureSaveState): boolean {
   if (state.achievementStats.monstersCaptured > 0) return false
   return state.squad.length + state.monsterStorage.length <= 1
 }
