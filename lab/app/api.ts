@@ -1,7 +1,7 @@
 import type { LabDraft } from '../shared/draft'
-import type { DraftEntry } from '../server/draftStore'
+import type { DraftEntry, DraftList } from '../server/draftStore'
 
-export type { DraftEntry }
+export type { DraftEntry, DraftList }
 
 const BASE = '/api/lab/drafts'
 
@@ -28,7 +28,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return result as T
 }
 
-export const listDrafts = () => request<ReadonlyArray<DraftEntry>>('GET', '')
+export const listDrafts = () => request<DraftList>('GET', '')
 
 export const saveDraft = (
   draft: LabDraft,

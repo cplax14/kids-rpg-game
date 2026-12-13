@@ -14,5 +14,6 @@ Add a drawing, name the monster, share out its stat points, pick or build its at
 
 - The seven starter monsters live in `lab/starters/`. Their pictures are temporary.
 - Monsters you save go to `lab/drafts/`, which git ignores. Changing a starter saves your own copy.
+- If the game's numbers change, a saved monster that no longer fits stays listed with what to fix.
 - Drafts are not in the game, and the lab is left out of the production build.
 - `npm run lab:check` checks the lab's types.

@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AbilitySchema, MonsterSpeciesSchema } from '../../../src/models/schemas'
-import type { MonsterSpecies } from '../../../src/models/types'
 import {
   animationFor,
   attackNumbers,
@@ -31,11 +30,9 @@ import {
   totalNotches,
   valueToNotch,
 } from '../../../lab/shared/statRules'
-import { PROJECT_ROOT, rules } from './fixtures'
+import { gameData, PROJECT_ROOT, rules } from './fixtures'
 
-const species = JSON.parse(
-  readFileSync(path.join(PROJECT_ROOT, 'public/assets/data/monsters.json'), 'utf8'),
-) as MonsterSpecies[]
+const { species } = gameData
 const { stats, attacks } = rules
 
 describe('stat pool', () => {
@@ -142,7 +139,7 @@ describe('draft checks', () => {
     species: { ...draft.species, ...species },
   })
   const zap = buildAttack(attacks, {
-    abilityId: customAttackId(draft, 'Zap', () => false),
+    abilityId: customAttackId(rules, draft.species.speciesId, 'Zap', new Set()),
     name: 'Zap',
     element: 'wind',
     type: 'magical',
@@ -175,7 +172,7 @@ describe('draft checks', () => {
     const tooMany = notchesToStats(stats, balancedNotches(stats, 'rare'))
     expect(problems(changed({ baseStats: tooMany }))).toContain('stat points')
     const tooBig = { ...draft.species.baseStats, attack: 999 }
-    expect(problems(changed({ baseStats: tooBig }))).toContain('attack must be between')
+    expect(problems(changed({ baseStats: tooBig }))).toContain('Attack must be between')
   })
 
   it('refuses attacks that are unknown, unused, doubled or too strong', () => {
@@ -191,10 +188,44 @@ describe('draft checks', () => {
   })
 
   it('keeps built attacks working under a new id', () => {
-    const copy = renameDraftId(withZap, 'test-blob-copy', 'Test Blob copy')
+    const copy = renameDraftId(rules, withZap, 'test-blob-copy', 'Test Blob copy')
     expect(problems(copy)).toBe('')
     expect(draftAttacks(rules, copy).map((a) => a.name)).toEqual(['Tackle', 'Zap'])
     expect(copy.customAbilities[0].abilityId).toBe('test-blob-copy-zap')
+  })
+
+  it.each([
+    ['Shadow', 'Strike'],
+    ['Water', 'Splash'],
+    ['Ice', 'Shard'],
+  ])('never gives a built attack the id of a game attack: %s + %s', (monster, attack) => {
+    const speciesId = slugify(monster)
+    const gameId = `${speciesId}-${slugify(attack)}`
+    expect(rules.gameAbilities.has(gameId)).toBe(true)
+
+    const onBuild = customAttackId(rules, speciesId, attack, new Set())
+    expect(rules.gameAbilities.has(onBuild)).toBe(false)
+
+    const unnamed = createDraft(rules, 'New monster', () => false)
+    let built = unnamed
+    for (const power of [40, 60]) {
+      const known = draftAttacks(rules, built)
+      const used = new Set(known.map((a) => a.abilityId))
+      const abilityId = customAttackId(rules, unnamed.species.speciesId, attack, used)
+      const strike = buildAttack(attacks, {
+        abilityId,
+        name: attack,
+        element: 'dark',
+        type: 'physical',
+        power,
+      })
+      built = withAttacks(rules, built, [...known, strike])
+    }
+
+    const named = renameDraftId(rules, built, speciesId, monster)
+    expect(problems(named)).toBe('')
+    const edited = withAttacks(rules, named, draftAttacks(rules, named))
+    expect(edited.customAbilities.map((a) => a.power)).toEqual([40, 60])
   })
 })
 

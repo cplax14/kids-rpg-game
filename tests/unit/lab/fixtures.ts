@@ -1,10 +1,20 @@
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
 import { loadLabRules } from '../../../lab/server/labApi'
 import type { Raster, Rgb } from '../../../lab/image/background'
+import type { Ability, BossDefinition, MonsterSpecies } from '../../../src/models/types'
 
 export const PROJECT_ROOT = path.resolve(__dirname, '../../..')
 export const rules = loadLabRules(PROJECT_ROOT)
+
+const readGameFile = (name: string) =>
+  JSON.parse(readFileSync(path.join(PROJECT_ROOT, 'public/assets/data', name), 'utf8'))
+export const gameData = {
+  species: readGameFile('monsters.json') as MonsterSpecies[],
+  abilities: readGameFile('abilities.json') as Ability[],
+  bosses: readGameFile('bosses.json') as BossDefinition[],
+}
 
 export function raster(
   width: number,

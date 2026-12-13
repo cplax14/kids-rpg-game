@@ -8,6 +8,7 @@ import {
   LAB_STATS,
   notchesToStats,
   setNotch,
+  STAT_LABELS,
   statsToNotches,
   totalNotches,
   type LabRarity,
@@ -17,17 +18,6 @@ import {
 import { h } from './dom'
 
 export const ELEMENTS = MonsterElementSchema.options
-
-const STAT_LABELS: Readonly<Record<LabStat, readonly [name: string, help: string]>> = {
-  maxHp: ['Health', 'How many hits it can take'],
-  maxMp: ['Magic power', 'Pays for attacks that cost magic'],
-  attack: ['Attack', 'Makes physical attacks stronger'],
-  defense: ['Defense', 'Blocks physical attacks'],
-  magicAttack: ['Magic attack', 'Makes magical attacks stronger'],
-  magicDefense: ['Magic defense', 'Blocks magical attacks'],
-  speed: ['Speed', 'Goes first and runs away more easily'],
-  luck: ['Luck', 'More critical hits'],
-}
 
 export function elementColor(element: string): string {
   return `#${(ELEMENT_COLORS[element] ?? 0x9e9e9e).toString(16).padStart(6, '0')}`

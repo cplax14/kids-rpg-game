@@ -6,6 +6,7 @@ import {
   createLabRules,
   draftAttacks,
   freeDraftId,
+  limitProblems,
   MAX_NAME_LENGTH,
   renameDraftId,
   type LabDraft,
@@ -78,7 +79,7 @@ function gameSprite(speciesId: string): string {
 async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
   const data = await loadData()
   const rules = createLabRules(data.species, data.abilities, data.bosses)
-  let entries = await api.listDrafts()
+  let { entries, unreadable } = await api.listDrafts()
   let work = openEntry(entries[0])
   let isBusy = false
   let opponentId = 'game:flamepup'
@@ -90,6 +91,10 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
   root.replaceChildren(roster, steps, stage)
 
   // ── Workspace ──
+
+  async function loadEntries(): Promise<void> {
+    ;({ entries, unreadable } = await api.listDrafts())
+  }
 
   function openEntry(entry: api.DraftEntry | undefined): Workspace {
     if (!entry) return newWorkspace()
@@ -115,7 +120,9 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
   }
 
   function isTaken(id: string): boolean {
-    return entries.some((e) => e.draft.species.speciesId === id)
+    return (
+      entries.some((e) => e.draft.species.speciesId === id) || unreadable.some((u) => u.id === id)
+    )
   }
 
   function update(next: Partial<Workspace>): void {
@@ -185,7 +192,7 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
             }
           : undefined,
       })
-      entries = await api.listDrafts()
+      await loadEntries()
       work = openEntry(saved)
       renderAll()
       notify(`${saved.draft.species.name} is saved in the lab.`)
@@ -210,7 +217,7 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
     if (!answer) return
     await attempt(async () => {
       await api.deleteDraft(speciesId)
-      entries = await api.listDrafts()
+      await loadEntries()
       const same = entries.find((e) => e.draft.species.speciesId === speciesId)
       await show(openEntry(same ?? entries[0]))
       notify(entry.hasStarter ? `${name} is back to the starter.` : `${name} is deleted.`)
@@ -222,24 +229,38 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
     if (!(await mayLeave())) return
     await attempt(async () => {
       const copy = await api.duplicateDraft(id)
-      entries = await api.listDrafts()
+      await loadEntries()
       await show(openEntry(copy))
       notify(`Made ${copy.draft.species.name}.`)
     })
   }
 
-  async function importPicture(file: Blob): Promise<void> {
+  /** Put back the picture `before` had, keeping any other edits made since. */
+  function restorePicture(before: Workspace): void {
+    const { sprites, source, hasNewPicture } = before
+    const draft = { ...work.draft, temporaryArt: before.draft.temporaryArt }
+    const isDirty = before.isDirty || JSON.stringify(draft) !== JSON.stringify(before.draft)
+    work = { ...work, draft, sprites, source, hasNewPicture, isDirty }
+    renderStage()
+    renderRoster()
+  }
+
+  async function importPicture(file: Blob, isReopened = false): Promise<void> {
     await attempt(async () => {
       const raster = await readPicture(file)
+      const before = work
       const editor = createDrawingEditor(
         raster,
+        isReopened,
         (sprites) =>
-          update({
-            sprites,
-            source: file,
-            hasNewPicture: true,
-            draft: { ...work.draft, temporaryArt: false },
-          }),
+          sprites
+            ? update({
+                sprites,
+                source: file,
+                hasNewPicture: true,
+                draft: { ...work.draft, temporaryArt: false },
+              })
+            : restorePicture(before),
         () => renderSteps(),
       )
       document.querySelector('#drawing')?.replaceChildren(editor)
@@ -342,6 +363,8 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
                 ? 'starter'
                 : 'saved',
           ),
+          limitProblems(rules, isCurrent ? work.draft : entry.draft).length > 0 &&
+            h('small', { className: 'problem' }, 'needs a fix'),
         ),
       )
     }
@@ -372,6 +395,18 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
         )) ||
         '',
       ...entries.map(card),
+      ...unreadable.map(({ id, problem }) =>
+        h(
+          'div',
+          { className: 'card', role: 'alert' },
+          h(
+            'span',
+            {},
+            h('strong', {}, id),
+            h('small', { className: 'problem' }, `Cannot be opened. ${problem}`),
+          ),
+        ),
+      ),
     )
   }
 
@@ -389,11 +424,11 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
     const entry = work.entry
     const reopen =
       work.source !== null
-        ? () => importPicture(work.source as Blob)
+        ? () => importPicture(work.source as Blob, true)
         : entry?.hasSource
           ? async () => {
               const response = await fetch(api.imageUrl(entry, 'source'))
-              if (response.ok) await importPicture(await response.blob())
+              if (response.ok) await importPicture(await response.blob(), true)
               else notify('The original drawing could not be loaded', 'bad')
             }
           : null
@@ -445,7 +480,7 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
         // Until the first save the id follows the name; after that it never changes.
         if (work.entry === null && name.value.trim()) {
           const id = freeDraftId(rules, name.value, isTaken)
-          update({ draft: renameDraftId(work.draft, id, name.value) })
+          update({ draft: renameDraftId(rules, work.draft, id, name.value) })
         } else {
           updateSpecies({ name: name.value })
         }
@@ -509,6 +544,7 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
 
   function renderStage(): void {
     const { draft, entry, sprites, isDirty } = work
+    const limits = limitProblems(rules, draft)
     const compare = document.querySelector<HTMLImageElement>('#compare-mine')
     if (compare) compare.src = sprites.battle
 
@@ -527,6 +563,15 @@ async function start(root: HTMLElement, arena: HTMLElement): Promise<void> {
         ` ${draft.species.rarity} `,
         h('img', { src: sprites.icon, alt: 'Small icon', width: 32, height: 32 }),
       ),
+      (limits.length > 0 &&
+        h(
+          'div',
+          { className: 'limits', role: 'status' },
+          h('p', { className: 'problem' }, "Does not fit the game's limits right now:"),
+          h('ul', {}, ...limits.map((problem) => h('li', {}, problem))),
+          h('p', { className: 'hint' }, 'Fix these before saving any changes.'),
+        )) ||
+        '',
       h(
         'div',
         { className: 'versus' },

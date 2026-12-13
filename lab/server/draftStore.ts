@@ -4,6 +4,7 @@ import path from 'node:path'
 import {
   checkDraft,
   freeDraftId,
+  parseDraft,
   renameDraftId,
   type LabDraft,
   type LabRules,
@@ -38,6 +39,12 @@ export interface DraftEntry {
   readonly hasStarter: boolean
   readonly hasSource: boolean
   readonly updatedAt: number
+}
+
+export interface DraftList {
+  readonly entries: ReadonlyArray<DraftEntry>
+  /** Saved folders that cannot be opened, and why. */
+  readonly unreadable: ReadonlyArray<{ readonly id: string; readonly problem: string }>
 }
 
 export type ImageName = 'battle' | 'icon' | 'source'
@@ -85,22 +92,25 @@ export class DraftStore {
 
   constructor(private readonly options: DraftStoreOptions) {}
 
-  async list(): Promise<ReadonlyArray<DraftEntry>> {
+  async list(): Promise<DraftList> {
     const [starters, personal] = await Promise.all([
       this.idsIn(this.options.startersDir),
       this.idsIn(this.options.draftsDir),
     ])
     const ids = [...new Set([...starters, ...personal])].sort()
-    const entries = await Promise.all(
+    const results = await Promise.all(
       ids.map((id) =>
         this.read(id).catch((error: unknown) => {
-          // One damaged draft must not hide the others.
-          if (error instanceof DraftError) return null
+          // One damaged draft must not hide the others, or itself.
+          if (error instanceof DraftError) return { id, problem: error.message }
           throw error
         }),
       ),
     )
-    return entries.filter((entry): entry is DraftEntry => entry !== null)
+    return {
+      entries: results.filter((r) => 'draft' in r),
+      unreadable: results.filter((r) => 'problem' in r),
+    }
   }
 
   async read(id: string): Promise<DraftEntry> {
@@ -112,7 +122,7 @@ export class DraftStore {
       .catch(() => {
         throw new DraftError(500, `The saved file for "${id}" cannot be read`)
       })
-    const checked = checkDraft(this.options.rules, raw)
+    const checked = parseDraft(raw)
     if (!checked.ok) {
       throw new DraftError(500, `The saved draft "${id}" is broken: ${checked.problems.join('; ')}`)
     }
@@ -172,7 +182,10 @@ export class DraftStore {
       ])
       const name = `${draft.species.name.slice(0, 19).trim()} copy`
       const newId = freeDraftId(this.options.rules, name, (candidate) => taken.has(candidate))
-      await this.write(renameDraftId(draft, newId, name), await this.currentImages(id))
+      await this.write(
+        renameDraftId(this.options.rules, draft, newId, name),
+        await this.currentImages(id),
+      )
       return this.read(newId)
     })
   }
@@ -238,11 +251,14 @@ export class DraftStore {
       await this.assertNotLink(file)
       if (await exists(file)) return { dir, origin }
     }
-    throw new DraftError(404, `There is no draft called "${id}"`)
+    throw new DraftError(404, `No saved draft was found for "${id}"`)
   }
 
   private async idsIn(root: string): Promise<ReadonlyArray<string>> {
-    const entries = await fs.readdir(root, { withFileTypes: true }).catch(() => [])
+    const entries = await fs.readdir(root, { withFileTypes: true }).catch((error) => {
+      if (error.code === 'ENOENT') return []
+      throw error
+    })
     return entries.filter((e) => e.isDirectory() && isSafeId(e.name)).map((e) => e.name)
   }
 

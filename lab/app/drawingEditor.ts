@@ -13,7 +13,9 @@ import { paintRaster, rasterToUrl, type SpriteUrls } from './pictures'
 
 /**
  * The drawing workbench: shows the original with cleared areas hidden, and
- * remakes both sprites after every change.
+ * remakes both sprites after every change. A reopened drawing starts from the
+ * default clean-up, so it reports null, "keep the picture as it was", until
+ * something is changed.
  */
 
 type Tool = 'patch' | 'eraser' | 'crop'
@@ -30,10 +32,12 @@ const TOOL_HELP: Readonly<Record<Tool, string>> = {
 
 export function createDrawingEditor(
   raster: Raster,
-  onSprites: (sprites: SpriteUrls) => void,
-  onDone: () => void,
+  isReopened: boolean,
+  onSprites: (sprites: SpriteUrls | null) => void,
+  onClose: () => void,
 ): HTMLElement {
   let settings: EditorSettings = { ...DEFAULT_REMOVAL, flip: false }
+  const untouched = isReopened ? settings : null
   let history: EditorSettings[] = []
   let tool: Tool = 'patch'
   let brush = Math.round(Math.max(raster.width, raster.height) / 40)
@@ -54,7 +58,9 @@ export function createDrawingEditor(
     paintWorkbench()
     const sprites = makeSprites(raster, mask, { colors: DEFAULT_COLORS, flip: settings.flip })
     empty.hidden = sprites !== null
-    if (sprites) {
+    if (settings === untouched) {
+      onSprites(null)
+    } else if (sprites) {
       onSprites({ battle: rasterToUrl(sprites.battle), icon: rasterToUrl(sprites.icon) })
     }
     undo.disabled = history.length === 0
@@ -264,6 +270,13 @@ export function createDrawingEditor(
       h('label', { className: 'check' }, specks, 'Tidy up tiny specks'),
       h('label', { className: 'check' }, flip, 'Flip it to look right, like the game monsters'),
       empty,
+      isReopened &&
+        h(
+          'p',
+          { className: 'hint' },
+          'Your picture stays as it is until you change something here. ' +
+            'Changes start again from the whole drawing.',
+        ),
       h(
         'div',
         { className: 'row' },
@@ -271,8 +284,19 @@ export function createDrawingEditor(
         startOver,
         h(
           'button',
-          { type: 'button', className: 'main', onclick: onDone },
+          { type: 'button', className: 'main', onclick: onClose },
           'Done with the drawing',
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            onclick: () => {
+              onSprites(null)
+              onClose()
+            },
+          },
+          'Cancel',
         ),
       ),
     ),

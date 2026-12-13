@@ -40,7 +40,11 @@ export function createAttacksPanel(
 ): HTMLElement {
   const root = h('div', { className: 'attacks' })
   let mode: 'list' | 'pick' | 'build' = 'list'
-  let editing: Ability | null = null
+  let editing: number | null = null
+
+  // The ids of built attacks change while the monster is being named, so every
+  // action starts from the draft as it is now, not as it was drawn.
+  const current = () => draftAttacks(rules, getDraft())
 
   const setAttacks = (attacks: ReadonlyArray<Ability>) => {
     onChange(withAttacks(rules, getDraft(), attacks))
@@ -48,13 +52,13 @@ export function createAttacksPanel(
     editing = null
     render()
   }
-  const open = (next: typeof mode, attack: Ability | null = null) => {
+  const open = (next: typeof mode, index: number | null = null) => {
     mode = next
-    editing = attack
+    editing = index
     render()
   }
 
-  function attackRow(attack: Ability, attacks: ReadonlyArray<Ability>): HTMLElement {
+  function attackRow(attack: Ability, index: number, isOnly: boolean): HTMLElement {
     const isBuilt = !rules.gameAbilities.has(attack.abilityId)
     return h(
       'li',
@@ -65,15 +69,15 @@ export function createAttacksPanel(
       h(
         'span',
         { className: 'row' },
-        isBuilt && h('button', { type: 'button', onclick: () => open('build', attack) }, 'Change'),
+        isBuilt && h('button', { type: 'button', onclick: () => open('build', index) }, 'Change'),
         h(
           'button',
           {
             type: 'button',
-            disabled: attacks.length === 1,
-            title: attacks.length === 1 ? 'A monster needs at least one attack' : '',
+            disabled: isOnly,
+            title: isOnly ? 'A monster needs at least one attack' : '',
             'aria-label': `Remove ${attack.name}`,
-            onclick: () => setAttacks(attacks.filter((a) => a !== attack)),
+            onclick: () => setAttacks(current().filter((_, i) => i !== index)),
           },
           'Remove',
         ),
@@ -102,7 +106,7 @@ export function createAttacksPanel(
             ...choices.map((attack) =>
               h(
                 'button',
-                { type: 'button', onclick: () => setAttacks([...attacks, attack]) },
+                { type: 'button', onclick: () => setAttacks([...current(), attack]) },
                 h('strong', {}, attack.name),
                 h('span', {}, describe(attack)),
               ),
@@ -115,12 +119,12 @@ export function createAttacksPanel(
   }
 
   function builder(attacks: ReadonlyArray<Ability>): HTMLElement {
-    const draft = getDraft()
-    let power = snapPower(rules.attacks, editing?.power ?? 50)
+    const old = editing === null ? null : attacks[editing]
+    let power = snapPower(rules.attacks, old?.power ?? 50)
     const name = h('input', {
       type: 'text',
       maxLength: MAX_NAME_LENGTH,
-      value: editing?.name ?? '',
+      value: old?.name ?? '',
       placeholder: 'Super Stomp',
       required: true,
     })
@@ -128,7 +132,7 @@ export function createAttacksPanel(
       'select',
       { onchange: show },
       ...ELEMENTS.map((e) =>
-        h('option', { value: e, selected: e === (editing?.element ?? draft.species.element) }, e),
+        h('option', { value: e, selected: e === (old?.element ?? getDraft().species.element) }, e),
       ),
     )
     const type = h(
@@ -136,12 +140,12 @@ export function createAttacksPanel(
       { onchange: show },
       h(
         'option',
-        { value: 'physical', selected: editing?.type !== 'magical' },
+        { value: 'physical', selected: old?.type !== 'magical' },
         'physical (uses Attack)',
       ),
       h(
         'option',
-        { value: 'magical', selected: editing?.type === 'magical' },
+        { value: 'magical', selected: old?.type === 'magical' },
         'magical (uses Magic attack)',
       ),
     )
@@ -179,27 +183,31 @@ export function createAttacksPanel(
       event.preventDefault()
       const typed = name.value.trim()
       if (!typed) return name.focus()
-      const taken = new Set(attacks.map((a) => a.abilityId))
+      const now = current()
       const built = buildAttack(rules.attacks, {
         abilityId:
-          editing?.abilityId ??
-          customAttackId(draft, typed, (id) => taken.has(id) || rules.gameAbilities.has(id)),
+          editing === null
+            ? customAttackId(
+                rules,
+                getDraft().species.speciesId,
+                typed,
+                new Set(now.map((a) => a.abilityId)),
+              )
+            : now[editing].abilityId,
         name: typed,
         element: element.value as MonsterElement,
         type: type.value as BuiltAttackType,
         power,
       })
       setAttacks(
-        editing
-          ? attacks.map((a) => (a.abilityId === built.abilityId ? built : a))
-          : [...attacks, built],
+        editing === null ? [...now, built] : now.map((a, i) => (i === editing ? built : a)),
       )
     }
 
     return h(
       'form',
       { className: 'panel', onsubmit: submit },
-      h('h3', {}, editing ? `Change ${editing.name}` : 'Build a new attack'),
+      h('h3', {}, old ? `Change ${old.name}` : 'Build a new attack'),
       h('label', { className: 'field' }, h('span', {}, 'Name'), name),
       h('label', { className: 'field' }, h('span', {}, 'Element'), element),
       h('label', { className: 'field' }, h('span', {}, 'Kind'), type),
@@ -208,17 +216,21 @@ export function createAttacksPanel(
       h(
         'div',
         { className: 'row' },
-        h('button', { type: 'submit', className: 'main' }, editing ? 'Change it' : 'Add it'),
+        h('button', { type: 'submit', className: 'main' }, old ? 'Change it' : 'Add it'),
         h('button', { type: 'button', onclick: () => open('list') }, 'Cancel'),
       ),
     )
   }
 
   function render(): void {
-    const attacks = draftAttacks(rules, getDraft())
+    const attacks = current()
     const isFull = attacks.length >= MAX_ATTACKS
     root.replaceChildren(
-      h('ul', { className: 'attack-list' }, ...attacks.map((a) => attackRow(a, attacks))),
+      h(
+        'ul',
+        { className: 'attack-list' },
+        ...attacks.map((a, i) => attackRow(a, i, attacks.length === 1)),
+      ),
       mode === 'pick'
         ? picker(attacks)
         : mode === 'build'

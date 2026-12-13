@@ -18,6 +18,17 @@ export const LAB_STATS = [
 ] as const
 export type LabStat = (typeof LAB_STATS)[number]
 
+export const STAT_LABELS: Readonly<Record<LabStat, readonly [name: string, help: string]>> = {
+  maxHp: ['Health', 'How many hits it can take'],
+  maxMp: ['Magic power', 'Pays for attacks that cost magic'],
+  attack: ['Attack', 'Makes physical attacks stronger'],
+  defense: ['Defense', 'Blocks physical attacks'],
+  magicAttack: ['Magic attack', 'Makes magical attacks stronger'],
+  magicDefense: ['Magic defense', 'Blocks magical attacks'],
+  speed: ['Speed', 'Goes first and runs away more easily'],
+  luck: ['Luck', 'More critical hits'],
+}
+
 export const LAB_RARITIES = ['common', 'uncommon', 'rare'] as const
 export type LabRarity = (typeof LAB_RARITIES)[number]
 

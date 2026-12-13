@@ -2,13 +2,7 @@ import { z } from 'zod/v4'
 import { AbilitySchema, MonsterSpeciesSchema } from '../../src/models/schemas'
 import type { Ability, MonsterSpecies } from '../../src/models/types'
 import { isSafeId, MAX_ID_LENGTH, SAFE_ID_PATTERN, slugify, uniqueId } from './draftId'
-import {
-  attackNumbers,
-  buildAttack,
-  createAttackRules,
-  MAX_ATTACKS,
-  type AttackRules,
-} from './attackRules'
+import { attackNumbers, createAttackRules, MAX_ATTACKS, type AttackRules } from './attackRules'
 import {
   balancedNotches,
   createStatRules,
@@ -16,6 +10,7 @@ import {
   LAB_RARITIES,
   LAB_STATS,
   notchesToStats,
+  STAT_LABELS,
   statsToNotches,
   totalNotches,
   type StatRules,
@@ -95,8 +90,15 @@ export type DraftCheck =
   | { readonly ok: true; readonly draft: LabDraft }
   | { readonly ok: false; readonly problems: ReadonlyArray<string> }
 
-/** Check the shape, then everything that depends on the game's own data. */
-export function checkDraft(rules: LabRules, input: unknown): DraftCheck {
+const ATTACK_NUMBER_LABELS = {
+  power: 'power',
+  mpCost: 'magic cost',
+  accuracy: 'accuracy',
+  cooldownTurns: 'rest turns',
+} as const
+
+/** Everything that must hold whatever the game's data says: shape, safe ids, matching parts. */
+export function parseDraft(input: unknown): DraftCheck {
   const parsed = LabDraftSchema.safeParse(input)
   if (!parsed.success) {
     return {
@@ -105,38 +107,28 @@ export function checkDraft(rules: LabRules, input: unknown): DraftCheck {
     }
   }
   const draft = parsed.data
-  const problems = [...checkSpecies(rules, draft), ...checkAttacks(rules, draft)]
+  const problems = mismatches(draft)
   return problems.length > 0 ? { ok: false, problems } : { ok: true, draft }
 }
 
-function checkSpecies(rules: LabRules, { species }: LabDraft): string[] {
+/** Check a draft for saving: sound in itself, and within the game's current limits. */
+export function checkDraft(rules: LabRules, input: unknown): DraftCheck {
+  const parsed = parseDraft(input)
+  if (!parsed.ok) return parsed
+  const problems = limitProblems(rules, parsed.draft)
+  return problems.length > 0 ? { ok: false, problems } : parsed
+}
+
+function mismatches({ species, customAbilities }: LabDraft): string[] {
   const problems: string[] = []
-  if (rules.gameSpeciesIds.has(species.speciesId)) {
-    problems.push(`"${species.speciesId}" is already a monster in the game`)
-  }
+  const { baseStats } = species
   if (species.spriteKey !== species.speciesId) {
     problems.push('spriteKey must match speciesId')
-  }
-
-  const { baseStats } = species
-  for (const stat of LAB_STATS) {
-    const { min, max } = rules.stats.ranges[stat]
-    if (baseStats[stat] < min || baseStats[stat] > max) {
-      problems.push(`${stat} must be between ${min} and ${max}`)
-    }
   }
   if (baseStats.currentHp !== baseStats.maxHp || baseStats.currentMp !== baseStats.maxMp) {
     problems.push('a new monster must start with full health and magic')
   }
 
-  const spent = totalNotches(statsToNotches(rules.stats.ranges, baseStats))
-  const pool = rules.stats.pools[species.rarity]
-  if (spent > pool) problems.push(`uses ${spent} stat points but only ${pool} are allowed`)
-  return problems
-}
-
-function checkAttacks(rules: LabRules, { species, customAbilities }: LabDraft): string[] {
-  const problems: string[] = []
   const picked = species.abilities.map((a) => a.abilityId)
   const customIds = customAbilities.map((a) => a.abilityId)
 
@@ -146,24 +138,59 @@ function checkAttacks(rules: LabRules, { species, customAbilities }: LabDraft): 
   if (new Set(picked).size !== picked.length || new Set(customIds).size !== customIds.length) {
     problems.push('the same attack is listed twice')
   }
-  for (const id of picked) {
-    if (!rules.gameAbilities.has(id) && !customIds.includes(id)) {
-      problems.push(`attack "${id}" does not exist`)
-    }
-  }
-  for (const ability of customAbilities) {
-    const { abilityId } = ability
+  for (const abilityId of customIds) {
     if (!picked.includes(abilityId)) problems.push(`built attack "${abilityId}" is not used`)
-    if (rules.gameAbilities.has(abilityId)) {
-      problems.push(`attack "${abilityId}" is already in the game`)
-    }
     if (!abilityId.startsWith(`${species.speciesId}-`)) {
       problems.push(`attack "${abilityId}" must start with "${species.speciesId}-"`)
     }
+  }
+  return problems
+}
+
+/**
+ * What no longer fits the game's own data. The limits move whenever that data
+ * changes, so a saved draft can pick these up without being touched.
+ */
+export function limitProblems(
+  rules: LabRules,
+  { species, customAbilities }: LabDraft,
+): ReadonlyArray<string> {
+  const problems: string[] = []
+  if (rules.gameSpeciesIds.has(species.speciesId)) {
+    problems.push(`"${species.speciesId}" is already a monster in the game`)
+  }
+
+  const { baseStats } = species
+  for (const stat of LAB_STATS) {
+    const { min, max } = rules.stats.ranges[stat]
+    if (baseStats[stat] < min || baseStats[stat] > max) {
+      const [label] = STAT_LABELS[stat]
+      problems.push(`${label} must be between ${min} and ${max}, not ${baseStats[stat]}`)
+    }
+  }
+  const spent = totalNotches(statsToNotches(rules.stats.ranges, baseStats))
+  const pool = rules.stats.pools[species.rarity]
+  if (spent > pool) problems.push(`uses ${spent} stat points but only ${pool} are allowed`)
+
+  for (const { abilityId } of species.abilities) {
+    const isBuilt = customAbilities.some((a) => a.abilityId === abilityId)
+    if (!isBuilt && !rules.gameAbilities.has(abilityId)) {
+      problems.push(`attack "${abilityId}" does not exist`)
+    }
+  }
+  for (const ability of customAbilities) {
+    if (rules.gameAbilities.has(ability.abilityId)) {
+      problems.push(`attack "${ability.abilityId}" is already in the game`)
+    }
     const allowed = attackNumbers(rules.attacks, ability.power)
     const keys = ['power', 'mpCost', 'accuracy', 'cooldownTurns'] as const
-    if (keys.some((key) => ability[key] !== allowed[key])) {
-      problems.push(`attack "${ability.name}" has numbers outside the lab's limits`)
+    const wrong = keys
+      .filter((key) => ability[key] !== allowed[key])
+      .map((key) => `${ATTACK_NUMBER_LABELS[key]} is ${ability[key]}, should be ${allowed[key]}`)
+    if (wrong.length > 0) {
+      problems.push(
+        `attack "${ability.name}" has numbers outside the lab's limits: ${wrong.join(', ')}`,
+      )
     }
   }
   return problems
@@ -205,14 +232,20 @@ export function freeDraftId(
   return uniqueId(slugify(name), (id) => rules.gameSpeciesIds.has(id) || isTaken(id))
 }
 
-/** Copy a draft under a new id. Built attacks get the new id too, so none clash. */
-export function renameDraftId(draft: LabDraft, speciesId: string, name: string): LabDraft {
+/** Copy a draft under a new id. Built attacks get new ids too, so none clash. */
+export function renameDraftId(
+  rules: LabRules,
+  draft: LabDraft,
+  speciesId: string,
+  name: string,
+): LabDraft {
   if (!isSafeId(speciesId)) throw new Error('is not a safe id')
-  const oldPrefix = `${draft.species.speciesId}-`
-  const rename = (abilityId: string) =>
-    draft.customAbilities.some((a) => a.abilityId === abilityId)
-      ? `${speciesId}-${abilityId.slice(oldPrefix.length)}`
-      : abilityId
+  const newIds = new Map<string, string>()
+  for (const attack of draft.customAbilities) {
+    const used = new Set(newIds.values())
+    newIds.set(attack.abilityId, customAttackId(rules, speciesId, attack.name, used))
+  }
+  const rename = (abilityId: string) => newIds.get(abilityId) ?? abilityId
   return {
     ...draft,
     species: {
@@ -256,15 +289,15 @@ export function withAttacks(
   }
 }
 
+/** An id for a built attack that neither the game nor the monster's other attacks use. */
 export function customAttackId(
-  draft: LabDraft,
+  rules: LabRules,
+  speciesId: string,
   name: string,
-  isTaken: (id: string) => boolean,
+  used: ReadonlySet<string>,
 ): string {
-  const base = `${draft.species.speciesId}-${slugify(name, 'attack')}`
+  const base = `${speciesId}-${slugify(name, 'attack')}`
   let id = base
-  for (let n = 2; isTaken(id); n++) id = `${base}-${n}`
+  for (let n = 2; used.has(id) || rules.gameAbilities.has(id); n++) id = `${base}-${n}`
   return id
 }
-
-export { buildAttack }

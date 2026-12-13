@@ -8,8 +8,17 @@ import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DraftStore, type DraftImages } from '../../../lab/server/draftStore'
 import { API_PREFIX, createLabHandler, refusalFor } from '../../../lab/server/labApi'
-import { createDraft, type LabDraft } from '../../../lab/shared/draft'
-import { png, rules } from './fixtures'
+import {
+  createDraft,
+  createLabRules,
+  customAttackId,
+  draftAttacks,
+  limitProblems,
+  withAttacks,
+  type LabDraft,
+} from '../../../lab/shared/draft'
+import { buildAttack } from '../../../lab/shared/attackRules'
+import { gameData, png, rules } from './fixtures'
 
 // Every test works in its own temporary folder, never in the project's drafts.
 let root: string
@@ -55,7 +64,7 @@ describe('DraftStore', () => {
     expect(copy.hasSource).toBe(true)
 
     await store.remove('blob')
-    expect((await store.list()).map((e) => e.draft.species.speciesId)).toEqual([
+    expect((await store.list()).entries.map((e) => e.draft.species.speciesId)).toEqual([
       'blob-copy',
       'starter',
     ])
@@ -149,10 +158,73 @@ describe('DraftStore', () => {
     ).rejects.toMatchObject({ status: 409 })
   })
 
-  it('still lists the rest when one draft is damaged', async () => {
+  it.each([
+    ['damaged', '{oops', 'cannot be read'],
+    ['missing parts', JSON.stringify({ ...blob, species: { name: 'Blob' } }), 'species.speciesId'],
+    ['another monster', JSON.stringify(starter), 'belongs to another monster'],
+    [
+      'an unsafe id',
+      JSON.stringify({ ...blob, species: { ...blob.species, spriteKey: '../evil' } }),
+      'is not a safe id',
+    ],
+  ])('reports a draft file that is %s and still lists the rest', async (_name, file, problem) => {
     await store.save('blob', blob, images)
-    await fs.writeFile(path.join(draftsDir(), 'blob/draft.json'), '{oops')
-    expect((await store.list()).map((e) => e.draft.species.speciesId)).toEqual(['starter'])
+    await fs.writeFile(path.join(draftsDir(), 'blob/draft.json'), file)
+    const { entries, unreadable } = await store.list()
+    expect(entries.map((e) => e.draft.species.speciesId)).toEqual(['starter'])
+    expect(unreadable).toEqual([{ id: 'blob', problem: expect.stringContaining(problem) }])
+  })
+
+  it('keeps every saved draft when the game data changes, and says what no longer fits', async () => {
+    const quake = buildAttack(rules.attacks, {
+      abilityId: customAttackId(rules, 'blob', 'Quake', new Set()),
+      name: 'Quake',
+      element: 'earth',
+      type: 'physical',
+      power: 75,
+    })
+    const draft = withAttacks(rules, blob, [...draftAttacks(rules, blob), quake])
+    await store.save('blob', draft, images)
+
+    const changedRules = createLabRules(
+      gameData.species.map((s) => ({
+        ...s,
+        baseStats: { ...s.baseStats, maxHp: s.baseStats.maxHp + 500 },
+      })),
+      gameData.abilities.map((a) => ({ ...a, mpCost: a.mpCost + 3 })),
+      gameData.bosses,
+    )
+    const later = new DraftStore({
+      startersDir: startersDir(),
+      draftsDir: draftsDir(),
+      rules: changedRules,
+    })
+
+    const { entries, unreadable } = await later.list()
+    expect(unreadable).toEqual([])
+    expect(entries.map((e) => e.draft)).toEqual([draft, starter])
+    const problems = limitProblems(changedRules, entries[0].draft).join('; ')
+    expect(problems).toMatch(/Health must be between \d+ and \d+, not \d+/)
+    expect(problems).toContain(`magic cost is ${quake.mpCost}, should be ${quake.mpCost + 3}`)
+
+    await expect(later.save('blob', draft)).rejects.toMatchObject({ status: 400 })
+    expect((await later.duplicate('blob')).draft.species.speciesId).toBe('blob-copy')
+  })
+
+  it('keeps a draft listed after its monster and attacks join the game', async () => {
+    const approved = createLabRules(
+      [...gameData.species, starter.species],
+      gameData.abilities,
+      gameData.bosses,
+    )
+    const later = new DraftStore({
+      startersDir: startersDir(),
+      draftsDir: draftsDir(),
+      rules: approved,
+    })
+    const { entries } = await later.list()
+    expect(entries.map((e) => e.draft)).toEqual([starter])
+    expect(limitProblems(approved, starter).join()).toContain('already a monster in the game')
   })
 })
 
