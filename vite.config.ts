@@ -11,6 +11,18 @@ export default defineConfig({
     port: 3000,
     open: true,
     host: true,  // Listen on all interfaces (0.0.0.0)
+    fs: {
+      // Vite's own defaults, plus the Monster Lab: its drafts must not be
+      // readable from other devices on the network. Use `npm run lab` for it.
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem}',
+        '**/.git/**',
+        resolve(__dirname, 'lab/**'),
+        resolve(__dirname, 'lab.html'),
+      ],
+    },
   },
   build: {
     target: 'es2022',

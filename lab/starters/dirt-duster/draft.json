@@ -1,0 +1,99 @@
+{
+  "formatVersion": 1,
+  "status": "draft",
+  "species": {
+    "speciesId": "dirt-duster",
+    "name": "Dirt Duster",
+    "description": "Half monster, half dust tornado. Nobody knows what the 20 on his chest means.",
+    "element": "earth",
+    "rarity": "uncommon",
+    "baseStats": {
+      "maxHp": 131,
+      "currentHp": 131,
+      "maxMp": 29,
+      "currentMp": 29,
+      "attack": 23,
+      "defense": 23,
+      "magicAttack": 17,
+      "magicDefense": 16,
+      "speed": 17,
+      "luck": 12
+    },
+    "statGrowth": {
+      "hp": 10,
+      "mp": 3,
+      "attack": 3,
+      "defense": 3,
+      "magicAttack": 2,
+      "magicDefense": 2,
+      "speed": 3
+    },
+    "abilities": [
+      {
+        "abilityId": "tackle",
+        "learnAtLevel": 1
+      },
+      {
+        "abilityId": "dirt-duster-dust-cloud",
+        "learnAtLevel": 3
+      },
+      {
+        "abilityId": "dirt-duster-dirt-trail",
+        "learnAtLevel": 8
+      },
+      {
+        "abilityId": "dirt-duster-dirt-dustquake",
+        "learnAtLevel": 16
+      }
+    ],
+    "captureBaseDifficulty": 0.45,
+    "spriteKey": "dirt-duster",
+    "evolutionChainId": null,
+    "obtainableVia": "wild"
+  },
+  "customAbilities": [
+    {
+      "abilityId": "dirt-duster-dust-cloud",
+      "name": "Dust Cloud",
+      "description": "A magical earth attack made in the Monster Lab.",
+      "element": "earth",
+      "type": "magical",
+      "power": 40,
+      "accuracy": 95,
+      "mpCost": 2,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 0
+    },
+    {
+      "abilityId": "dirt-duster-dirt-trail",
+      "name": "Dirt Trail",
+      "description": "A physical earth attack made in the Monster Lab.",
+      "element": "earth",
+      "type": "physical",
+      "power": 50,
+      "accuracy": 90,
+      "mpCost": 4,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 1
+    },
+    {
+      "abilityId": "dirt-duster-dirt-dustquake",
+      "name": "Dirt Dustquake",
+      "description": "A physical earth attack made in the Monster Lab.",
+      "element": "earth",
+      "type": "physical",
+      "power": 75,
+      "accuracy": 85,
+      "mpCost": 10,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 2
+    }
+  ],
+  "temporaryArt": true
+}

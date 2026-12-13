@@ -1,0 +1,99 @@
+{
+  "formatVersion": 1,
+  "status": "draft",
+  "species": {
+    "speciesId": "dark-dragon",
+    "name": "Dark Dragon",
+    "description": "A dark purple dragon with a frill like petals, a glowing pink eye and very big claws.",
+    "element": "dark",
+    "rarity": "rare",
+    "baseStats": {
+      "maxHp": 170,
+      "currentHp": 170,
+      "maxMp": 35,
+      "currentMp": 35,
+      "attack": 26,
+      "defense": 24,
+      "magicAttack": 25,
+      "magicDefense": 20,
+      "speed": 13,
+      "luck": 12
+    },
+    "statGrowth": {
+      "hp": 13,
+      "mp": 3,
+      "attack": 4,
+      "defense": 3,
+      "magicAttack": 3,
+      "magicDefense": 2,
+      "speed": 2
+    },
+    "abilities": [
+      {
+        "abilityId": "bite",
+        "learnAtLevel": 1
+      },
+      {
+        "abilityId": "dark-dragon-spikes",
+        "learnAtLevel": 3
+      },
+      {
+        "abilityId": "dark-dragon-power-ball",
+        "learnAtLevel": 8
+      },
+      {
+        "abilityId": "dark-dragon-giant-claw",
+        "learnAtLevel": 16
+      }
+    ],
+    "captureBaseDifficulty": 0.62,
+    "spriteKey": "dark-dragon",
+    "evolutionChainId": null,
+    "obtainableVia": "wild"
+  },
+  "customAbilities": [
+    {
+      "abilityId": "dark-dragon-spikes",
+      "name": "Spikes",
+      "description": "A physical dark attack made in the Monster Lab.",
+      "element": "dark",
+      "type": "physical",
+      "power": 50,
+      "accuracy": 90,
+      "mpCost": 4,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 1
+    },
+    {
+      "abilityId": "dark-dragon-power-ball",
+      "name": "Power Ball",
+      "description": "A magical dark attack made in the Monster Lab.",
+      "element": "dark",
+      "type": "magical",
+      "power": 70,
+      "accuracy": 85,
+      "mpCost": 8,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 2
+    },
+    {
+      "abilityId": "dark-dragon-giant-claw",
+      "name": "Giant Claw",
+      "description": "A physical dark attack made in the Monster Lab.",
+      "element": "dark",
+      "type": "physical",
+      "power": 90,
+      "accuracy": 80,
+      "mpCost": 13,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 4
+    }
+  ],
+  "temporaryArt": true
+}

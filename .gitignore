@@ -6,3 +6,6 @@ coverage/
 .env.*
 !.env.example
 public/assets/downloads/
+
+# Monster Lab: personal drafts and their original drawings stay on this computer
+/lab/drafts/
