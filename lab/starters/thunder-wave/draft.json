@@ -1,0 +1,99 @@
+{
+  "formatVersion": 1,
+  "status": "draft",
+  "species": {
+    "speciesId": "thunder-wave",
+    "name": "Thunder Wave",
+    "description": "Ginormous striped wings, three electric spikes on each arm, and sharp spikes where hands should be.",
+    "element": "wind",
+    "rarity": "uncommon",
+    "baseStats": {
+      "maxHp": 92,
+      "currentHp": 92,
+      "maxMp": 42,
+      "currentMp": 42,
+      "attack": 17,
+      "defense": 14,
+      "magicAttack": 25,
+      "magicDefense": 16,
+      "speed": 22,
+      "luck": 12
+    },
+    "statGrowth": {
+      "hp": 7,
+      "mp": 4,
+      "attack": 2,
+      "defense": 2,
+      "magicAttack": 3,
+      "magicDefense": 2,
+      "speed": 3
+    },
+    "abilities": [
+      {
+        "abilityId": "tackle",
+        "learnAtLevel": 1
+      },
+      {
+        "abilityId": "thunder-wave-lightning-ball",
+        "learnAtLevel": 3
+      },
+      {
+        "abilityId": "thunder-wave-lightning-wave",
+        "learnAtLevel": 8
+      },
+      {
+        "abilityId": "thunder-wave-lightning-chasm",
+        "learnAtLevel": 16
+      }
+    ],
+    "captureBaseDifficulty": 0.45,
+    "spriteKey": "thunder-wave",
+    "evolutionChainId": null,
+    "obtainableVia": "wild"
+  },
+  "customAbilities": [
+    {
+      "abilityId": "thunder-wave-lightning-ball",
+      "name": "Lightning Ball",
+      "description": "A magical wind attack made in the Monster Lab.",
+      "element": "wind",
+      "type": "magical",
+      "power": 40,
+      "accuracy": 95,
+      "mpCost": 2,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 0
+    },
+    {
+      "abilityId": "thunder-wave-lightning-wave",
+      "name": "Lightning Wave",
+      "description": "A magical wind attack made in the Monster Lab.",
+      "element": "wind",
+      "type": "magical",
+      "power": 55,
+      "accuracy": 90,
+      "mpCost": 5,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 1
+    },
+    {
+      "abilityId": "thunder-wave-lightning-chasm",
+      "name": "Lightning Chasm",
+      "description": "A magical wind attack made in the Monster Lab.",
+      "element": "wind",
+      "type": "magical",
+      "power": 75,
+      "accuracy": 85,
+      "mpCost": 10,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 2
+    }
+  ],
+  "temporaryArt": true
+}

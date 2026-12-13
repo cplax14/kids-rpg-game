@@ -56,7 +56,7 @@ import { selectBattleEffect } from '../ui/animations/battleEffectPlan'
 import { requiresTargetSelection, getValidTargets } from '../systems/TargetingSystem'
 import type { TargetPosition } from '../ui/hud/TargetSelector'
 
-interface BattleSceneData {
+export interface BattleSceneData {
   readonly playerCombatants: ReadonlyArray<BattleCombatant>
   readonly enemyCombatants: ReadonlyArray<BattleCombatant>
   readonly backgroundKey?: string
@@ -65,7 +65,13 @@ interface BattleSceneData {
   readonly bossData?: BossDefinition
   readonly playerPosition?: { x: number; y: number }
   readonly areaId?: string
+  /** Battle sprite textures for species the game does not ship, by species id */
+  readonly battleSpriteKeys?: Readonly<Record<string, string>>
+  /** Called when the battle is over, instead of moving on to the next game scene */
+  readonly onBattleExit?: (result: BattleExitResult) => void
 }
+
+export type BattleExitResult = 'victory' | 'defeat' | 'fled'
 
 type AreaType = 'village' | 'forest' | 'cave' | 'volcano' | 'grotto' | 'swamp'
 
@@ -601,7 +607,7 @@ export class BattleScene extends Phaser.Scene {
 
       if (enemy.speciesId) {
         // Try 128x128 battle sprite first for maximum detail
-        const battleKey = getMonsterBattleKey(enemy.speciesId)
+        const battleKey = this.getBattleSpriteKey(enemy.speciesId)
         if (battleKey && this.textures.exists(battleKey)) {
           const creatureSprite = this.add.sprite(x, y, battleKey)
           // 128x128 at largeScale/4 gives same display size as 32x32 at largeScale
@@ -666,7 +672,7 @@ export class BattleScene extends Phaser.Scene {
 
       if (player.isMonster && player.speciesId) {
         // Try 128x128 battle sprite first for squad monsters
-        const battleKey = getMonsterBattleKey(player.speciesId)
+        const battleKey = this.getBattleSpriteKey(player.speciesId)
         if (battleKey && this.textures.exists(battleKey)) {
           const creatureSprite = this.add.sprite(x, y, battleKey)
           creatureSprite.setScale(largePlayerScale * 0.25)
@@ -734,6 +740,10 @@ export class BattleScene extends Phaser.Scene {
 
       return sprite
     })
+  }
+
+  private getBattleSpriteKey(speciesId: string): string | null {
+    return this.sceneData.battleSpriteKeys?.[speciesId] ?? getMonsterBattleKey(speciesId)
   }
 
   private calculateSquadPositions(squadCount: number): Array<{ x: number; y: number }> {
@@ -1756,6 +1766,7 @@ export class BattleScene extends Phaser.Scene {
           const returnPosition = this.playerPosition ?? undefined
           const bossInfo = this.bossData
           this.cleanUp()
+          if (this.exitEarly('victory')) return
 
           // For boss battles, pass boss-specific data
           if (isBoss && bossInfo) {
@@ -1814,6 +1825,7 @@ export class BattleScene extends Phaser.Scene {
         this.cameras.main.fadeOut(800, 0, 0, 0)
         this.cameras.main.once('camerafadeoutcomplete', () => {
           this.cleanUp()
+          if (this.exitEarly('defeat')) return
           // Go to DefeatRecoveryScene instead of TitleScene
           this.scene.start(SCENE_KEYS.DEFEAT_RECOVERY, {
             gameState,
@@ -1838,6 +1850,7 @@ export class BattleScene extends Phaser.Scene {
           // Store position before cleanUp() clears it
           const returnPosition = this.playerPosition ?? undefined
           this.cleanUp()
+          if (this.exitEarly('fled')) return
           this.scene.start(SCENE_KEYS.WORLD, {
             newGame: false,
             battleResult: 'fled',
@@ -1846,6 +1859,14 @@ export class BattleScene extends Phaser.Scene {
         })
       })
     })
+  }
+
+  /** Hand the result to whoever started the battle, if they asked for it. */
+  private exitEarly(result: BattleExitResult): boolean {
+    const { onBattleExit } = this.sceneData
+    if (!onBattleExit) return false
+    onBattleExit(result)
+    return true
   }
 
   private findSprite(combatantId: string): BattleSprite | undefined {

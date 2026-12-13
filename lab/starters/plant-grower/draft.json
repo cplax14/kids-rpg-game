@@ -1,0 +1,99 @@
+{
+  "formatVersion": 1,
+  "status": "draft",
+  "species": {
+    "speciesId": "plant-grower",
+    "name": "Plant Grower",
+    "description": "Mossy on top and wooden below, with purple fangs growing right out of its skin.",
+    "element": "earth",
+    "rarity": "uncommon",
+    "baseStats": {
+      "maxHp": 150,
+      "currentHp": 150,
+      "maxMp": 32,
+      "currentMp": 32,
+      "attack": 21,
+      "defense": 21,
+      "magicAttack": 20,
+      "magicDefense": 17,
+      "speed": 10,
+      "luck": 12
+    },
+    "statGrowth": {
+      "hp": 11,
+      "mp": 3,
+      "attack": 3,
+      "defense": 3,
+      "magicAttack": 2,
+      "magicDefense": 2,
+      "speed": 1
+    },
+    "abilities": [
+      {
+        "abilityId": "tackle",
+        "learnAtLevel": 1
+      },
+      {
+        "abilityId": "plant-grower-plant",
+        "learnAtLevel": 3
+      },
+      {
+        "abilityId": "plant-grower-vine-blast",
+        "learnAtLevel": 8
+      },
+      {
+        "abilityId": "plant-grower-plant-ball",
+        "learnAtLevel": 16
+      }
+    ],
+    "captureBaseDifficulty": 0.45,
+    "spriteKey": "plant-grower",
+    "evolutionChainId": null,
+    "obtainableVia": "wild"
+  },
+  "customAbilities": [
+    {
+      "abilityId": "plant-grower-plant",
+      "name": "Plant",
+      "description": "A magical earth attack made in the Monster Lab.",
+      "element": "earth",
+      "type": "magical",
+      "power": 40,
+      "accuracy": 95,
+      "mpCost": 2,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 0
+    },
+    {
+      "abilityId": "plant-grower-vine-blast",
+      "name": "Vine Blast",
+      "description": "A physical earth attack made in the Monster Lab.",
+      "element": "earth",
+      "type": "physical",
+      "power": 55,
+      "accuracy": 90,
+      "mpCost": 5,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 1
+    },
+    {
+      "abilityId": "plant-grower-plant-ball",
+      "name": "Plant Ball",
+      "description": "A magical earth attack made in the Monster Lab.",
+      "element": "earth",
+      "type": "magical",
+      "power": 70,
+      "accuracy": 85,
+      "mpCost": 8,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 2
+    }
+  ],
+  "temporaryArt": true
+}

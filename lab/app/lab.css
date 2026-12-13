@@ -1,0 +1,680 @@
+/* Monster Lab: mint bench tiles, ink-green lines, notched pixel corners. */
+
+:root {
+  --bench: #cfe6dc;
+  --tile: #c2dcd0;
+  --paper: #f6fbf7;
+  --ink: #16332e;
+  --soft: #4b6a62;
+  --line: #8fb3a6;
+  --teal: #14786a;
+  --teal-dark: #0d5a4f;
+  --hot: #c93a1e;
+  --hot-dark: #9e2a13;
+  --tag: #ffd34d;
+  --notch: polygon(
+    0 6px,
+    6px 6px,
+    6px 0,
+    calc(100% - 6px) 0,
+    calc(100% - 6px) 6px,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 6px) calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    6px calc(100% - 6px),
+    0 calc(100% - 6px)
+  );
+  font-family: 'Trebuchet MS', 'Segoe UI', Ubuntu, sans-serif;
+  color: var(--ink);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  background-color: var(--bench);
+  background-image:
+    linear-gradient(var(--tile) 2px, transparent 2px),
+    linear-gradient(90deg, var(--tile) 2px, transparent 2px);
+  background-size: 48px 48px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: 30px;
+  font-weight: 800;
+}
+
+h2 {
+  font-size: 23px;
+}
+
+h3 {
+  font-size: 17px;
+}
+
+p {
+  margin: 0;
+}
+
+img {
+  image-rendering: pixelated;
+}
+
+/* ── Layout ── */
+
+#lab {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr) 336px;
+  gap: 20px;
+  height: 100vh;
+  padding: 20px;
+  max-width: 1560px;
+  margin: 0 auto;
+}
+
+.roster,
+.steps,
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+.steps {
+  gap: 20px;
+}
+
+.steps > section,
+.stage {
+  background: var(--paper);
+  clip-path: var(--notch);
+  padding: 24px;
+}
+
+.steps > section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex-shrink: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hint,
+small {
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.step {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-right: 10px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 18px;
+}
+
+/* ── Controls ── */
+
+button,
+select,
+input[type='text'],
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  background: #e0f0e8;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.main {
+  background: var(--teal);
+  border-color: var(--teal-dark);
+  color: #fff;
+}
+
+button.main:hover:not(:disabled) {
+  background: var(--teal-dark);
+}
+
+button.danger {
+  border-color: var(--hot);
+  color: var(--hot);
+}
+
+button.fight {
+  min-height: 64px;
+  border: 0;
+  clip-path: var(--notch);
+  background: var(--hot);
+  color: #fff;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+button.fight:hover {
+  background: var(--hot-dark);
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Clipped boxes would cut an outer ring off. */
+button.fight:focus-visible,
+.drop:focus-within {
+  outline-color: var(--tag);
+  outline-offset: -8px;
+}
+
+select,
+input[type='text'],
+textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 2px solid var(--line);
+  background: #fff;
+}
+
+textarea {
+  resize: vertical;
+}
+
+input[type='range'],
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--teal);
+}
+
+input[type='range'] {
+  width: 100%;
+  height: 28px;
+  cursor: pointer;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.slider {
+  display: block;
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.check input {
+  width: 20px;
+  height: 20px;
+}
+
+.segmented {
+  display: flex;
+}
+
+.segmented button {
+  flex: 1;
+  margin-left: -2px;
+  padding-inline: 8px;
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* ── Roster ── */
+
+.roster h1 {
+  padding: 4px 0;
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 8px;
+  border-color: transparent;
+  text-align: left;
+  font-weight: 400;
+}
+
+.card > span {
+  display: grid;
+  min-width: 0;
+}
+
+.card strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card[aria-current='true'] {
+  border-color: var(--ink);
+  background: var(--tag);
+}
+
+.card[aria-current='true'] small {
+  color: var(--ink);
+}
+
+.card .problem {
+  color: var(--hot-dark);
+  overflow-wrap: anywhere;
+}
+
+/* ── Drawing ── */
+
+#drawing {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.drop {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 120px;
+  padding: 16px;
+  border: 3px dashed var(--line);
+  text-align: center;
+  cursor: pointer;
+}
+
+.drop:hover,
+.dragging .drop {
+  border-color: var(--teal);
+  background: #e0f0e8;
+}
+
+.drop input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(250px, 1fr);
+  gap: 20px;
+  width: 100%;
+}
+
+.workbench-frame {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  background: repeating-conic-gradient(#e98fb9 0 25%, #f3b3cf 0 50%) 0 0 / 24px 24px;
+}
+
+.workbench {
+  display: block;
+  max-width: 100%;
+  max-height: 56vh;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.editor-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.problem {
+  color: var(--hot);
+  font-weight: 700;
+}
+
+.limits ul {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+
+.compare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  background: url('/assets/sprites/backgrounds/battle-bg-forest.png') center / cover;
+}
+
+.compare img {
+  width: 128px;
+  height: 128px;
+}
+
+.compare img:first-child {
+  outline: 3px solid var(--tag);
+}
+
+/* ── Stats ── */
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 700;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 12px 4px 8px;
+  border: 2px solid var(--line);
+  cursor: pointer;
+  text-transform: capitalize;
+}
+
+.choice:has(:checked) {
+  border-color: var(--ink);
+  background: var(--tag);
+}
+
+.element {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: capitalize;
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--ink);
+}
+
+.pool {
+  margin-bottom: 8px;
+}
+
+.points {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 28px;
+  align-items: start;
+}
+
+.stat {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 8px;
+}
+
+.stat output {
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat .problem {
+  grid-column: 2 / -1;
+}
+
+.stat .problem,
+.stat.wrong output,
+.attack-list .problem {
+  color: var(--hot-dark);
+}
+
+/* ── Attacks ── */
+
+.attacks {
+  display: grid;
+  gap: 16px;
+}
+
+.attack-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attack-list li {
+  display: grid;
+  grid-template-columns: 92px minmax(120px, 1fr) minmax(0, 2fr) 196px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 2px solid var(--tile);
+}
+
+.attack-list .problem {
+  grid-column: 2 / -1;
+}
+
+.attack-list .row {
+  justify-content: flex-end;
+}
+
+.attack-name {
+  font-weight: 700;
+}
+
+.panel {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: #e6f2ec;
+}
+
+.panel > button {
+  justify-self: start;
+}
+
+.pick-group {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px;
+}
+
+.pick-group > .element {
+  align-self: start;
+  padding-top: 10px;
+}
+
+.pick-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+}
+
+.pick-list button {
+  display: grid;
+  align-content: start;
+  text-align: left;
+}
+
+.pick-list span {
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* ── Stage ── */
+
+.stage {
+  gap: 14px;
+}
+
+.portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: url('/assets/sprites/backgrounds/battle-bg-forest.png') center / cover;
+}
+
+.tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  background: var(--tag);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.facts {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-transform: capitalize;
+}
+
+.versus {
+  display: grid;
+  gap: 8px;
+}
+
+/* ── Fight, questions, notices ── */
+
+#arena {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #0e1f1c;
+}
+
+.ring {
+  width: 100%;
+  height: 100%;
+}
+
+.leave {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+}
+
+.ask {
+  max-width: 440px;
+  padding: 24px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.ask::backdrop {
+  background: rgb(22 51 46 / 0.6);
+}
+
+.ask .row {
+  margin-top: 20px;
+}
+
+.ask p {
+  margin-top: 8px;
+}
+
+.notice {
+  position: fixed;
+  z-index: 20;
+  bottom: 24px;
+  left: 50%;
+  max-width: min(640px, calc(100vw - 48px));
+  translate: -50% 0;
+  padding: 12px 20px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 700;
+}
+
+.notice.bad {
+  background: var(--hot-dark);
+  color: #fff;
+}
+
+/* ── Narrow windows ── */
+
+@media (max-width: 1180px) {
+  #lab {
+    grid-template-columns: 200px minmax(0, 1fr);
+    height: auto;
+  }
+
+  .roster {
+    grid-row: 1 / 3;
+  }
+
+  .stage {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .editor,
+  .stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

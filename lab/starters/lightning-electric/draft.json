@@ -1,0 +1,113 @@
+{
+  "formatVersion": 1,
+  "status": "draft",
+  "species": {
+    "speciesId": "lightning-electric",
+    "name": "Lightning Electric",
+    "description": "A masked blue dragon with a bolt on one arm and a spike on the other.",
+    "element": "wind",
+    "rarity": "rare",
+    "baseStats": {
+      "maxHp": 141,
+      "currentHp": 141,
+      "maxMp": 42,
+      "currentMp": 42,
+      "attack": 24,
+      "defense": 17,
+      "magicAttack": 26,
+      "magicDefense": 17,
+      "speed": 24,
+      "luck": 14
+    },
+    "statGrowth": {
+      "hp": 11,
+      "mp": 4,
+      "attack": 3,
+      "defense": 2,
+      "magicAttack": 3,
+      "magicDefense": 2,
+      "speed": 4
+    },
+    "abilities": [
+      {
+        "abilityId": "lightning-electric-energy-beam",
+        "learnAtLevel": 1
+      },
+      {
+        "abilityId": "lightning-electric-lightning-x",
+        "learnAtLevel": 3
+      },
+      {
+        "abilityId": "lightning-electric-lightning-sword",
+        "learnAtLevel": 8
+      },
+      {
+        "abilityId": "lightning-electric-lightning-quake",
+        "learnAtLevel": 16
+      }
+    ],
+    "captureBaseDifficulty": 0.62,
+    "spriteKey": "lightning-electric",
+    "evolutionChainId": null,
+    "obtainableVia": "wild"
+  },
+  "customAbilities": [
+    {
+      "abilityId": "lightning-electric-energy-beam",
+      "name": "Energy Beam",
+      "description": "A magical wind attack made in the Monster Lab.",
+      "element": "wind",
+      "type": "magical",
+      "power": 45,
+      "accuracy": 95,
+      "mpCost": 3,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 0
+    },
+    {
+      "abilityId": "lightning-electric-lightning-x",
+      "name": "Lightning X",
+      "description": "A magical wind attack made in the Monster Lab.",
+      "element": "wind",
+      "type": "magical",
+      "power": 55,
+      "accuracy": 90,
+      "mpCost": 5,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 1
+    },
+    {
+      "abilityId": "lightning-electric-lightning-sword",
+      "name": "Lightning Sword",
+      "description": "A physical wind attack made in the Monster Lab.",
+      "element": "wind",
+      "type": "physical",
+      "power": 65,
+      "accuracy": 85,
+      "mpCost": 7,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 2
+    },
+    {
+      "abilityId": "lightning-electric-lightning-quake",
+      "name": "Lightning Quake",
+      "description": "A magical wind attack made in the Monster Lab.",
+      "element": "wind",
+      "type": "magical",
+      "power": 85,
+      "accuracy": 80,
+      "mpCost": 12,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 4
+    }
+  ],
+  "temporaryArt": true
+}

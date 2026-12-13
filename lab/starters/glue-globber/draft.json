@@ -1,0 +1,99 @@
+{
+  "formatVersion": 1,
+  "status": "draft",
+  "species": {
+    "speciesId": "glue-globber",
+    "name": "Glue Globber",
+    "description": "Seven feet tall and dripping with slime. There are lumps of dirt floating inside him.",
+    "element": "earth",
+    "rarity": "uncommon",
+    "baseStats": {
+      "maxHp": 160,
+      "currentHp": 160,
+      "maxMp": 32,
+      "currentMp": 32,
+      "attack": 15,
+      "defense": 23,
+      "magicAttack": 22,
+      "magicDefense": 18,
+      "speed": 8,
+      "luck": 12
+    },
+    "statGrowth": {
+      "hp": 12,
+      "mp": 3,
+      "attack": 2,
+      "defense": 3,
+      "magicAttack": 2,
+      "magicDefense": 2,
+      "speed": 1
+    },
+    "abilities": [
+      {
+        "abilityId": "tackle",
+        "learnAtLevel": 1
+      },
+      {
+        "abilityId": "glue-globber-slime-ball",
+        "learnAtLevel": 3
+      },
+      {
+        "abilityId": "glue-globber-toxic-spray",
+        "learnAtLevel": 8
+      },
+      {
+        "abilityId": "glue-globber-goo-beam",
+        "learnAtLevel": 16
+      }
+    ],
+    "captureBaseDifficulty": 0.45,
+    "spriteKey": "glue-globber",
+    "evolutionChainId": null,
+    "obtainableVia": "wild"
+  },
+  "customAbilities": [
+    {
+      "abilityId": "glue-globber-slime-ball",
+      "name": "Slime Ball",
+      "description": "A physical earth attack made in the Monster Lab.",
+      "element": "earth",
+      "type": "physical",
+      "power": 40,
+      "accuracy": 95,
+      "mpCost": 2,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 0
+    },
+    {
+      "abilityId": "glue-globber-toxic-spray",
+      "name": "Toxic Spray",
+      "description": "A magical earth attack made in the Monster Lab.",
+      "element": "earth",
+      "type": "magical",
+      "power": 50,
+      "accuracy": 90,
+      "mpCost": 4,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 1
+    },
+    {
+      "abilityId": "glue-globber-goo-beam",
+      "name": "Goo Beam",
+      "description": "A magical earth attack made in the Monster Lab.",
+      "element": "earth",
+      "type": "magical",
+      "power": 65,
+      "accuracy": 85,
+      "mpCost": 7,
+      "targetType": "single_enemy",
+      "statusEffect": null,
+      "animation": "bonk",
+      "cooldownTurns": 2
+    }
+  ],
+  "temporaryArt": true
+}
