@@ -462,6 +462,7 @@ input[type='range'] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px 28px;
+  align-items: start;
 }
 
 .stat {
@@ -475,6 +476,16 @@ input[type='range'] {
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.stat .problem {
+  grid-column: 2 / -1;
+}
+
+.stat .problem,
+.stat.wrong output,
+.attack-list .problem {
+  color: var(--hot-dark);
 }
 
 /* ── Attacks ── */
@@ -498,6 +509,10 @@ input[type='range'] {
   gap: 12px;
   padding: 8px 0;
   border-bottom: 2px solid var(--tile);
+}
+
+.attack-list .problem {
+  grid-column: 2 / -1;
 }
 
 .attack-list .row {

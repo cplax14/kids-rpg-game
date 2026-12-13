@@ -115,3 +115,60 @@ test('naming a monster after building an attack keeps the attack editable', asyn
     { abilityId: 'shadow-strike-2', name: 'Big Strike' },
   ])
 })
+
+test('the panels show the real numbers and change only what is edited', async ({ page }) => {
+  const { species, customAbilities } = starterDraft
+  const [first, ...others] = customAbilities
+  const draft = {
+    ...starterDraft,
+    species: {
+      ...species,
+      baseStats: { ...species.baseStats, maxHp: 400, currentHp: 400 },
+      abilities: [{ abilityId: 'gone-attack', learnAtLevel: 1 }, ...species.abilities.slice(1)],
+    },
+    customAbilities: [{ ...first, mpCost: 77 }, ...others],
+  }
+  await openLab(page, { entries: [entry(draft)], unreadable: [] })
+  const stat = (name: string) =>
+    page.locator('.stat').filter({ has: page.getByRole('slider', { name, exact: true }) })
+  await expect(stat('Health').locator('output')).toHaveText('400')
+  await expect(stat('Health')).toContainText('Too high')
+  for (const [name, key] of [
+    ['Attack', 'attack'],
+    ['Defense', 'defense'],
+    ['Speed', 'speed'],
+  ]) {
+    await expect(stat(name).locator('output')).toHaveText(String(species.baseStats[key]))
+  }
+  await expect(page.locator('#save')).toBeDisabled()
+
+  await page.getByRole('slider', { name: 'Speed', exact: true }).fill('0')
+  await expect(stat('Health').locator('output')).toHaveText('400')
+  await expect(stat('Defense').locator('output')).toHaveText(String(species.baseStats.defense))
+
+  const rows = page.locator('.attack-list li')
+  const wrongRow = rows.filter({ hasText: first.name })
+  await expect(wrongRow).toContainText('magic cost is 77')
+  await wrongRow.getByRole('button', { name: 'Change' }).click()
+  const builder = page.locator('form.panel')
+  await expect(builder).toContainText('77 magic')
+  await builder.getByLabel('Name').fill('New Name')
+  await builder.getByRole('button', { name: 'Change it' }).click()
+  const renamed = rows.filter({ hasText: 'New Name' })
+  await expect(renamed).toContainText('magic cost is 77')
+
+  await renamed.getByRole('button', { name: 'Change' }).click()
+  const power = builder.getByRole('slider')
+  const before = await power.inputValue()
+  await power.fill(String(Number(before) - 5))
+  await power.fill(before)
+  await expect(builder.locator('.problem')).toBeHidden()
+  await builder.getByRole('button', { name: 'Change it' }).click()
+  await expect(renamed.locator('.problem')).toHaveCount(0)
+
+  const gone = rows.filter({ hasText: 'gone-attack' })
+  await expect(gone).toContainText('does not exist')
+  await gone.getByRole('button', { name: 'Remove' }).click()
+  await expect(page.locator('.limits')).not.toContainText('gone-attack')
+  await expect(page.locator('.limits')).toContainText('not 400')
+})

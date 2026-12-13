@@ -212,9 +212,18 @@ describe('DraftStore', () => {
   })
 
   it('keeps a draft listed after its monster and attacks join the game', async () => {
+    const zap = buildAttack(rules.attacks, {
+      abilityId: customAttackId(rules, 'starter', 'Zap', new Set()),
+      name: 'Zap',
+      element: 'wind',
+      type: 'magical',
+      power: 60,
+    })
+    const draft = withAttacks(rules, starter, [...draftAttacks(rules, starter), zap])
+    await fs.writeFile(path.join(startersDir(), 'starter/draft.json'), JSON.stringify(draft))
     const approved = createLabRules(
-      [...gameData.species, starter.species],
-      gameData.abilities,
+      [...gameData.species, draft.species],
+      [...gameData.abilities, ...draft.customAbilities],
       gameData.bosses,
     )
     const later = new DraftStore({
@@ -222,9 +231,12 @@ describe('DraftStore', () => {
       draftsDir: draftsDir(),
       rules: approved,
     })
-    const { entries } = await later.list()
-    expect(entries.map((e) => e.draft)).toEqual([starter])
-    expect(limitProblems(approved, starter).join()).toContain('already a monster in the game')
+    const { entries, unreadable } = await later.list()
+    expect(unreadable).toEqual([])
+    expect(entries.map((e) => e.draft)).toEqual([draft])
+    const problems = limitProblems(approved, entries[0].draft)
+    expect(problems).toContain('"starter" is already a monster in the game')
+    expect(problems).toContain('attack "starter-zap" is already in the game')
   })
 })
 

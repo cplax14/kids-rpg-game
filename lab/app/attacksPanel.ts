@@ -6,15 +6,20 @@ import {
   MAX_ATTACKS,
   POWER_STEP,
   snapPower,
+  type AttackNumbers,
   type BuiltAttackType,
 } from '../shared/attackRules'
 import {
+  attackProblems,
   customAttackId,
-  draftAttacks,
+  isBuiltAttack,
   MAX_NAME_LENGTH,
+  pickedAttacks,
   withAttacks,
+  wrongNumbers,
   type LabDraft,
   type LabRules,
+  type PickedAttack,
 } from '../shared/draft'
 import { h } from './dom'
 import { elementChip, ELEMENTS } from './statsPanel'
@@ -44,9 +49,9 @@ export function createAttacksPanel(
 
   // The ids of built attacks change while the monster is being named, so every
   // action starts from the draft as it is now, not as it was drawn.
-  const current = () => draftAttacks(rules, getDraft())
+  const current = () => pickedAttacks(rules, getDraft())
 
-  const setAttacks = (attacks: ReadonlyArray<Ability>) => {
+  const setAttacks = (attacks: ReadonlyArray<PickedAttack>) => {
     onChange(withAttacks(rules, getDraft(), attacks))
     mode = 'list'
     editing = null
@@ -58,34 +63,38 @@ export function createAttacksPanel(
     render()
   }
 
-  function attackRow(attack: Ability, index: number, isOnly: boolean): HTMLElement {
-    const isBuilt = !rules.gameAbilities.has(attack.abilityId)
+  function attackRow(attack: PickedAttack, index: number, isOnly: boolean): HTMLElement {
+    const isMissing = 'isMissing' in attack
+    const name = isMissing ? attack.abilityId : attack.name
+    const problems = attackProblems(rules, attack)
     return h(
       'li',
       {},
-      elementChip(attack.element),
-      h('span', { className: 'attack-name' }, attack.name),
-      h('span', { className: 'hint' }, describe(attack)),
+      isMissing ? h('span') : elementChip(attack.element),
+      h('span', { className: 'attack-name' }, name),
+      h('span', { className: 'hint' }, isMissing ? 'not in the game' : describe(attack)),
       h(
         'span',
         { className: 'row' },
-        isBuilt && h('button', { type: 'button', onclick: () => open('build', index) }, 'Change'),
+        isBuiltAttack(rules, attack) &&
+          h('button', { type: 'button', onclick: () => open('build', index) }, 'Change'),
         h(
           'button',
           {
             type: 'button',
             disabled: isOnly,
-            title: isOnly ? 'A monster needs at least one attack' : '',
-            'aria-label': `Remove ${attack.name}`,
+            title: isOnly ? 'A monster needs at least one attack. Add another first.' : '',
+            'aria-label': `Remove ${name}`,
             onclick: () => setAttacks(current().filter((_, i) => i !== index)),
           },
           'Remove',
         ),
       ),
+      problems.length > 0 && h('small', { className: 'problem' }, problems.join('; ')),
     )
   }
 
-  function picker(attacks: ReadonlyArray<Ability>): HTMLElement {
+  function picker(attacks: ReadonlyArray<PickedAttack>): HTMLElement {
     const known = new Set(attacks.map((a) => a.abilityId))
     return h(
       'div',
@@ -118,9 +127,10 @@ export function createAttacksPanel(
     )
   }
 
-  function builder(attacks: ReadonlyArray<Ability>): HTMLElement {
-    const old = editing === null ? null : attacks[editing]
-    let power = snapPower(rules.attacks, old?.power ?? 50)
+  function builder(attacks: ReadonlyArray<PickedAttack>): HTMLElement {
+    const picked = editing === null ? null : attacks[editing]
+    const old = picked && isBuiltAttack(rules, picked) ? picked : null
+    let numbers: AttackNumbers = old ?? attackNumbers(rules.attacks, 50)
     const name = h('input', {
       type: 'text',
       maxLength: MAX_NAME_LENGTH,
@@ -154,16 +164,19 @@ export function createAttacksPanel(
       min: String(rules.attacks.minPower),
       max: String(rules.attacks.maxPower),
       step: String(POWER_STEP),
-      value: String(power),
+      value: String(snapPower(rules.attacks, numbers.power)),
       oninput: () => {
-        power = snapPower(rules.attacks, Number(slider.value))
+        numbers = attackNumbers(rules.attacks, Number(slider.value))
         show()
       },
     })
     const readout = h('p', { className: 'readout', 'aria-live': 'polite' })
+    const problem = h('p', { className: 'problem' })
 
     function show(): void {
-      const numbers = attackNumbers(rules.attacks, power)
+      const wrong = wrongNumbers(rules, numbers)
+      problem.hidden = wrong.length === 0
+      problem.textContent = `Outside the lab's limits: ${wrong.join(', ')}. Move the power slider to fix it.`
       const animation = animationFor(element.value as MonsterElement, type.value as BuiltAttackType)
       const rest =
         numbers.cooldownTurns === 0
@@ -184,21 +197,29 @@ export function createAttacksPanel(
       const typed = name.value.trim()
       if (!typed) return name.focus()
       const now = current()
-      const built = buildAttack(rules.attacks, {
-        abilityId:
-          editing === null
-            ? customAttackId(
-                rules,
-                getDraft().species.speciesId,
-                typed,
-                new Set(now.map((a) => a.abilityId)),
-              )
-            : now[editing].abilityId,
-        name: typed,
-        element: element.value as MonsterElement,
-        type: type.value as BuiltAttackType,
+      const oldId = editing === null ? null : now[editing].abilityId
+      const { power, mpCost, accuracy, cooldownTurns } = numbers
+      const built: Ability = {
+        ...buildAttack(rules.attacks, {
+          abilityId:
+            oldId !== null && !rules.gameAbilities.has(oldId)
+              ? oldId
+              : customAttackId(
+                  rules,
+                  getDraft().species.speciesId,
+                  typed,
+                  new Set(now.map((a) => a.abilityId)),
+                ),
+          name: typed,
+          element: element.value as MonsterElement,
+          type: type.value as BuiltAttackType,
+          power,
+        }),
         power,
-      })
+        mpCost,
+        accuracy,
+        cooldownTurns,
+      }
       setAttacks(
         editing === null ? [...now, built] : now.map((a, i) => (i === editing ? built : a)),
       )
@@ -213,6 +234,7 @@ export function createAttacksPanel(
       h('label', { className: 'field' }, h('span', {}, 'Kind'), type),
       h('label', { className: 'slider' }, h('span', {}, 'Power'), slider),
       readout,
+      problem,
       h(
         'div',
         { className: 'row' },

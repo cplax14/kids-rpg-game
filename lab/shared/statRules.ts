@@ -167,7 +167,66 @@ export function growthFor(rules: StatRules, notches: StatNotches): StatGrowthRat
   ) as unknown as StatGrowthRates
 }
 
-/** Move one slider, stopping where the pool runs out. */
+export function isInRange(range: StatRange, value: number): boolean {
+  return value >= range.min && value <= range.max
+}
+
+export interface StatBlock {
+  readonly baseStats: CharacterStats
+  readonly statGrowth: StatGrowthRates
+}
+
+/** Write some stats from their notches. The rest keep their exact values, even outside the limits. */
+function writeStats(
+  rules: StatRules,
+  block: StatBlock,
+  notches: StatNotches,
+  changed: ReadonlyArray<LabStat>,
+): StatBlock {
+  const values = notchesToStats(rules, notches)
+  const growth = growthFor(rules, notches)
+  const growthKeys = changed.flatMap((stat) => (stat === 'luck' ? [] : [GROWTH_KEYS[stat]]))
+  const baseStats = {
+    ...block.baseStats,
+    ...Object.fromEntries(changed.map((stat) => [stat, values[stat]])),
+  }
+  return {
+    baseStats: { ...baseStats, currentHp: baseStats.maxHp, currentMp: baseStats.maxMp },
+    statGrowth: {
+      ...block.statGrowth,
+      ...Object.fromEntries(growthKeys.map((key) => [key, growth[key]])),
+    },
+  }
+}
+
+/** Change one stat by its slider. Returns the same block when the slider cannot move. */
+export function moveStat(
+  rules: StatRules,
+  rarity: LabRarity,
+  block: StatBlock,
+  stat: LabStat,
+  wanted: number,
+): StatBlock {
+  const before = statsToNotches(rules.ranges, block.baseStats)
+  const after = setNotch(rules, rarity, before, stat, wanted)
+  const isStuck =
+    after[stat] === before[stat] && isInRange(rules.ranges[stat], block.baseStats[stat])
+  return isStuck ? block : writeStats(rules, block, after, [stat])
+}
+
+/** Lower only as many stats as the pool for this rarity needs. */
+export function fitStatsToPool(rules: StatRules, rarity: LabRarity, block: StatBlock): StatBlock {
+  const before = statsToNotches(rules.ranges, block.baseStats)
+  const after = fitToPool(rules, rarity, before)
+  return writeStats(
+    rules,
+    block,
+    after,
+    LAB_STATS.filter((stat) => after[stat] !== before[stat]),
+  )
+}
+
+/** Move one slider, stopping where the pool runs out. Lowering one is always allowed. */
 export function setNotch(
   rules: StatRules,
   rarity: LabRarity,
@@ -176,7 +235,7 @@ export function setNotch(
   wanted: number,
 ): StatNotches {
   const spentElsewhere = totalNotches(notches) - notches[stat]
-  const affordable = Math.max(0, rules.pools[rarity] - spentElsewhere)
+  const affordable = Math.max(notches[stat], rules.pools[rarity] - spentElsewhere)
   const notch = Math.max(0, Math.min(wanted, affordable, rules.ranges[stat].notches))
   return { ...notches, [stat]: notch }
 }

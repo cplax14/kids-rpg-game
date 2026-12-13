@@ -2,18 +2,17 @@ import { ELEMENT_COLORS } from '../../src/config/spriteMapping'
 import { MonsterElementSchema } from '../../src/models/schemas'
 import type { LabDraft, LabRules } from '../shared/draft'
 import {
-  fitToPool,
-  growthFor,
+  fitStatsToPool,
+  isInRange,
   LAB_RARITIES,
   LAB_STATS,
-  notchesToStats,
-  setNotch,
+  moveStat,
   STAT_LABELS,
   statsToNotches,
   totalNotches,
   type LabRarity,
   type LabStat,
-  type StatNotches,
+  type StatBlock,
 } from '../shared/statRules'
 import { h } from './dom'
 
@@ -39,35 +38,59 @@ export function createStatsPanel(
   onChange: (species: Partial<LabDraft['species']>) => void,
 ): HTMLElement {
   let rarity: LabRarity = draft.species.rarity
-  let notches: StatNotches = statsToNotches(rules.stats.ranges, draft.species.baseStats)
+  let block: StatBlock = draft.species
 
   const left = h('strong', { className: 'points' })
   const leftNote = h('span', { className: 'hint' })
-  const rows = new Map<LabStat, { input: HTMLInputElement; value: HTMLElement }>()
+  const rows = new Map<
+    LabStat,
+    { row: HTMLElement; input: HTMLInputElement; value: HTMLElement; problem: HTMLElement }
+  >()
 
   function show(): void {
-    const stats = notchesToStats(rules.stats, notches)
+    const notches = statsToNotches(rules.stats.ranges, block.baseStats)
     const remaining = rules.stats.pools[rarity] - totalNotches(notches)
-    left.textContent = String(remaining)
+    left.textContent = String(Math.abs(remaining))
     leftNote.textContent =
-      remaining > 0
-        ? remaining === 1
-          ? 'point left to spend'
-          : 'points left to spend'
-        : 'points left. To raise one slider, lower another first.'
-    for (const [stat, row] of rows) {
-      row.input.value = String(notches[stat])
-      row.value.textContent = String(stats[stat])
+      remaining < 0
+        ? `${remaining === -1 ? 'point' : 'points'} too many. Lower some sliders.`
+        : remaining === 0
+          ? 'points left. To raise one slider, lower another first.'
+          : remaining === 1
+            ? 'point left to spend'
+            : 'points left to spend'
+    left.classList.toggle('problem', remaining < 0)
+    for (const [stat, { row, input, value, problem }] of rows) {
+      const range = rules.stats.ranges[stat]
+      const actual = block.baseStats[stat]
+      const isWrong = !isInRange(range, actual)
+      input.value = String(notches[stat])
+      value.textContent = String(actual)
+      row.classList.toggle('wrong', isWrong)
+      problem.hidden = !isWrong
+      problem.textContent =
+        actual > range.max
+          ? `Too high. The most is ${range.max}. Move the slider to fix it.`
+          : `Too low. The least is ${range.min}. Move the slider to fix it.`
     }
   }
 
-  function apply(next: StatNotches): void {
-    notches = next
+  function move(stat: LabStat, wanted: number): void {
+    const next = moveStat(rules.stats, rarity, block, stat, wanted)
+    const hasMoved = next !== block
+    block = next
+    show()
+    if (hasMoved) onChange({ baseStats: block.baseStats, statGrowth: block.statGrowth })
+  }
+
+  function pickRarity(next: LabRarity): void {
+    rarity = next
+    block = fitStatsToPool(rules.stats, rarity, block)
     show()
     onChange({
       rarity,
-      baseStats: notchesToStats(rules.stats, notches),
-      statGrowth: growthFor(rules.stats, notches),
+      baseStats: block.baseStats,
+      statGrowth: block.statGrowth,
       captureBaseDifficulty: rules.stats.captureDifficulty[rarity],
     })
   }
@@ -81,10 +104,19 @@ export function createStatsPanel(
       max: String(rules.stats.ranges[stat].notches),
       step: '1',
       'aria-label': name,
-      oninput: () => apply(setNotch(rules.stats, rarity, notches, stat, Number(input.value))),
+      oninput: () => move(stat, Number(input.value)),
     })
-    rows.set(stat, { input, value })
-    return h('label', { className: 'stat', title: help }, h('span', {}, name), input, value)
+    const problem = h('small', { className: 'problem' })
+    const row = h(
+      'label',
+      { className: 'stat', title: help },
+      h('span', {}, name),
+      input,
+      value,
+      problem,
+    )
+    rows.set(stat, { row, input, value, problem })
+    return row
   })
 
   const choice = (
@@ -121,15 +153,8 @@ export function createStatsPanel(
       { className: 'choices' },
       h('legend', {}, 'How rare is it? Rarer monsters get more points.'),
       ...LAB_RARITIES.map((name) =>
-        choice(
-          'rarity',
-          name,
-          name === rarity,
-          `${name} (${rules.stats.pools[name]} points)`,
-          () => {
-            rarity = name
-            apply(fitToPool(rules.stats, rarity, notches))
-          },
+        choice('rarity', name, name === rarity, `${name} (${rules.stats.pools[name]} points)`, () =>
+          pickRarity(name),
         ),
       ),
     ),

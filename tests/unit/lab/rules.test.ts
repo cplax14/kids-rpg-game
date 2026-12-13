@@ -13,6 +13,7 @@ import {
   createDraft,
   customAttackId,
   draftAttacks,
+  pickedAttacks,
   renameDraftId,
   withAttacks,
   type LabDraft,
@@ -20,9 +21,12 @@ import {
 import { isSafeId, slugify, uniqueId } from '../../../lab/shared/draftId'
 import {
   balancedNotches,
+  fitStatsToPool,
   fitToPool,
+  growthFor,
   LAB_RARITIES,
   LAB_STATS,
+  moveStat,
   notchesToStats,
   notchToValue,
   setNotch,
@@ -66,6 +70,41 @@ describe('stat pool', () => {
     const raised = setNotch(stats, 'common', lowered, 'attack', 10)
     expect(raised.attack).toBe(full.attack + full.speed)
     expect(totalNotches(raised)).toBe(stats.pools.common)
+  })
+
+  it('lets an overspent slider go down step by step but never up', () => {
+    const over = balancedNotches(stats, 'rare')
+    expect(setNotch(stats, 'common', over, 'attack', over.attack + 1)).toEqual(over)
+    expect(setNotch(stats, 'common', over, 'attack', over.attack - 1).attack).toBe(over.attack - 1)
+  })
+
+  it('changes only the stat that was moved and keeps every other exact value', () => {
+    const notches = balancedNotches(stats, 'common')
+    const growth = growthFor(stats, notches)
+    const exact = notchesToStats(stats, notches)
+    const block = {
+      baseStats: {
+        ...exact,
+        maxHp: 999,
+        currentHp: 999,
+        maxMp: exact.maxMp + 1,
+        currentMp: exact.maxMp + 1,
+      },
+      statGrowth: { ...growth, defense: growth.defense + 7 },
+    }
+    const slower = moveStat(stats, 'rare', block, 'speed', 0)
+    expect(slower.baseStats).toEqual({ ...block.baseStats, speed: stats.ranges.speed.min })
+    expect(slower.statGrowth).toEqual({ ...block.statGrowth, speed: stats.growth.speed.min })
+
+    const { notches: top, max } = stats.ranges.maxHp
+    expect(moveStat(stats, 'rare', block, 'maxHp', top).baseStats).toEqual({
+      ...block.baseStats,
+      maxHp: max,
+      currentHp: max,
+    })
+    const magic = statsToNotches(stats.ranges, block.baseStats).maxMp
+    expect(moveStat(stats, 'rare', block, 'maxMp', magic)).toBe(block)
+    expect(fitStatsToPool(stats, 'rare', block)).toEqual(block)
   })
 
   it('takes points back when a monster becomes more common', () => {
@@ -185,6 +224,27 @@ describe('draft checks', () => {
       const customAbilities = [{ ...zap, ...cheat }]
       expect(problems({ ...withZap, customAbilities })).toContain("outside the lab's limits")
     }
+  })
+
+  it('keeps missing and approved attacks as they are while another one changes', () => {
+    const gone = { abilityId: 'gone-attack', learnAtLevel: 1 }
+    const { species: zapped } = withZap
+    const old = { ...withZap, species: { ...zapped, abilities: [gone, ...zapped.abilities] } }
+    const approved = {
+      ...rules,
+      gameAbilities: new Map(rules.gameAbilities).set(zap.abilityId, { ...zap, power: 10 }),
+    }
+    const picked = pickedAttacks(approved, old)
+    expect(picked.map((a) => a.abilityId)).toEqual(['gone-attack', 'tackle', zap.abilityId])
+
+    const edited = withAttacks(
+      approved,
+      old,
+      picked.filter((a) => a.abilityId !== 'tackle'),
+    )
+    expect(edited.species.abilities.map((a) => a.abilityId)).toEqual(['gone-attack', zap.abilityId])
+    expect(edited.customAbilities).toEqual([zap])
+    expect(draftAttacks(approved, edited)).toEqual([zap])
   })
 
   it('keeps built attacks working under a new id', () => {

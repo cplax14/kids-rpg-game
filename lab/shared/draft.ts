@@ -2,11 +2,18 @@ import { z } from 'zod/v4'
 import { AbilitySchema, MonsterSpeciesSchema } from '../../src/models/schemas'
 import type { Ability, MonsterSpecies } from '../../src/models/types'
 import { isSafeId, MAX_ID_LENGTH, SAFE_ID_PATTERN, slugify, uniqueId } from './draftId'
-import { attackNumbers, createAttackRules, MAX_ATTACKS, type AttackRules } from './attackRules'
+import {
+  attackNumbers,
+  createAttackRules,
+  MAX_ATTACKS,
+  type AttackNumbers,
+  type AttackRules,
+} from './attackRules'
 import {
   balancedNotches,
   createStatRules,
   growthFor,
+  isInRange,
   LAB_RARITIES,
   LAB_STATS,
   notchesToStats,
@@ -151,10 +158,8 @@ function mismatches({ species, customAbilities }: LabDraft): string[] {
  * What no longer fits the game's own data. The limits move whenever that data
  * changes, so a saved draft can pick these up without being touched.
  */
-export function limitProblems(
-  rules: LabRules,
-  { species, customAbilities }: LabDraft,
-): ReadonlyArray<string> {
+export function limitProblems(rules: LabRules, draft: LabDraft): ReadonlyArray<string> {
+  const { species } = draft
   const problems: string[] = []
   if (rules.gameSpeciesIds.has(species.speciesId)) {
     problems.push(`"${species.speciesId}" is already a monster in the game`)
@@ -162,38 +167,44 @@ export function limitProblems(
 
   const { baseStats } = species
   for (const stat of LAB_STATS) {
-    const { min, max } = rules.stats.ranges[stat]
-    if (baseStats[stat] < min || baseStats[stat] > max) {
+    const range = rules.stats.ranges[stat]
+    if (!isInRange(range, baseStats[stat])) {
       const [label] = STAT_LABELS[stat]
-      problems.push(`${label} must be between ${min} and ${max}, not ${baseStats[stat]}`)
+      problems.push(
+        `${label} must be between ${range.min} and ${range.max}, not ${baseStats[stat]}`,
+      )
     }
   }
   const spent = totalNotches(statsToNotches(rules.stats.ranges, baseStats))
   const pool = rules.stats.pools[species.rarity]
   if (spent > pool) problems.push(`uses ${spent} stat points but only ${pool} are allowed`)
 
-  for (const { abilityId } of species.abilities) {
-    const isBuilt = customAbilities.some((a) => a.abilityId === abilityId)
-    if (!isBuilt && !rules.gameAbilities.has(abilityId)) {
-      problems.push(`attack "${abilityId}" does not exist`)
-    }
-  }
-  for (const ability of customAbilities) {
-    if (rules.gameAbilities.has(ability.abilityId)) {
-      problems.push(`attack "${ability.abilityId}" is already in the game`)
-    }
-    const allowed = attackNumbers(rules.attacks, ability.power)
-    const keys = ['power', 'mpCost', 'accuracy', 'cooldownTurns'] as const
-    const wrong = keys
-      .filter((key) => ability[key] !== allowed[key])
-      .map((key) => `${ATTACK_NUMBER_LABELS[key]} is ${ability[key]}, should be ${allowed[key]}`)
-    if (wrong.length > 0) {
-      problems.push(
-        `attack "${ability.name}" has numbers outside the lab's limits: ${wrong.join(', ')}`,
-      )
-    }
-  }
-  return problems
+  return [
+    ...problems,
+    ...pickedAttacks(rules, draft).flatMap((attack) => attackProblems(rules, attack)),
+  ]
+}
+
+export function attackProblems(rules: LabRules, attack: PickedAttack): ReadonlyArray<string> {
+  if ('isMissing' in attack) return [`attack "${attack.abilityId}" does not exist`]
+  if (!isBuiltAttack(rules, attack)) return []
+  const wrong = wrongNumbers(rules, attack)
+  return [
+    ...(rules.gameAbilities.has(attack.abilityId)
+      ? [`attack "${attack.abilityId}" is already in the game`]
+      : []),
+    ...(wrong.length > 0
+      ? [`attack "${attack.name}" has numbers outside the lab's limits: ${wrong.join(', ')}`]
+      : []),
+  ]
+}
+
+export function wrongNumbers(rules: LabRules, numbers: AttackNumbers): ReadonlyArray<string> {
+  const allowed = attackNumbers(rules.attacks, numbers.power)
+  const keys = ['power', 'mpCost', 'accuracy', 'cooldownTurns'] as const
+  return keys
+    .filter((key) => numbers[key] !== allowed[key])
+    .map((key) => `${ATTACK_NUMBER_LABELS[key]} is ${numbers[key]}, should be ${allowed[key]}`)
 }
 
 // ── Building and changing drafts ──
@@ -259,22 +270,38 @@ export function renameDraftId(
   }
 }
 
-/** The full attacks a draft knows, in the order it learns them. */
+/** A picked attack the game no longer has. Only its id is left. */
+export interface MissingAttack {
+  readonly abilityId: string
+  readonly isMissing: true
+}
+
+export type PickedAttack = Ability | MissingAttack
+
+/** Every attack a draft picked, in the order it learns them. */
+export function pickedAttacks(rules: LabRules, draft: LabDraft): ReadonlyArray<PickedAttack> {
+  return draft.species.abilities.map(
+    ({ abilityId }) =>
+      draft.customAbilities.find((a) => a.abilityId === abilityId) ??
+      rules.gameAbilities.get(abilityId) ?? { abilityId, isMissing: true },
+  )
+}
+
+/** The attacks a draft can really use in a fight. */
 export function draftAttacks(rules: LabRules, draft: LabDraft): ReadonlyArray<Ability> {
-  return draft.species.abilities
-    .map(
-      ({ abilityId }) =>
-        draft.customAbilities.find((a) => a.abilityId === abilityId) ??
-        rules.gameAbilities.get(abilityId),
-    )
-    .filter((a): a is Ability => a !== undefined)
+  return pickedAttacks(rules, draft).filter((a): a is Ability => !('isMissing' in a))
+}
+
+/** True for the draft's own attack, even when the game has one with the same id. */
+export function isBuiltAttack(rules: LabRules, attack: PickedAttack): attack is Ability {
+  return !('isMissing' in attack) && rules.gameAbilities.get(attack.abilityId) !== attack
 }
 
 /** Replace the attack list, keeping `customAbilities` and learn levels in step with it. */
 export function withAttacks(
   rules: LabRules,
   draft: LabDraft,
-  attacks: ReadonlyArray<Ability>,
+  attacks: ReadonlyArray<PickedAttack>,
 ): LabDraft {
   const kept = attacks.slice(0, MAX_ATTACKS)
   return {
@@ -283,9 +310,7 @@ export function withAttacks(
       ...draft.species,
       abilities: kept.map((a, i) => ({ abilityId: a.abilityId, learnAtLevel: LEARN_LEVELS[i] })),
     },
-    customAbilities: kept.filter(
-      (a) => !rules.gameAbilities.has(a.abilityId),
-    ) as LabDraft['customAbilities'],
+    customAbilities: kept.filter((a) => isBuiltAttack(rules, a)) as LabDraft['customAbilities'],
   }
 }
 
