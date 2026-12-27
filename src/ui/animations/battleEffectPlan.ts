@@ -16,7 +16,8 @@ export type HitEffect = 'bonk' | 'tidal-tiger-splash' | AttackLook
 
 export interface BattleEffectPlan {
   readonly hit: HitEffect
-  /** Adds the CRITICAL HIT!! treatment (freeze-zoom, gold number, stamp, big shake). */
+  /** Adds the CRITICAL HIT!! treatment (gold number, stamp, big shake). Only Bonk and the
+   * water splash also freeze-zoom. */
   readonly critical: boolean
   /** Shows the "SUPER EFFECTIVE!" pop (not on Bonk). */
   readonly superEffective: boolean
@@ -44,12 +45,12 @@ function selectHit(ability: AbilityLike | null): HitEffect {
 }
 
 /**
- * Choose the animation for one resolved action.
+ * Choose the animation for one monster hit by a resolved action.
  *
  * @param ability the ability used, or null for a basic attack
- * @param result the action result from CombatSystem.executeAction
- * @param targetHpAfter the primary target's HP after the action resolved
- * @returns the plan to play, or null when the action dealt no damage
+ * @param result what the action did to that monster
+ * @param targetHpAfter that monster's HP after the action resolved
+ * @returns the plan to play, or null when that monster took no damage
  */
 export function selectBattleEffect(
   ability: AbilityLike | null,
