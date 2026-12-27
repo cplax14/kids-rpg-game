@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
-import { clickBattleCommand, clickCanvas, overlaps, waitForScene, type Box } from './game-helpers'
+import {
+  battleListTexts,
+  clickBattleCommand,
+  clickBattleListText,
+  expectAllReadable,
+  pickedFromBattleList,
+  startNewGame,
+  waitForPlayerTurn,
+  waitForScene,
+} from './game-helpers'
 
 /**
  * Intent: the battle attack menu shows every attack and Back fully on screen, each can be
@@ -15,14 +24,7 @@ const SIX_ATTACK_MONSTER: Fighter = { speciesId: 'chimeradrake', level: 20 }
 
 /** Starts a fight that outlasts every attack, and answers the attacks the fighter knows. */
 async function startFight(page: Page, fighter: Fighter): Promise<{ id: string; name: string }[]> {
-  await page.goto('/')
-  // Loading every picture can outlast waitForScene's 15 seconds on a busy machine.
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game?.scene?.isActive('TitleScene') === true,
-  )
-  await clickCanvas(page, 640, 300) // New Game, which loads the monsters and attacks
-  await waitForScene(page, 'WorldScene')
+  await startNewGame(page)
   const attacks = await page.evaluate((fighter) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { scene, cache } = (window as any).game
@@ -65,48 +67,6 @@ async function startFight(page: Page, fighter: Fighter): Promise<{ id: string; n
   return attacks
 }
 
-async function waitForPlayerTurn(page: Page): Promise<void> {
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game.scene.getScene('BattleScene').phase === 'player_input',
-  )
-}
-
-/** Every text in the attack menu, or nothing while it is closed. */
-async function menuTexts(page: Page): Promise<Box[]> {
-  return page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const menu = (window as any).game.scene.getScene('BattleScene').hud.elements.abilityMenu
-    const parts: Phaser.GameObjects.Text[] = menu?.list ?? []
-    return parts
-      .filter(({ type }) => type === 'Text')
-      .map((part) => {
-        const { left, right, top, bottom } = part.getBounds()
-        return { text: part.text, left, right, top, bottom }
-      })
-  })
-}
-
-async function clickMenuText(page: Page, label: string): Promise<void> {
-  const target = (await menuTexts(page)).find(({ text }) => text === label)
-  if (!target) throw new Error(`The attack menu does not show ${label}`)
-  await clickCanvas(page, (target.left + target.right) / 2, (target.top + target.bottom) / 2)
-}
-
-/** The attack the game took the last click for, once it has acted on one. */
-async function pickedAttack(page: Page): Promise<string> {
-  const picked = await page.waitForFunction(
-    () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const battle = (window as any).game.scene.getScene('BattleScene')
-      return battle.phase !== 'player_input' && battle.lastCommandAbilityId
-    },
-    undefined,
-    { timeout: 10000 },
-  )
-  return (await picked.jsonValue()) as string
-}
-
 test.describe('The battle attack menu', () => {
   // These fights play in real time, drawn without a graphics card.
   test.slow()
@@ -121,28 +81,19 @@ test.describe('The battle attack menu', () => {
       expect(attacks).toHaveLength(attackCount)
 
       await clickBattleCommand(page, 'ability')
-      const texts = await menuTexts(page)
+      const texts = await battleListTexts(page)
       expect(texts.map(({ text }) => text)).toEqual(
         expect.arrayContaining([...attacks.map(({ name }) => name), '< Back']),
       )
-      for (const text of texts) {
-        expect(text.left, `${text.text} left edge`).toBeGreaterThanOrEqual(0)
-        expect(text.top, `${text.text} top edge`).toBeGreaterThanOrEqual(0)
-        expect(text.right, `${text.text} right edge`).toBeLessThanOrEqual(1280)
-        expect(text.bottom, `${text.text} bottom edge`).toBeLessThanOrEqual(720)
-        expect(
-          texts.filter((other) => other !== text && overlaps(text, other)),
-          `${text.text} covers nothing else`,
-        ).toEqual([])
-      }
+      expectAllReadable(texts)
 
-      await clickMenuText(page, '< Back')
-      expect(await menuTexts(page)).toEqual([])
+      await clickBattleListText(page, '< Back')
+      expect(await battleListTexts(page)).toEqual([])
 
       for (const { id, name } of attacks) {
         await clickBattleCommand(page, 'ability')
-        await clickMenuText(page, name)
-        expect(await pickedAttack(page), `the attack picked by clicking ${name}`).toBe(id)
+        await clickBattleListText(page, name)
+        expect(await pickedFromBattleList(page), `the attack picked by clicking ${name}`).toBe(id)
         // Attacks on one target wait for a choice, which Escape gives up. The rest play out.
         await page.keyboard.press('Escape')
         await waitForPlayerTurn(page)
@@ -153,12 +104,12 @@ test.describe('The battle attack menu', () => {
   test('closes while a monster uses an attack on itself', async ({ page }) => {
     await startFight(page, SIX_ATTACK_MONSTER)
     await clickBattleCommand(page, 'ability')
-    await clickMenuText(page, 'War Cry')
+    await clickBattleListText(page, 'War Cry')
     await page.waitForFunction(() => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { hud } = (window as any).game.scene.getScene('BattleScene')
       return hud.messageText.text.includes('used War Cry!')
     })
-    expect(await menuTexts(page)).toEqual([])
+    expect(await battleListTexts(page)).toEqual([])
   })
 })
