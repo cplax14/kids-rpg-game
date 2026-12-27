@@ -131,3 +131,49 @@ test('saves and resets settings below the account of a signed-in player', async 
   await changeAndSave(page, 'MenuScene')
   await resetAndSave(page, 'MenuScene')
 })
+
+// Intent: a press on an open list of saves never reaches a button hidden under it. Import Save lies
+// there, and it opens the browser's file picker.
+test('keeps a press on a list of saves from the button under it', async ({ page }) => {
+  await openSettings(page, 'TitleScene')
+  const save = await page.evaluate(() => {
+    const { GameStateManager, SaveSystem } = window.__TEST_EXPORTS__!
+    const settings = {
+      musicVolume: 1,
+      sfxVolume: 1,
+      textSpeed: 'normal',
+      screenShake: true,
+    } as const
+    const state = GameStateManager.createInitialGameState('Hero')
+    SaveSystem.saveGame(0, SaveSystem.createSaveGame(state, settings, 60))
+    document.getElementById('save-import-input')!.addEventListener('click', (press) => {
+      press.preventDefault()
+      document.title = 'File picker opened'
+    })
+    return SaveSystem.exportSaveToJson(0)!
+  })
+  const shown = () => sceneBoxes(page, 'TitleScene')
+  const cancelList = async () => {
+    await clickMiddle(page, lowest(await shown(), 'Cancel'))
+    await expect.poll(async () => (await shown()).map(({ text }) => text)).not.toContain('Cancel')
+  }
+
+  await clickMiddle(page, lowest(await shown(), '📥 Export Save'))
+  await expectShown(page, 'TitleScene', 'Cancel')
+  const cancel = lowest(await shown(), 'Cancel')
+  await clickCanvas(page, cancel.left - 20, (cancel.top + cancel.bottom) / 2)
+  await cancelList()
+  await expect(page, 'beside Cancel in the Export list').not.toHaveTitle('File picker opened')
+
+  await page.setInputFiles('#save-import-input', {
+    name: 'save.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(save),
+  })
+  await expectShown(page, 'TitleScene', 'Slot 3: Empty')
+  const rows = await shown()
+  const gap = (lowest(rows, 'Slot 2: Empty').bottom + lowest(rows, 'Slot 3: Empty').top) / 2
+  await clickCanvas(page, cancel.left, gap)
+  await cancelList()
+  await expect(page, 'between two rows of the Import list').not.toHaveTitle('File picker opened')
+})

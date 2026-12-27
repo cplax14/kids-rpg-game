@@ -476,6 +476,9 @@ export class SettingsPanel {
     bg.strokeRoundedRect(0, 0, 300, 200, 12)
     overlay.add(bg)
 
+    // Without it, a press beside a row reaches the button hidden under the list
+    overlay.add(this.scene.add.rectangle(150, 100, 300, 200).setInteractive())
+
     // Title
     const title = this.scene.add.text(150, 20, 'Export Save', {
       ...TEXT_STYLES.HEADING,
@@ -560,6 +563,9 @@ export class SettingsPanel {
     bg.lineStyle(2, COLORS.SECONDARY)
     bg.strokeRoundedRect(0, 0, 300, 260, 12)
     overlay.add(bg)
+
+    // Without it, a press beside a row reaches the button hidden under the list
+    overlay.add(this.scene.add.rectangle(150, 130, 300, 260).setInteractive())
 
     // Title
     const title = this.scene.add.text(150, 20, 'Import to Slot', {
