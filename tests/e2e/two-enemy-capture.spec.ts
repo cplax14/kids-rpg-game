@@ -37,11 +37,13 @@ async function startFight(page: Page, enemies: ReadonlyArray<Enemy>): Promise<vo
   await page.evaluate((enemies) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const world = (window as any).game.scene.getScene('WorldScene')
-    const { CharacterSystem, CombatSystem, GameStateManager, MonsterSystem } =
+    const { CharacterSystem, CombatSystem, GameStateManager, MonsterSystem, TutorialSystem } =
       window.__TEST_EXPORTS__!
     const state = GameStateManager.getGameState(world)
     // Before a save's first catch every enemy is kept alive and every throw
-    // succeeds, so this save has to have caught something already.
+    // succeeds, and the fight waits after it until a popup is closed, so this
+    // save has to have caught something already.
+    TutorialSystem.markTutorialComplete(TutorialSystem.getTutorialByTrigger('first_capture')!.id)
     GameStateManager.setGameState(world, {
       ...state,
       achievementStats: { ...state.achievementStats, monstersCaptured: 1 },

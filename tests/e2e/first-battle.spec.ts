@@ -25,6 +25,9 @@ import {
  * a worn down enemy is easier to catch, and the first catch gets its own popup.
  * Source: the first battle tutorial. The hint lasts until the first catch, not the
  * first battle, since the popup that opens a battle already ends its tutorial.
+ *
+ * Intent: the first catch popup stays until the player closes it, and then counts as seen.
+ * Source: a bug where the fight ended behind the popup and took it away unread.
  */
 
 interface Tutorial {
@@ -85,6 +88,26 @@ async function isPopupShown(page: Page, tutorial: Tutorial, scene?: string): Pro
 /** Closes a popup or hint with a click where the screen has nothing to press. */
 async function dismiss(page: Page): Promise<void> {
   await clickCanvas(page, 640, 20)
+}
+
+/** Waits by the game's own clock, which a busy machine slows down along with the fight. */
+async function letGameRun(page: Page, ms: number): Promise<void> {
+  await page.evaluate(
+    (ms) =>
+      new Promise<void>((resolve) => {
+        let left = ms
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { events } = (window as any).game
+        const step = (_time: number, delta: number) => {
+          left -= delta
+          if (left > 0) return
+          events.off('step', step)
+          resolve()
+        }
+        events.on('step', step)
+      }),
+    ms,
+  )
 }
 
 // A low roll as a fight starts brings a second enemy, unless the game allows only one
@@ -215,13 +238,21 @@ test.describe('First Battle Tutorial Experience', () => {
     expect(Math.max(...titleHeights.center)).toBeLessThan(Math.min(...titleHeights.bottom))
   })
 
-  test('successful capture triggers first capture tutorial', async ({ page }) => {
+  test('first catch popup stays until the player closes it, and only then counts as seen', async ({
+    page,
+  }) => {
     await startFirstBattle(page)
     expect(await throwCapsule(page, 0)).toContain('Caught')
     await eventually.poll(() => isPopupShown(page, FIRST_CAPTURE)).toBe(true)
+
+    // A fight that does not wait for the popup is over, and the popup with it, in under 5 seconds
+    await letGameRun(page, 6000)
+    expect(await isPopupShown(page, FIRST_CAPTURE)).toBe(true)
     expect(await isTutorialComplete(page, FIRST_CAPTURE.id)).toBe(false)
+
     await dismiss(page)
     await eventually.poll(() => isTutorialComplete(page, FIRST_CAPTURE.id)).toBe(true)
+    await waitForScene(page, 'WorldScene')
   })
 
   test('a throw that a healthy monster breaks free from catches it once weakened', async ({
