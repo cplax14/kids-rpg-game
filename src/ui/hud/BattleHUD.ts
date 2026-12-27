@@ -29,6 +29,27 @@ interface ButtonRef {
 // one over the top right monster would leave the screen.
 const TURN_TAG_TEXT_WIDTH = 194
 
+interface ListEntry {
+  readonly id: string
+  readonly name: string
+  readonly canPick: boolean
+  readonly isResting?: boolean
+  /** Draws what follows the name, given the top left corner of the entry's row. */
+  readonly drawDetails: (x: number, y: number) => ReadonlyArray<Phaser.GameObjects.GameObject>
+}
+
+interface ListLayout {
+  readonly x: number
+  readonly columnCount: number
+  readonly rowWidth: number
+  readonly color: number
+  readonly emptyMessage?: string
+}
+
+// Lists open between the Ability and Capture buttons, where the second click of a double click would
+// pick a row, and the label of the bottom left monster of a full team, which starts at x 787.
+const LIST_X = 300
+
 export class BattleHUD {
   private scene: Phaser.Scene
   private elements: HudElements
@@ -75,122 +96,39 @@ export class BattleHUD {
     actorMp: number,
     cooldowns: ReadonlyArray<AbilityCooldown> = [],
   ): void {
-    this.hideAbilityMenu()
-
     // The hero learns ten attacks, and one column of those would cover the names above it or leave
     // the screen.
     const twoColumns = abilities.length > 4
-    const rowCount = twoColumns ? Math.ceil(abilities.length / 2) : abilities.length
-    const rowWidth = twoColumns ? 225 : 380
     const costX = twoColumns ? 145 : 270
     const elementX = twoColumns ? 205 : 350
-    const menuWidth = twoColumns ? 480 : 400
-    const menuHeight = rowCount * 45 + 38
 
-    // Two columns fill the gap between the Ability button, where the second click of a double
-    // click would pick an attack, and the bottom left monster of a full team.
-    const menuX = twoColumns ? 300 : GAME_WIDTH / 2 - 200
-    const menuY = Math.min(GAME_HEIGHT - 220, GAME_HEIGHT - 8 - menuHeight)
-
-    const container = this.scene.add.container(menuX, menuY)
-    container.setDepth(DEPTH.UI + 1)
-
-    // Background
-    const bg = this.scene.add.graphics()
-    bg.fillStyle(0x16213e, 0.95)
-    bg.fillRoundedRect(0, 0, menuWidth, menuHeight, 12)
-    bg.lineStyle(2, COLORS.SECONDARY)
-    bg.strokeRoundedRect(0, 0, menuWidth, menuHeight, 12)
-    container.add(bg)
-
-    abilities.forEach((ability, index) => {
-      const x = 10 + Math.floor(index / rowCount) * (rowWidth + 10)
-      const y = 10 + (index % rowCount) * 45
+    const entries = abilities.map((ability): ListEntry => {
       const cooldown = cooldowns.find((cd) => cd.abilityId === ability.abilityId)
-      const isOnCooldown = cooldown && cooldown.turnsRemaining > 0
+      const turnsResting = cooldown?.turnsRemaining ?? 0
       const hasMp = actorMp >= ability.mpCost
-      const canUse = hasMp && !isOnCooldown
-      const alpha = canUse ? 1.0 : 0.4
+      return {
+        id: ability.abilityId,
+        name: ability.name,
+        canPick: hasMp && turnsResting <= 0,
+        isResting: turnsResting > 0,
+        drawDetails: (x, y) => {
+          // Element indicator with shape for accessibility
+          const element = this.scene.add.graphics()
+          drawElementIndicator(element, x + elementX, y + 19, ability.element as MonsterElement, 14)
 
-      const btn = this.scene.add.graphics()
-      // Use different background color for cooldown abilities
-      if (isOnCooldown) {
-        btn.fillStyle(0x555555, 0.4)
-      } else {
-        btn.fillStyle(COLORS.SECONDARY, 0.3)
-      }
-      btn.fillRoundedRect(x, y, rowWidth, 38, 8)
-      container.add(btn)
-
-      const nameText = this.scene.add.text(x + 10, y + 8, ability.name, {
-        ...TEXT_STYLES.BODY,
-        fontSize: '16px',
-      })
-      nameText.setAlpha(alpha)
-      container.add(nameText)
-
-      // Show cooldown badge or MP cost
-      if (isOnCooldown) {
-        // Cooldown badge with turns remaining
-        const cdBadge = this.scene.add.graphics()
-        cdBadge.fillStyle(0xff6b00, 0.9)
-        cdBadge.fillRoundedRect(x + costX - 20, y + 4, 60, 24, 4)
-        container.add(cdBadge)
-
-        const cdText = this.scene.add.text(x + costX + 10, y + 8, `${cooldown!.turnsRemaining}`, {
-          fontFamily: 'Arial Black, Arial, sans-serif',
-          fontSize: '14px',
-          color: '#ffffff',
-        })
-        cdText.setOrigin(0.5, 0)
-        container.add(cdText)
-
-        // Show hourglass icon or "CD" label
-        const cdLabel = this.scene.add.text(x + costX - 10, y + 8, '\u23F3', {
-          fontSize: '12px',
-        })
-        container.add(cdLabel)
-      } else {
-        const mpText = this.scene.add.text(x + costX, y + 8, `MP: ${ability.mpCost}`, {
-          ...TEXT_STYLES.SMALL,
-          color: hasMp ? '#42a5f5' : '#ef5350',
-        })
-        container.add(mpText)
-      }
-
-      // Element indicator with shape for accessibility
-      const elemIndicator = this.scene.add.graphics()
-      drawElementIndicator(elemIndicator, x + elementX, y + 19, ability.element as MonsterElement, 14)
-      container.add(elemIndicator)
-
-      if (canUse) {
-        const hitArea = this.scene.add.rectangle(x + rowWidth / 2, y + 19, rowWidth, 38)
-        hitArea.setInteractive({ useHandCursor: true })
-        hitArea.on('pointerdown', () => {
-          this.onCommand?.('ability', undefined, ability.abilityId)
-        })
-        hitArea.on('pointerover', () => btn.clear().fillStyle(COLORS.SECONDARY, 0.6).fillRoundedRect(x, y, rowWidth, 38, 8))
-        hitArea.on('pointerout', () => btn.clear().fillStyle(COLORS.SECONDARY, 0.3).fillRoundedRect(x, y, rowWidth, 38, 8))
-        container.add(hitArea)
+          return turnsResting > 0
+            ? [...this.drawCooldownBadge(x + costX - 20, y + 4, turnsResting), element]
+            : [this.drawDetail(x + costX, y, `MP: ${ability.mpCost}`, hasMp ? '#42a5f5' : '#ef5350'), element]
+        },
       }
     })
 
-    // Back button
-    const backText = this.scene.add.text(menuWidth / 2, rowCount * 45 + 20, '< Back', {
-      ...TEXT_STYLES.BODY,
-      fontSize: '14px',
-      color: '#b0bec5',
-      padding: { x: 20, y: 5 },
+    this.showList('ability', entries, {
+      x: LIST_X,
+      columnCount: twoColumns ? 2 : 1,
+      rowWidth: twoColumns ? 225 : 380,
+      color: COLORS.SECONDARY,
     })
-    backText.setOrigin(0.5)
-    backText.setInteractive({ useHandCursor: true })
-    backText.on('pointerdown', () => {
-      this.hideAbilityMenu()
-      this.showCommandMenu()
-    })
-    container.add(backText)
-
-    this.elements = { ...this.elements, abilityMenu: container }
   }
 
   hideAbilityMenu(): void {
@@ -201,103 +139,60 @@ export class BattleHUD {
   }
 
   showCaptureDeviceMenu(devices: ReadonlyArray<InventorySlot>): void {
-    this.hideAbilityMenu()
+    const entries = devices.map(({ item, quantity }): ListEntry => ({
+      id: item.itemId,
+      name: item.name,
+      canPick: quantity > 0,
+      drawDetails: (x, y) => [
+        this.drawDetail(x + 230, y, `${item.useEffect?.magnitude ?? 1.0}x`, '#ffa726'),
+        this.drawDetail(x + 310, y, `x${quantity}`, quantity > 0 ? '#ffa726' : '#ef5350'),
+      ],
+    }))
 
-    const container = this.scene.add.container(GAME_WIDTH / 2 - 200, GAME_HEIGHT - 220)
-    container.setDepth(DEPTH.UI + 1)
-
-    const menuHeight = Math.max(devices.length, 1) * 45 + 20
-    const bg = this.scene.add.graphics()
-    bg.fillStyle(0x16213e, 0.95)
-    bg.fillRoundedRect(0, 0, 400, menuHeight, 12)
-    bg.lineStyle(2, COLORS.WARNING)
-    bg.strokeRoundedRect(0, 0, 400, menuHeight, 12)
-    container.add(bg)
-
-    if (devices.length === 0) {
-      const emptyText = this.scene.add.text(200, menuHeight / 2, 'No capture devices!', {
-        ...TEXT_STYLES.BODY,
-        fontSize: '16px',
-        color: '#666666',
-      })
-      emptyText.setOrigin(0.5)
-      container.add(emptyText)
-    } else {
-      devices.forEach((slot, index) => {
-        const y = 10 + index * 45
-        const hasQty = slot.quantity > 0
-
-        const btn = this.scene.add.graphics()
-        btn.fillStyle(COLORS.WARNING, 0.3)
-        btn.fillRoundedRect(10, y, 380, 38, 8)
-        container.add(btn)
-
-        const nameText = this.scene.add.text(20, y + 8, slot.item.name, {
-          ...TEXT_STYLES.BODY,
-          fontSize: '16px',
-        })
-        nameText.setAlpha(hasQty ? 1.0 : 0.4)
-        container.add(nameText)
-
-        // Show capture rate modifier
-        const multiplier = slot.item.useEffect?.magnitude ?? 1.0
-        const modText = this.scene.add.text(240, y + 8, `${multiplier}x`, {
-          ...TEXT_STYLES.SMALL,
-          color: '#ffa726',
-        })
-        container.add(modText)
-
-        const qtyText = this.scene.add.text(320, y + 8, `x${slot.quantity}`, {
-          ...TEXT_STYLES.SMALL,
-          color: hasQty ? '#ffa726' : '#ef5350',
-        })
-        container.add(qtyText)
-
-        if (hasQty) {
-          const hitArea = this.scene.add.rectangle(200, y + 19, 380, 38)
-          hitArea.setInteractive({ useHandCursor: true })
-          hitArea.on('pointerdown', () => {
-            this.onCommand?.('capture', undefined, slot.item.itemId)
-          })
-          hitArea.on('pointerover', () => btn.clear().fillStyle(COLORS.WARNING, 0.6).fillRoundedRect(10, y, 380, 38, 8))
-          hitArea.on('pointerout', () => btn.clear().fillStyle(COLORS.WARNING, 0.3).fillRoundedRect(10, y, 380, 38, 8))
-          container.add(hitArea)
-        }
-      })
-    }
-
-    // Back button
-    const backY = Math.max(devices.length, 1) * 45 + 10
-    const backText = this.scene.add.text(200, backY - 15, '< Back', {
-      ...TEXT_STYLES.BODY,
-      fontSize: '14px',
-      color: '#b0bec5',
+    this.showList('capture', entries, {
+      x: LIST_X,
+      columnCount: 1,
+      rowWidth: 380,
+      color: COLORS.WARNING,
+      emptyMessage: 'No capture devices!',
     })
-    backText.setOrigin(0.5)
-    backText.setInteractive({ useHandCursor: true })
-    backText.on('pointerdown', () => {
-      this.hideAbilityMenu()
-      this.showCommandMenu()
-    })
-    container.add(backText)
-
-    this.elements = { ...this.elements, abilityMenu: container }
   }
 
   showItemMenu(items: ReadonlyArray<InventorySlot>): void {
+    // A bag can hold 15 kinds of usable item, and one column has room for only four.
+    const threeColumns = items.length > 4
+    const quantityX = threeColumns ? 140 : 290
+
+    const entries = items.map(({ item, quantity }): ListEntry => ({
+      id: item.itemId,
+      name: item.name,
+      canPick: quantity > 0,
+      drawDetails: (x, y) => [
+        this.drawDetail(x + quantityX, y, `x${quantity}`, quantity > 0 ? '#66bb6a' : '#ef5350'),
+      ],
+    }))
+
+    this.showList('item', entries, {
+      // Three columns need more room, and only the Item button, which opens this list, must stay clear.
+      x: threeColumns ? 170 : LIST_X,
+      columnCount: threeColumns ? 3 : 1,
+      rowWidth: threeColumns ? 180 : 380,
+      color: COLORS.SUCCESS,
+      emptyMessage: 'No items to use',
+    })
+  }
+
+  /** Opens a list that fills each column from the top, with Back on a row of its own below. */
+  private showList(
+    choice: 'ability' | 'item' | 'capture',
+    entries: ReadonlyArray<ListEntry>,
+    { x: menuX, columnCount, rowWidth, color, emptyMessage }: ListLayout,
+  ): void {
     this.hideAbilityMenu()
 
-    // A bag can hold 15 kinds of usable item, and one column has room for only four.
-    const columnCount = items.length > 4 ? 3 : 1
-    const rowCount = Math.max(1, Math.ceil(items.length / columnCount))
-    const rowWidth = columnCount === 3 ? 180 : 380
-    const quantityX = columnCount === 3 ? 140 : 290
+    const rowCount = Math.max(1, Math.ceil(entries.length / columnCount))
     const menuWidth = columnCount * (rowWidth + 10) + 10
     const menuHeight = rowCount * 45 + 38
-
-    // Three columns fill the gap between the Item button, where the second click of a double click
-    // would use an item, and the turn tag of the bottom left monster of a full team.
-    const menuX = columnCount === 3 ? 170 : GAME_WIDTH / 2 - 200
     const menuY = Math.min(GAME_HEIGHT - 220, GAME_HEIGHT - 8 - menuHeight)
 
     const container = this.scene.add.container(menuX, menuY)
@@ -306,56 +201,54 @@ export class BattleHUD {
     const bg = this.scene.add.graphics()
     bg.fillStyle(0x16213e, 0.95)
     bg.fillRoundedRect(0, 0, menuWidth, menuHeight, 12)
-    bg.lineStyle(2, COLORS.SUCCESS)
+    bg.lineStyle(2, color)
     bg.strokeRoundedRect(0, 0, menuWidth, menuHeight, 12)
     container.add(bg)
 
-    if (items.length === 0) {
-      const emptyText = this.scene.add.text(menuWidth / 2, 29, 'No items to use', {
+    if (entries.length === 0 && emptyMessage) {
+      const emptyText = this.scene.add.text(menuWidth / 2, 29, emptyMessage, {
         ...TEXT_STYLES.BODY,
         fontSize: '16px',
         color: '#666666',
       })
       emptyText.setOrigin(0.5)
       container.add(emptyText)
-    } else {
-      items.forEach((slot, index) => {
-        const x = 10 + Math.floor(index / rowCount) * (rowWidth + 10)
-        const y = 10 + (index % rowCount) * 45
-        const hasQty = slot.quantity > 0
-
-        const btn = this.scene.add.graphics()
-        btn.fillStyle(COLORS.SUCCESS, 0.3)
-        btn.fillRoundedRect(x, y, rowWidth, 38, 8)
-        container.add(btn)
-
-        const nameText = this.scene.add.text(x + 10, y + 8, slot.item.name, {
-          ...TEXT_STYLES.BODY,
-          fontSize: '16px',
-        })
-        nameText.setAlpha(hasQty ? 1.0 : 0.4)
-        container.add(nameText)
-
-        const qtyText = this.scene.add.text(x + quantityX, y + 8, `x${slot.quantity}`, {
-          ...TEXT_STYLES.SMALL,
-          color: hasQty ? '#66bb6a' : '#ef5350',
-        })
-        container.add(qtyText)
-
-        if (hasQty) {
-          const hitArea = this.scene.add.rectangle(x + rowWidth / 2, y + 19, rowWidth, 38)
-          hitArea.setInteractive({ useHandCursor: true })
-          hitArea.on('pointerdown', () => {
-            this.onCommand?.('item', undefined, slot.item.itemId)
-          })
-          hitArea.on('pointerover', () => btn.clear().fillStyle(COLORS.SUCCESS, 0.6).fillRoundedRect(x, y, rowWidth, 38, 8))
-          hitArea.on('pointerout', () => btn.clear().fillStyle(COLORS.SUCCESS, 0.3).fillRoundedRect(x, y, rowWidth, 38, 8))
-          container.add(hitArea)
-        }
-      })
     }
 
-    // Back button
+    entries.forEach((entry, index) => {
+      const x = 10 + Math.floor(index / rowCount) * (rowWidth + 10)
+      const y = 10 + (index % rowCount) * 45
+
+      const row = this.scene.add.graphics()
+      const drawRow = (fill: number, alpha: number): void => {
+        row.clear().fillStyle(fill, alpha).fillRoundedRect(x, y, rowWidth, 38, 8)
+      }
+      if (entry.isResting) {
+        drawRow(0x555555, 0.4)
+      } else {
+        drawRow(color, 0.3)
+      }
+
+      const nameText = this.scene.add.text(x + 10, y + 8, entry.name, {
+        ...TEXT_STYLES.BODY,
+        fontSize: '16px',
+      })
+      nameText.setAlpha(entry.canPick ? 1.0 : 0.4)
+      container.add([row, nameText, ...entry.drawDetails(x, y)])
+
+      if (entry.canPick) {
+        const hitArea = this.scene.add.rectangle(x + rowWidth / 2, y + 19, rowWidth, 38)
+        hitArea.setInteractive({ useHandCursor: true })
+        hitArea.on('pointerdown', () => {
+          this.hideAbilityMenu()
+          this.onCommand?.(choice, undefined, entry.id)
+        })
+        hitArea.on('pointerover', () => drawRow(color, 0.6))
+        hitArea.on('pointerout', () => drawRow(color, 0.3))
+        container.add(hitArea)
+      }
+    })
+
     const backText = this.scene.add.text(menuWidth / 2, rowCount * 45 + 20, '< Back', {
       ...TEXT_STYLES.BODY,
       fontSize: '14px',
@@ -371,6 +264,30 @@ export class BattleHUD {
     container.add(backText)
 
     this.elements = { ...this.elements, abilityMenu: container }
+  }
+
+  private drawDetail(x: number, rowY: number, text: string, color: string): Phaser.GameObjects.Text {
+    return this.scene.add.text(x, rowY + 8, text, { ...TEXT_STYLES.SMALL, color })
+  }
+
+  private drawCooldownBadge(
+    x: number,
+    y: number,
+    turnsRemaining: number,
+  ): ReadonlyArray<Phaser.GameObjects.GameObject> {
+    const badge = this.scene.add.graphics()
+    badge.fillStyle(0xff6b00, 0.9)
+    badge.fillRoundedRect(x, y, 60, 24, 4)
+
+    const turns = this.scene.add.text(x + 30, y + 4, `${turnsRemaining}`, {
+      fontFamily: 'Arial Black, Arial, sans-serif',
+      fontSize: '14px',
+      color: '#ffffff',
+    })
+    turns.setOrigin(0.5, 0)
+
+    const hourglass = this.scene.add.text(x + 10, y + 4, '\u23F3', { fontSize: '12px' })
+    return [badge, turns, hourglass]
   }
 
   updatePlayerStats(combatants: ReadonlyArray<BattleCombatant>): void {

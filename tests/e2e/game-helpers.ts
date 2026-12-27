@@ -162,11 +162,114 @@ export async function withRolls<T>(
   }
 }
 
+/**
+ * Waits for a teammate's turn and a still camera. The camera keeps its own pace, so in a quick fight
+ * the turn starts while it still fades in or shakes from a critical hit, and a click can miss.
+ */
 export async function waitForPlayerTurn(page: Page): Promise<void> {
-  await page.waitForFunction(
+  await page.waitForFunction(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game.scene.getScene('BattleScene').phase === 'player_input',
-  )
+    const battle = (window as any).game.scene.getScene('BattleScene')
+    if (battle.phase !== 'player_input') return false
+    const { fadeEffect, flashEffect, panEffect, shakeEffect, zoomEffect } = battle.cameras
+      .main as Phaser.Cameras.Scene2D.Camera
+    return ![fadeEffect, flashEffect, panEffect, shakeEffect, zoomEffect].some(
+      ({ isRunning }) => isRunning,
+    )
+  })
+}
+
+/** Runs the fight's messages and movement this many times faster, or holds them with 0. */
+export async function setFightSpeed(page: Page, speed: number): Promise<void> {
+  await page.evaluate((speed) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const battle = (window as any).game.scene.getScene('BattleScene')
+    battle.time.timeScale = speed
+    battle.tweens.timeScale = speed
+  }, speed)
+}
+
+export const QUICK_FIGHT = 10
+
+interface BagEntry {
+  readonly id: string
+  readonly name: string
+}
+
+/**
+ * Starts a fight with the hero and four monsters, the most a player can bring, and answers what is
+ * in the bag: every kind of capsule and the first kinds of usable item, in the game's own data.
+ * The longest name in the game is at the bottom left, nearest the lists. Everyone lasts, and the
+ * fight runs fast, since each use holds it for a message.
+ */
+export async function startFullTeamFight(
+  page: Page,
+  usableKinds: number | 'every kind',
+): Promise<{ usable: BagEntry[]; capsules: BagEntry[] }> {
+  await startNewGame(page)
+  // The tip for a first battle dims the screen until a click.
+  await markTutorialComplete(page, 'tutorial-first-battle')
+  const bag = await page.evaluate(({ usableKinds, longestNamed }) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { scene, cache } = (window as any).game
+    const { CharacterSystem, CombatSystem, GameStateManager, MonsterSystem, SquadSystem } =
+      window.__TEST_EXPORTS__!
+    type State = ReturnType<typeof GameStateManager.getGameState>
+    const items: State['inventory']['items'][number]['item'][] = cache.json.get('items-data')
+    const attacks: ReturnType<typeof MonsterSystem.getLearnedAbilitiesAtLevel> =
+      cache.json.get('abilities-data')
+    const usable = items
+      .filter(({ category }) => category === 'consumable')
+      .slice(0, usableKinds === 'every kind' ? undefined : usableKinds)
+    const capsules = items.filter(({ category }) => category === 'capture_device')
+    const world = scene.getScene('WorldScene')
+    const state = GameStateManager.getGameState(world)
+    GameStateManager.setGameState(world, {
+      ...state,
+      // Before a save's first catch every throw succeeds.
+      achievementStats: { ...state.achievementStats, monstersCaptured: 1 },
+      inventory: {
+        ...state.inventory,
+        items: [...usable, ...capsules].map((item) => ({ item, quantity: 5 })),
+      },
+    })
+    const pebblit = MonsterSystem.getSpecies('pebblit')!
+    const lasting = { maxHp: 9999, currentHp: 5000, maxMp: 999, currentMp: 500 }
+    world.scene.start('BattleScene', {
+      playerCombatants: [
+        CombatSystem.createCombatantFromPlayer(
+          'Hero',
+          CharacterSystem.calculateStatsForLevel(20),
+          CharacterSystem.getPlayerAbilitiesAtLevel(20).map(
+            (id) => attacks.find((attack) => attack.abilityId === id)!,
+          ),
+        ),
+        ...SquadSystem.createSquadCombatants(
+          ['magmawyrm', 'thunder-wave', longestNamed, 'plant-grower'].map(
+            (speciesId) => MonsterSystem.createMonsterInstance(speciesId, 20)!,
+          ),
+        ),
+      ].map((fighter) => ({ ...fighter, stats: { ...fighter.stats, ...lasting } })),
+      enemyCombatants: [
+        CombatSystem.createCombatantFromEnemy(
+          'Pebblit Lv.1',
+          { ...MonsterSystem.calculateMonsterStats(pebblit, 1), ...lasting },
+          pebblit.element,
+          MonsterSystem.getLearnedAbilitiesAtLevel(pebblit, 1),
+          true,
+          'pebblit',
+        ),
+      ],
+      enemySpeciesIds: ['pebblit'],
+      areaId: 'sunlit-village',
+    })
+    const entries = (list: typeof items) => list.map(({ itemId, name }) => ({ id: itemId, name }))
+    return { usable: entries(usable), capsules: entries(capsules) }
+  }, { usableKinds, longestNamed: longestNamedMonster().speciesId })
+  await waitForScene(page, 'BattleScene')
+  await setFightSpeed(page, QUICK_FIGHT)
+  await waitForPlayerTurn(page)
+  return bag
 }
 
 const FIRST_CAPSULE = { x: 640, y: 529 }
@@ -414,7 +517,7 @@ export async function clickText(page: Page, label: string): Promise<void> {
   })
 }
 
-/** Every text in the open battle list, attacks or items, or nothing while it is closed. */
+/** Every text in the open battle list, attacks, items or capsules, or nothing while it is closed. */
 export async function battleListTexts(page: Page): Promise<Box[]> {
   return page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -449,7 +552,7 @@ export function expectAllReadable(texts: Box[]): void {
   }
 }
 
-/** The attack or item the last click picked. Opening the list clears the one before. */
+/** The attack, item or capsule the last click picked. Opening the list clears the one before. */
 export async function pickedFromBattleList(page: Page): Promise<string> {
   const picked = await page.waitForFunction(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
