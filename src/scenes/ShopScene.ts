@@ -189,22 +189,34 @@ export class ShopScene extends Phaser.Scene {
       return
     }
 
+    // One column has room for 12 rows above the message line. Two hold the 30 kinds a bag can carry.
+    const columnCount = items.length > 12 ? 2 : 1
+    const rowCount = Math.ceil(items.length / columnCount)
+    const rowSpacing = Math.min(42, Math.floor(540 / rowCount))
+    const rowHeight = rowSpacing - 4
+    const rowWidth = columnCount === 2 ? 275 : 560
+    const priceX = columnCount === 2 ? 178 : 400
+    const actionX = columnCount === 2 ? 235 : 500
+    const hoverWidth = columnCount === 2 ? 225 : 440
+
     items.forEach((entry, index) => {
-      const y = index * 42
+      const x = Math.floor(index / rowCount) * (rowWidth + 10)
+      const y = (index % rowCount) * rowSpacing
+      const textY = y + rowHeight / 2 - 10
       const isSelected = index === this.selectedIndex
 
       const bg = this.add.graphics()
       bg.fillStyle(isSelected ? COLORS.PRIMARY : COLORS.PANEL_BG, isSelected ? 0.4 : 0.3)
-      bg.fillRoundedRect(0, y, 560, 38, 6)
+      bg.fillRoundedRect(x, y, rowWidth, rowHeight, 6)
       this.itemListContainer.add(bg)
 
-      const nameText = this.add.text(12, y + 9, entry.name, {
+      const nameText = this.add.text(x + 12, textY, entry.name, {
         ...TEXT_STYLES.BODY,
         fontSize: '14px',
       })
       this.itemListContainer.add(nameText)
 
-      const priceText = this.add.text(400, y + 9, `${entry.price} G`, {
+      const priceText = this.add.text(x + priceX, textY, `${entry.price} G`, {
         ...TEXT_STYLES.BODY,
         fontSize: '14px',
         color: '#ffd54f',
@@ -212,25 +224,30 @@ export class ShopScene extends Phaser.Scene {
       this.itemListContainer.add(priceText)
 
       // Row hover hit area (added BEFORE button so button is on top)
-      const hitArea = this.add.rectangle(220, y + 19, 440, 38)
+      const hitArea = this.add.rectangle(
+        x + hoverWidth / 2,
+        y + rowHeight / 2,
+        hoverWidth,
+        rowHeight,
+      )
       hitArea.setInteractive()
       hitArea.on('pointerover', () => {
         this.selectedIndex = index
         bg.clear()
         bg.fillStyle(COLORS.PRIMARY, 0.4)
-        bg.fillRoundedRect(0, y, 560, 38, 6)
+        bg.fillRoundedRect(x, y, rowWidth, rowHeight, 6)
         this.showDetail(entry)
       })
       hitArea.on('pointerout', () => {
         bg.clear()
         bg.fillStyle(COLORS.PANEL_BG, 0.3)
-        bg.fillRoundedRect(0, y, 560, 38, 6)
+        bg.fillRoundedRect(x, y, rowWidth, rowHeight, 6)
       })
       this.itemListContainer.add(hitArea)
 
       // Buy/Sell button (added AFTER hitArea so it's on top and receives clicks)
       const actionLabel = this.mode === 'buy' ? 'Buy' : 'Sell'
-      const actionBtn = this.add.text(500, y + 9, actionLabel, {
+      const actionBtn = this.add.text(x + actionX, textY, actionLabel, {
         ...TEXT_STYLES.BODY,
         fontSize: '14px',
         color: '#66bb6a',
