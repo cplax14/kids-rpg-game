@@ -46,12 +46,9 @@ interface ListLayout {
   readonly emptyMessage?: string
 }
 
-/**
- * Rows start right of the Ability and Capture buttons, where the second click of a double click
- * would pick one. No list may reach past x 750: under the bottom left monster of a full team, the
- * longest name in the game starts at 756.
- */
-const LIST_X = 290
+// Lists open between the Ability and Capture buttons, where the second click of a double click would
+// pick a row, and the label of the bottom left monster of a full team, which starts at x 787.
+const LIST_X = 300
 
 export class BattleHUD {
   private scene: Phaser.Scene
@@ -102,8 +99,8 @@ export class BattleHUD {
     // The hero learns ten attacks, and one column of those would cover the names above it or leave
     // the screen.
     const twoColumns = abilities.length > 4
-    const costX = twoColumns ? 138 : 270
-    const elementX = twoColumns ? 198 : 350
+    const costX = twoColumns ? 145 : 270
+    const elementX = twoColumns ? 205 : 350
 
     const entries = abilities.map((ability): ListEntry => {
       const cooldown = cooldowns.find((cd) => cd.abilityId === ability.abilityId)
@@ -129,7 +126,7 @@ export class BattleHUD {
     this.showList('ability', entries, {
       x: LIST_X,
       columnCount: twoColumns ? 2 : 1,
-      rowWidth: twoColumns ? 215 : 380,
+      rowWidth: twoColumns ? 225 : 380,
       color: COLORS.SECONDARY,
     })
   }

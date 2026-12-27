@@ -209,7 +209,7 @@ export async function startFullTeamFight(
   await startNewGame(page)
   // The tip for a first battle dims the screen until a click.
   await markTutorialComplete(page, 'tutorial-first-battle')
-  const bag = await page.evaluate((usableKinds) => {
+  const bag = await page.evaluate(({ usableKinds, longestNamed }) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { scene, cache } = (window as any).game
     const { CharacterSystem, CombatSystem, GameStateManager, MonsterSystem, SquadSystem } =
@@ -245,7 +245,7 @@ export async function startFullTeamFight(
           ),
         ),
         ...SquadSystem.createSquadCombatants(
-          ['magmawyrm', 'thunder-wave', 'iceboxer', 'plant-grower'].map(
+          ['magmawyrm', 'thunder-wave', longestNamed, 'plant-grower'].map(
             (speciesId) => MonsterSystem.createMonsterInstance(speciesId, 20)!,
           ),
         ),
@@ -265,7 +265,7 @@ export async function startFullTeamFight(
     })
     const entries = (list: typeof items) => list.map(({ itemId, name }) => ({ id: itemId, name }))
     return { usable: entries(usable), capsules: entries(capsules) }
-  }, usableKinds)
+  }, { usableKinds, longestNamed: longestNamedMonster().speciesId })
   await waitForScene(page, 'BattleScene')
   await setFightSpeed(page, QUICK_FIGHT)
   await waitForPlayerTurn(page)
