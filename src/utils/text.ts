@@ -54,11 +54,3 @@ export function padStart(value: string | number, length: number, char: string = 
 export function wrapWithin(width: number): { width: number; useAdvancedWrap: boolean } {
   return { width, useAdvancedWrap: true }
 }
-
-/**
- * Where to center a text this wide so that its left edge is on a whole pixel. The game draws
- * without smoothing, so half a pixel off, small letters come out broken.
- */
-export function wholePixelCenter(center: number, width: number): number {
-  return center - (width % 2) / 2
-}

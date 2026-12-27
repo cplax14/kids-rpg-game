@@ -3,7 +3,8 @@ import type { BattleCombatant, Ability, InventorySlot, MonsterElement, AbilityCo
 import { BATTLE_SPIRIT_MAX } from '../../models/constants'
 import { GAME_WIDTH, GAME_HEIGHT, COLORS, TEXT_STYLES, DEPTH } from '../../config'
 import { drawElementIndicator, ELEMENT_INDICATORS } from '../../utils/accessibility'
-import { wholePixelCenter, wrapWithin } from '../../utils/text'
+import { wrapWithin } from '../../utils/text'
+import { drawWholeLetters } from '../../utils/wholeLetters'
 import { TargetSelector, type TargetPosition } from './TargetSelector'
 
 export type CommandChoice = 'attack' | 'ability' | 'defend' | 'item' | 'capture' | 'flee'
@@ -440,10 +441,11 @@ export class BattleHUD {
       wordWrap: wrapWithin(labelWidth - 4),
     })
     name.setOrigin(0.5, 0)
+    drawWholeLetters(name)
 
     // Two lines of name and the bars only fit the label if the name starts higher.
     const isWrapped = name.getWrappedText().length > 1
-    if (isWrapped) name.setPosition(wholePixelCenter(x, name.width), labelY + 3)
+    if (isWrapped) name.setY(labelY + 3)
     return { name, isWrapped }
   }
 
