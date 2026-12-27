@@ -64,7 +64,7 @@ interface Attack {
   /** An older saved copy of the attack names its animation differently. */
   readonly savedAnimation?: string
   readonly isCritical?: boolean
-  /** Movement runs at about a third of the speed of the effect's timers, as on slow frames. */
+  /** Movement runs at a fifth of the speed of the effect's timers, as on slow frames. */
   readonly isLagging?: boolean
 }
 
@@ -101,7 +101,9 @@ async function play(page: Page, attack: Attack) {
     const onUpdate = () => (widestZoom = Math.max(widestZoom, scene.cameras.main.zoom))
     scene.events.on('postupdate', onUpdate)
 
-    scene.tweens.timeScale = isLagging ? 0.35 : 1
+    scene.tweens.timeScale = isLagging ? 0.2 : 1
+    // Some things on the battle screen move for ever and are not the attack's
+    const alreadyMoving = new Set(scene.tweens.getTweens())
     scene.turnEnded = false
     scene.phase = 'executing'
     const random = Math.random
@@ -120,7 +122,12 @@ async function play(page: Page, attack: Attack) {
     })
     Math.random = random
     await new Promise<void>((resolve) => {
-      const poll = () => (scene.turnEnded ? resolve() : setTimeout(poll, 50))
+      // On a slow machine the battle stops waiting for an effect and goes on
+      // while it still plays, so also wait until nothing moves
+      const poll = () =>
+        scene.turnEnded && scene.tweens.getTweens().every((t: object) => alreadyMoving.has(t))
+          ? resolve()
+          : setTimeout(poll, 50)
       poll()
     })
     scene.events.off('addedtoscene', onAdded)
