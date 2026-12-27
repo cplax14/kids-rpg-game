@@ -140,6 +140,20 @@
     "cooldownTurns": 2
   },
   {
+    "abilityId": "frost-bite",
+    "name": "Frost Bite",
+    "description": "Bites the enemy with freezing cold teeth.",
+    "element": "water",
+    "type": "physical",
+    "power": 60,
+    "accuracy": 90,
+    "mpCost": 6,
+    "targetType": "single_enemy",
+    "statusEffect": null,
+    "animation": "frost-bite",
+    "cooldownTurns": 1
+  },
+  {
     "abilityId": "rock-throw",
     "name": "Rock Throw",
     "description": "Throws a heavy rock at the enemy.",
@@ -385,6 +399,26 @@
       "magnitude": 0.5
     },
     "animation": "shield-wall",
+    "cooldownTurns": 2
+  },
+  {
+    "abilityId": "ice-wall",
+    "name": "Ice Wall",
+    "description": "Raises a thick wall of ice for protection.",
+    "element": "water",
+    "type": "status",
+    "power": 0,
+    "accuracy": 100,
+    "mpCost": 5,
+    "targetType": "self",
+    "statusEffect": {
+      "id": "shield",
+      "name": "Shield",
+      "type": "shield",
+      "duration": 3,
+      "magnitude": 0.5
+    },
+    "animation": "ice-wall",
     "cooldownTurns": 2
   },
   {
