@@ -87,21 +87,27 @@ async function dismiss(page: Page): Promise<void> {
   await clickCanvas(page, 640, 20)
 }
 
+// A low roll as a fight starts brings a second enemy, unless the game allows only one
+const ALONE = [0.9, 1] as const
+const WITH_COMPANY = [0, 0.1] as const
+
 /**
  * Puts the player on a roaming monster, which starts a fight the way walking into
  * it does. Whatever the village spawned, the monster met is the same each time.
  */
-async function meetMonster(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const world = (window as any).game.scene.getScene('WorldScene')
-    for (const monster of world.roamingMonsters) {
-      Object.assign(monster, { speciesId: 'madcheeks', level: 1 })
-    }
-    const { x, y } = world.roamingMonsters[0].sprite
-    world.player.sprite.body.reset(x, y)
+async function meetMonster(page: Page, rolls: readonly [number, number] = ALONE): Promise<void> {
+  await withRolls(page, rolls, async () => {
+    await page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const world = (window as any).game.scene.getScene('WorldScene')
+      for (const monster of world.roamingMonsters) {
+        Object.assign(monster, { speciesId: 'madcheeks', level: 1 })
+      }
+      const { x, y } = world.roamingMonsters[0].sprite
+      world.player.sprite.body.reset(x, y)
+    })
+    await waitForScene(page, 'BattleScene')
   })
-  await waitForScene(page, 'BattleScene')
 }
 
 async function startFirstBattle(page: Page): Promise<void> {
@@ -151,15 +157,14 @@ test.describe('First Battle Tutorial Experience', () => {
   test.beforeEach(({ page }) => startNewGame(page))
 
   test('first battle has exactly 1 enemy (not 2)', async ({ page }) => {
-    // Rolls this low bring a second enemy into any fight that allows one
-    await withRolls(page, [0, 0.1], () => meetMonster(page))
+    await meetMonster(page, WITH_COMPANY)
     expect((await getBattleState(page)).enemyCount).toBe(1)
   })
 
   test('a second enemy can join once the first battle is over', async ({ page }) => {
     await markTutorialComplete(page, FIRST_BATTLE.id)
     await enterWorld(page)
-    await withRolls(page, [0, 0.1], () => meetMonster(page))
+    await meetMonster(page, WITH_COMPANY)
     expect((await getBattleState(page)).enemyCount).toBe(2)
   })
 
