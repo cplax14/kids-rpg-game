@@ -1311,7 +1311,7 @@ export class BattleScene extends Phaser.Scene {
       const target = aliveEnemies[0]
 
       // Get species difficulty
-      const speciesId = this.sceneData.enemySpeciesIds?.[0] ?? ''
+      const speciesId = target.speciesId ?? ''
       const species = getSpecies(speciesId)
       const baseDifficulty = species?.captureBaseDifficulty ?? 0.5
       const enemyLevel = this.extractLevelFromName(target.name)
