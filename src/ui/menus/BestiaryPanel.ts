@@ -9,7 +9,8 @@ import {
   sortDiscoveredByElement,
 } from '../../systems/BestiarySystem'
 import { getMonsterIconKey, getMonsterBattleKey } from '../../config/spriteMapping'
-import { wholePixelCenter, wrapWithin } from '../../utils/text'
+import { wrapWithin } from '../../utils/text'
+import { drawWholeLetters } from '../../utils/wholeLetters'
 
 const GRID_COLS = 5
 const CELL_SIZE = 70
@@ -350,9 +351,7 @@ export class BestiaryPanel {
       wordWrap: wrapWithin(pictureSize),
     })
     nameText.setOrigin(0.5, 1)
-    if (nameText.getWrappedText().length > 1) {
-      nameText.setX(wholePixelCenter(showcaseWidth / 2, nameText.width))
-    }
+    drawWholeLetters(nameText)
     this.spriteShowcaseContainer.add(nameText)
 
     // Element label
