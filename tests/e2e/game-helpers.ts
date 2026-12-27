@@ -402,6 +402,26 @@ export async function getCanvasDimensions(page: Page): Promise<{ width: number; 
 }
 
 /**
+ * Clicks a place on the canvas during a fight. A locator's click takes about twelve frames, which is
+ * seconds on a busy computer, since each of its questions to the page waits for a frame the game is
+ * drawing. This asks one. A button can be clicked only from the game's next step after it appears,
+ * so that question waits for a step.
+ */
+async function clickBattleCanvas(page: Page, x: number, y: number): Promise<void> {
+  const canvas = await page.evaluate(
+    () =>
+      new Promise<{ left: number; top: number }>((resolve) => {
+        const { game } = window as unknown as { game: Phaser.Game }
+        game.events.once('poststep', () => {
+          const { left, top } = game.canvas.getBoundingClientRect()
+          resolve({ left, top })
+        })
+      }),
+  )
+  await page.mouse.click(canvas.left + x, canvas.top + y)
+}
+
+/**
  * Click a battle command button by name
  * Commands layout: 2x3 grid (attack, ability, item, capture, defend, flee)
  */
@@ -423,13 +443,12 @@ export async function clickBattleCommand(
   const menuX = 20
   const menuPadding = 15
 
-  const { height } = await getCanvasDimensions(page)
-  const menuY = height - 260
+  const menuY = 720 - 260
 
   const x = menuX + menuPadding + col * (btnWidth + 10) + btnWidth / 2
   const y = menuY + 12 + row * btnSpacing + btnHeight / 2
 
-  await clickCanvas(page, x, y)
+  await clickBattleCanvas(page, x, y)
   await page.waitForTimeout(200)
 }
 
@@ -592,7 +611,7 @@ export async function battleListRows(page: Page): Promise<Box[]> {
 export async function clickBattleListText(page: Page, label: string): Promise<void> {
   const target = (await battleListTexts(page)).find(({ text }) => text === label)
   if (!target) throw new Error(`The battle list does not show ${label}`)
-  await clickCanvas(page, (target.left + target.right) / 2, (target.top + target.bottom) / 2)
+  await clickBattleCanvas(page, (target.left + target.right) / 2, (target.top + target.bottom) / 2)
 }
 
 /** Checks that every text is fully on the 1280 by 720 screen, with none over another. */
