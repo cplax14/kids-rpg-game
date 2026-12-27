@@ -5,7 +5,7 @@ import { GAME_WIDTH, GAME_HEIGHT, COLORS, TEXT_STYLES, DEPTH } from '../../confi
 import { drawElementIndicator, ELEMENT_INDICATORS } from '../../utils/accessibility'
 import { wrapWithin } from '../../utils/text'
 import { drawWholeLetters } from '../../utils/wholeLetters'
-import { TargetSelector, type TargetPosition } from './TargetSelector'
+import { TargetSelector, type TargetArea, type TargetPosition } from './TargetSelector'
 
 export type CommandChoice = 'attack' | 'ability' | 'defend' | 'item' | 'capture' | 'flee'
 
@@ -499,7 +499,7 @@ export class BattleHUD {
 
   showTargetSelection(
     validTargets: ReadonlyArray<BattleCombatant>,
-    targetPositions: ReadonlyArray<TargetPosition>,
+    targetAreas: ReadonlyArray<TargetArea>,
     onSelect: (targetId: string) => void,
     onCancel: () => void,
   ): void {
@@ -507,7 +507,7 @@ export class BattleHUD {
     this.hideAbilityMenu()
     // The prompt naming the target stands in the message's place at the top of the screen.
     this.hideMessage()
-    this.targetSelector.show(validTargets, targetPositions, onSelect, () => {
+    this.targetSelector.show(validTargets, targetAreas, onSelect, () => {
       this.elements.messageBox.setVisible(true)
       onCancel()
     })

@@ -54,7 +54,7 @@ import { playCaptureAnimation } from '../ui/animations/CaptureAnimation'
 import { playBattleEffect } from '../ui/animations/BattleEffects'
 import { selectBattleEffect } from '../ui/animations/battleEffectPlan'
 import { requiresTargetSelection, getValidTargets } from '../systems/TargetingSystem'
-import type { TargetPosition } from '../ui/hud/TargetSelector'
+import type { TargetArea, TargetPosition } from '../ui/hud/TargetSelector'
 
 export interface BattleSceneData {
   readonly playerCombatants: ReadonlyArray<BattleCombatant>
@@ -1170,7 +1170,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.hud.showTargetSelection(
       validTargets,
-      this.enemyPositions,
+      this.getTargetAreas(),
       (selectedTargetId) => {
         this.handlePlayerCommand(choice, selectedTargetId, abilityId ?? undefined)
       },
@@ -1181,6 +1181,26 @@ export class BattleScene extends Phaser.Scene {
         this.hud.showCommandMenu()
       },
     )
+  }
+
+  private getTargetAreas(): ReadonlyArray<TargetArea> {
+    const enemyAreas = this.enemyPositions.map(({ combatantId, x, y }) => ({
+      combatantId,
+      x,
+      y: y - 40,
+      size: 120,
+    }))
+    // The turn tag hangs just over a teammate's head, and a mark as high as an enemy's would run into
+    // it. A wider area would reach the attack list, where the second click of a double click would
+    // pick the bottom left teammate. These are the places they stand, as an enemy's are, so a picture
+    // that is moving never shifts its mark.
+    const places = this.calculateSquadPositions(this.battle.playerSquad.length)
+    const teammateAreas = this.battle.playerSquad.map(({ combatantId }, index) => ({
+      combatantId,
+      ...places[index],
+      size: 160,
+    }))
+    return [...enemyAreas, ...teammateAreas]
   }
 
   private getDefaultEnemyTarget(): string | null {

@@ -8,13 +8,18 @@ export interface TargetPosition {
   readonly y: number
 }
 
+/** The square that chooses a target when clicked. The target's mark is in its middle. */
+export interface TargetArea extends TargetPosition {
+  readonly size: number
+}
+
 export class TargetSelector {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container | null = null
   private targetIndicators: Map<string, Phaser.GameObjects.Graphics> = new Map()
   private selectedIndex: number = 0
   private validTargets: ReadonlyArray<BattleCombatant> = []
-  private targetPositions: ReadonlyArray<TargetPosition> = []
+  private targetAreas: ReadonlyArray<TargetArea> = []
   private onSelectCallback: ((targetId: string) => void) | null = null
   private onCancelCallback: (() => void) | null = null
   private keyboardEnabled: boolean = false
@@ -27,14 +32,14 @@ export class TargetSelector {
 
   show(
     validTargets: ReadonlyArray<BattleCombatant>,
-    targetPositions: ReadonlyArray<TargetPosition>,
+    targetAreas: ReadonlyArray<TargetArea>,
     onSelect: (targetId: string) => void,
     onCancel: () => void,
   ): void {
     this.hide()
 
     this.validTargets = validTargets
-    this.targetPositions = targetPositions
+    this.targetAreas = targetAreas
     this.onSelectCallback = onSelect
     this.onCancelCallback = onCancel
     this.selectedIndex = 0
@@ -75,7 +80,7 @@ export class TargetSelector {
     this.instructionText = null
     this.cancelButton = null
     this.validTargets = []
-    this.targetPositions = []
+    this.targetAreas = []
     this.onSelectCallback = null
     this.onCancelCallback = null
   }
@@ -86,8 +91,8 @@ export class TargetSelector {
 
   private createTargetIndicators(): void {
     this.validTargets.forEach((target, index) => {
-      const position = this.targetPositions.find((p) => p.combatantId === target.combatantId)
-      if (!position) return
+      const area = this.targetAreas.find((a) => a.combatantId === target.combatantId)
+      if (!area) return
 
       // Create indicator graphics
       const indicator = this.scene.add.graphics()
@@ -96,7 +101,7 @@ export class TargetSelector {
       this.container?.add(indicator)
 
       // Create clickable area
-      const hitArea = this.scene.add.rectangle(position.x, position.y - 40, 120, 120)
+      const hitArea = this.scene.add.rectangle(area.x, area.y, area.size, area.size)
       hitArea.setInteractive({ useHandCursor: true })
 
       hitArea.on('pointerover', () => {
@@ -105,13 +110,15 @@ export class TargetSelector {
       })
 
       hitArea.on('pointerdown', () => {
+        // A tap is reported before the pointerover it causes, so the mark may still be elsewhere.
+        this.selectedIndex = index
         this.confirmSelection()
       })
 
       this.container?.add(hitArea)
 
       // Draw initial indicator (unselected)
-      this.drawIndicator(indicator, position.x, position.y, false)
+      this.drawIndicator(indicator, area.x, area.y, false)
     })
   }
 
@@ -126,29 +133,31 @@ export class TargetSelector {
     if (isSelected) {
       // Selected: bright pulsing ring
       graphics.lineStyle(4, COLORS.WARNING, 1)
-      graphics.strokeCircle(x, y - 40, 55)
+      graphics.strokeCircle(x, y, 55)
 
       // Arrow pointing down
       graphics.fillStyle(COLORS.WARNING, 1)
       graphics.fillTriangle(
-        x, y - 85,
-        x - 10, y - 100,
-        x + 10, y - 100,
+        x, y - 45,
+        x - 10, y - 60,
+        x + 10, y - 60,
       )
     } else {
-      // Unselected: subtle ring
-      graphics.lineStyle(2, COLORS.PRIMARY, 0.5)
-      graphics.strokeCircle(x, y - 40, 50)
+      // Unselected: thinner ring, edged so that it shows against sky and grass alike
+      graphics.lineStyle(7, 0x16213e, 0.8)
+      graphics.strokeCircle(x, y, 50)
+      graphics.lineStyle(3, COLORS.PRIMARY, 1)
+      graphics.strokeCircle(x, y, 50)
     }
   }
 
   private highlightTarget(index: number): void {
     this.validTargets.forEach((target, i) => {
       const indicator = this.targetIndicators.get(target.combatantId)
-      const position = this.targetPositions.find((p) => p.combatantId === target.combatantId)
+      const area = this.targetAreas.find((a) => a.combatantId === target.combatantId)
 
-      if (indicator && position) {
-        this.drawIndicator(indicator, position.x, position.y, i === index)
+      if (indicator && area) {
+        this.drawIndicator(indicator, area.x, area.y, i === index)
       }
     })
 
