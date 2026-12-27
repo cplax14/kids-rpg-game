@@ -286,7 +286,7 @@ export class WorldScene extends Phaser.Scene {
     this.playAreaMusic()
 
     // Show tutorial on first area transition (when entering a new area that isn't the starting village)
-    if (!data.newGame && this.currentAreaId !== 'village') {
+    if (!data.newGame && this.currentAreaId !== 'sunlit-village') {
       // Use setTimeout to ensure scene is fully ready before showing tutorial
       this.time.delayedCall(100, () => {
         this.showTutorialCoordinated('first_area_transition')
