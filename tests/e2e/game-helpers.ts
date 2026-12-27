@@ -163,14 +163,17 @@ export async function withRolls<T>(
 }
 
 /**
- * Waits for a teammate's turn and a still camera. The camera keeps its own pace, so in a quick fight
- * the turn starts while it still fades in or shakes from a critical hit, and a click can miss.
+ * Waits for a teammate's turn, a still camera and still pictures. Camera and pictures keep their own
+ * pace, so in a quick fight the turn starts while the camera still fades in or shakes from a critical
+ * hit, or while fighters still slide to their places, and a click can miss.
  */
 export async function waitForPlayerTurn(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const battle = (window as any).game.scene.getScene('BattleScene')
     if (battle.phase !== 'player_input') return false
+    const fighters: Phaser.GameObjects.Sprite[] = [...battle.playerSprites, ...battle.enemySprites]
+    if (fighters.some((fighter) => battle.tweens.isTweening(fighter))) return false
     const { fadeEffect, flashEffect, panEffect, shakeEffect, zoomEffect } = battle.cameras
       .main as Phaser.Cameras.Scene2D.Camera
     return ![fadeEffect, flashEffect, panEffect, shakeEffect, zoomEffect].some(

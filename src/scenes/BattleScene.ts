@@ -1192,11 +1192,12 @@ export class BattleScene extends Phaser.Scene {
     }))
     // The turn tag hangs just over a teammate's head, and a mark as high as an enemy's would run into
     // it. A wider area would reach the attack list, where the second click of a double click would
-    // pick the bottom left teammate.
+    // pick the bottom left teammate. On a slow device the pictures can still be sliding in at the
+    // first turn, so these are the places they stand, not where they are drawn.
+    const places = this.calculateSquadPositions(this.battle.playerSquad.length)
     const teammateAreas = this.battle.playerSquad.map(({ combatantId }, index) => ({
       combatantId,
-      x: this.playerSprites[index].x,
-      y: this.playerSprites[index].y,
+      ...places[index],
       size: 160,
     }))
     return [...enemyAreas, ...teammateAreas]
