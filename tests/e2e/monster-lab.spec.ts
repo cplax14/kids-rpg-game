@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
-// The port playwright.config.ts gave this copy's lab server, never one another copy holds.
+// The port this copy's lab server started on, which playwright.config.ts reads from its output.
 const LAB_URL = `http://127.0.0.1:${process.env.LAB_PORT}/lab.html`
 const SAVED = path.resolve('tests/e2e/fixtures/lab-draft')
 const DRAWING = path.resolve('art-evaluation/our_drawings/fire_imp.png')
