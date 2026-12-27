@@ -1,0 +1,122 @@
+import { test, expect, type Page } from '@playwright/test'
+import {
+  type Area,
+  type Box,
+  clickCanvas,
+  openMenuWith,
+  outside,
+  overlaps,
+  sceneBoxes,
+  waitForScene,
+} from './game-helpers'
+
+// Intent: a player can see and press Save and Reset Defaults on the Settings page, both in the menu
+// and from the title screen, and finds what they saved after a reload.
+
+type Place = 'MenuScene' | 'TitleScene'
+
+const VIEW: Record<Place, Area> = {
+  // Inside the menu's frame
+  MenuScene: { left: 40, right: 1240, top: 30, bottom: 690 },
+  TitleScene: { left: 0, right: 1280, top: 0, bottom: 720 },
+}
+const DEFAULTS = { musicVolume: 0.7, sfxVolume: 0.8, textSpeed: 'normal', screenShake: true }
+const CHANGED = { ...DEFAULTS, musicVolume: 0.25, textSpeed: 'fast', screenShake: false }
+
+/** The lowest text with these words, since the menu also has a tab called Save. */
+const lowest = (boxes: Box[], words: string): Box => {
+  const [found] = boxes.filter(({ text }) => text === words).sort((a, b) => b.top - a.top)
+  if (!found) throw new Error(`The page does not show ${words}`)
+  return found
+}
+
+const clickMiddle = (page: Page, { left, right, top, bottom }: Area): Promise<void> =>
+  clickCanvas(page, (left + right) / 2, (top + bottom) / 2)
+
+const expectShown = (page: Page, place: Place, words: string): Promise<void> =>
+  expect.poll(async () => (await sceneBoxes(page, place)).map(({ text }) => text)).toContain(words)
+
+/** Presses a button once all of it is in view with nothing else on it. */
+async function press(page: Page, place: Place, words: string): Promise<void> {
+  const boxes = await sceneBoxes(page, place)
+  const label = lowest(boxes, words)
+  const button = boxes.find((box) => box.text === 'click area' && !outside(label, box))!
+  expect(outside(button, VIEW[place]), `${words} at ${JSON.stringify(button)} is cut off`).toBe(
+    false,
+  )
+  expect(
+    boxes.filter((other) => other !== button && other !== label && overlaps(button, other)),
+    `${words} has nothing else on it`,
+  ).toEqual([])
+  await clickMiddle(page, button)
+}
+
+/** Loads the game afresh, which drops everything a player did not save. */
+async function openSettings(page: Page, place: Place): Promise<void> {
+  if (place === 'MenuScene') await openMenuWith(page, 'toughchunkice', 5)
+  else {
+    await page.goto('/')
+    await waitForScene(page, place)
+  }
+  await expectShown(page, place, 'Settings')
+  await clickMiddle(page, lowest(await sceneBoxes(page, place), 'Settings'))
+  await expectShown(page, place, 'Reset Defaults')
+}
+
+const savedSettings = (page: Page): Promise<unknown> =>
+  page.evaluate(() => window.__TEST_EXPORTS__!.Storage.loadFromStorage('settings'))
+
+async function changeSaveAndReset(page: Page, place: Place): Promise<void> {
+  await openSettings(page, place)
+  const boxes = await sceneBoxes(page, place)
+  const volume = lowest(boxes, 'Music Volume')
+  await clickCanvas(page, volume.left + 55, volume.top + 24) // A quarter along its slider
+  await clickMiddle(page, lowest(boxes, 'Fast'))
+  const shake = lowest(boxes, 'On')
+  await clickCanvas(page, shake.left - 40, (shake.top + shake.bottom) / 2) // Its switch
+  await press(page, place, 'Save')
+  await expectShown(page, place, 'Settings saved!')
+  expect(await savedSettings(page)).toEqual(CHANGED)
+
+  await openSettings(page, place)
+  await expectShown(page, place, '25%')
+  await press(page, place, 'Reset Defaults')
+  await expectShown(page, place, '70%')
+  await press(page, place, 'Save')
+  await expect.poll(() => savedSettings(page)).toEqual(DEFAULTS)
+}
+
+test('saves and resets settings in the menu', async ({ page }) => {
+  await changeSaveAndReset(page, 'MenuScene')
+})
+
+test('saves and resets settings from the title screen', async ({ page }) => {
+  await changeSaveAndReset(page, 'TitleScene')
+})
+
+test('saves and resets settings below the account of a signed-in player', async ({ page }) => {
+  // Cloud saves are set up when the server starts, and this one starts without them.
+  await page.route('**/src/config.ts*', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.text()).replace(
+      'import.meta.env = {',
+      'import.meta.env = {"VITE_SUPABASE_URL": "http://cloud.test", "VITE_SUPABASE_ANON_KEY": "key", ',
+    )
+    await route.fulfill({ response, body })
+  })
+  await page.route('http://cloud.test/**', (route) => route.fulfill({ json: [] }))
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'kids-rpg-auth',
+      JSON.stringify({
+        access_token: 'access',
+        refresh_token: 'refresh',
+        token_type: 'bearer',
+        expires_at: Date.now() / 1000 + 3600,
+        user: { id: 'player', email: 'player@example.com', app_metadata: {}, user_metadata: {} },
+      }),
+    ),
+  )
+  await changeSaveAndReset(page, 'MenuScene')
+  await expectShown(page, 'MenuScene', 'Sign Out')
+})
