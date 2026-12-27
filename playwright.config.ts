@@ -1,8 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// Vite defaults to port 3000 in this project, falling back to 3001, 3002, etc. if in use
-const PORT = process.env.PORT || '3000'
-const BASE_URL = `http://localhost:${PORT}`
+// Vite defaults to port 3000 in this project, falling back to 3001, 3002, etc. if in use.
+// The port this copy's game server actually took is read from its output into GAME_PORT.
+const BASE_URL = `http://localhost:${process.env.GAME_PORT}`
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -26,9 +26,12 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: `pnpm run dev -- --port ${PORT}`,
-      url: BASE_URL,
-      reuseExistingServer: !process.env.CI,
+      // Vite moves past a port already in use, so this copy's game server always starts. Its
+      // address is read from the server's own output and kept in GAME_PORT for the tests. Colour
+      // codes would sit inside the port number, so NO_COLOR turns them off.
+      command: 'pnpm run dev',
+      env: { BROWSER: 'none', NO_COLOR: '1' },
+      wait: { stdout: /localhost:(?<game_port>\d+)\// },
       timeout: 60 * 1000,
     },
     {
