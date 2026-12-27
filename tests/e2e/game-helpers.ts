@@ -163,9 +163,10 @@ export async function withRolls<T>(
 }
 
 /**
- * Waits for a teammate's turn, a still camera and still pictures. Camera and pictures keep their own
- * pace, so in a quick fight the turn starts while the camera still fades in or shakes from a critical
- * hit, or while fighters still slide to their places, and a click can miss.
+ * Waits for a teammate's turn, a still camera and still pictures, since a click can miss while either
+ * moves. The camera keeps its own pace, so in a quick fight the turn starts while it still fades in or
+ * shakes from a critical hit. Fighters sliding to their places can fall behind a quick fight when the
+ * computer stalls.
  */
 export async function waitForPlayerTurn(page: Page): Promise<void> {
   await page.waitForFunction(() => {
