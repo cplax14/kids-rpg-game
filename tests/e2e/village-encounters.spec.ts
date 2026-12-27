@@ -164,16 +164,16 @@ test('a chasing monster stops at the square, and fights only once the player is 
   await waitForScene(page, 'BattleScene')
 })
 
-// Intent (review of this change): village fights reload the village, and the one-time area tip with
-// its warning about stronger monsters still waits for the first trip out of it.
+// Intent: village fights reload the village, and the one-time area tip with its warning about
+// stronger monsters still waits for the first trip out of it.
 test('the Exploring New Areas tip waits for Whispering Forest', async ({ page }) => {
   await startNewGame(page)
-  const tipOnScreen = (): Promise<boolean> =>
-    page.evaluate(() => {
-      const shows = (objects: any[]): boolean =>
-        objects.some((o) => o.text === 'Exploring New Areas' || (o.list !== undefined && shows(o.list)))
-      return shows((window as any).game.scene.getScene('WorldScene').children.list)
-    })
+  // Runs in the page, so it cannot call anything declared out here
+  const tipOnScreen = (): boolean => {
+    const shows = (objects: any[]): boolean =>
+      objects.some((o) => o.text === 'Exploring New Areas' || (o.list !== undefined && shows(o.list)))
+    return shows((window as any).game.scene.getScene('WorldScene').children.list)
+  }
 
   // Back in the village the way the battle screen returns the player
   await page.evaluate(
@@ -184,11 +184,12 @@ test('the Exploring New Areas tip waits for Whispering Forest', async ({ page })
         scene.scene.restart({ newGame: false, areaId: 'sunlit-village' })
       }),
   )
-  expect(await tipOnScreen()).toBe(false)
+  expect(await page.evaluate(tipOnScreen)).toBe(false)
 
   await page.evaluate(() => {
     const scene = (window as any).game.scene.getScene('WorldScene')
     scene.handleTransition(scene.currentArea.transitions[0])
   })
-  await expect.poll(tipOnScreen).toBe(true)
+  // Checked every frame: a forest fight can close the world scene within a second of arriving
+  await page.waitForFunction(tipOnScreen)
 })
