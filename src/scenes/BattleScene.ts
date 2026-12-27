@@ -1119,6 +1119,7 @@ export class BattleScene extends Phaser.Scene {
     // Now we're actually executing - hide menu
     this.phase = 'executing'
     this.hud.hideCommandMenu()
+    this.hud.hideAbilityMenu()
 
     // Handle defend and flee (no target needed)
     if (choice === 'defend' || choice === 'flee') {
