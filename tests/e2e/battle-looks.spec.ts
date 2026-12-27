@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { waitForScene, clickCanvas } from './game-helpers'
+import { startNewGame, waitForPlayerTurn, waitForScene } from './game-helpers'
 
 /**
  * Intent: an attack that hits several monsters shows on each one, from either
@@ -11,15 +11,7 @@ const TEAM = ['fireflamer', 'plant-grower', 'thunder-wave']
 const FOES = ['glue-globber', 'dirt-duster', 'lightning-electric']
 
 async function startFight(page: Page): Promise<void> {
-  await page.goto('/')
-  // Every test loads all the game's pictures afresh, which can outlast
-  // waitForScene's 15 seconds on a busy machine. The test's own limit applies here.
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game?.scene?.isActive('TitleScene') === true,
-  )
-  await clickCanvas(page, 640, 300) // New Game
-  await waitForScene(page, 'WorldScene')
+  await startNewGame(page)
   await page.evaluate(
     ({ team, foes }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -54,11 +46,7 @@ async function startFight(page: Page): Promise<void> {
     { team: TEAM, foes: FOES },
   )
   await waitForScene(page, 'BattleScene')
-  await page.waitForFunction(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const scene = (window as any).game.scene.getScene('BattleScene')
-    return scene.phase === 'player_input'
-  })
+  await waitForPlayerTurn(page)
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const scene = (window as any).game.scene.getScene('BattleScene')
@@ -140,7 +128,7 @@ async function play(page: Page, attack: Attack) {
     scene.cameras.main.off('cameraflashstart', onFlash)
 
     /** Which targets, by position in their side, something appeared on. */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     const on = (matches: (seen: (typeof added)[number]) => boolean) =>
       targets.flatMap((t: { x: number; y: number }, i: number) =>
         added.some((a) => matches(a) && Math.abs(a.x - t.x) < 2 && Math.abs(a.y - t.y) < 200)
