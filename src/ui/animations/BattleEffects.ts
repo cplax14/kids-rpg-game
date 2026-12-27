@@ -201,7 +201,7 @@ async function playTidalTigerSplash(ctx: BattleEffectContext, hits: Hits): Promi
     } else {
       popNumber(scene, `-${damage}`, target.x, numberY(target), { size: 30 })
     }
-    if (plan.superEffective) superEffectivePop(scene, target, 0x29b6f6)
+    if (plan.superEffective) superEffectivePop(scene, hits, target, 0x29b6f6)
 
     dripDrops(scene, target)
     return knock
@@ -231,7 +231,7 @@ async function playFire(ctx: BattleEffectContext, hits: Hits): Promise<void> {
     playFx(scene, BATTLE_FX.RING, target.x, target.y, size * 1.5, 420)
     sparks(scene, target.x, target.y, [0xff5722, 0xffc107, 0xff7a1a], size * 0.75)
     hitFlash(scene, target, 2, 0xff8a3d)
-    lookNumber(ctx, hit, false)
+    lookNumber(ctx, hits, hit, false)
     return knockback(scene, target, knockDirection(ctx, target), 0.12, 12, 460)
   })
   await Promise.all(knocks)
@@ -260,7 +260,7 @@ async function playLeaf(ctx: BattleEffectContext, hits: Hits): Promise<void> {
     const { target } = hit
     playFx(scene, BATTLE_FX.IMPACT, target.x, target.y, spriteSize(target), 340)
     hitFlash(scene, target, 1, 0xb9f36b)
-    lookNumber(ctx, hit, i === firstCritical)
+    lookNumber(ctx, hits, hit, i === firstCritical)
     return knockback(scene, target, knockDirection(ctx, target), 0.08, 10, 420)
   })
   await Promise.all(knocks)
@@ -299,7 +299,7 @@ async function playLightning(ctx: BattleEffectContext, hits: Hits): Promise<void
     playFx(scene, BATTLE_FX.STAR_BURST, target.x, target.y, size * 1.2, 460)
     sparks(scene, target.x, target.y, [0xffeb3b, 0xffffff, 0x64d8ff], size * 0.7)
     hitFlash(scene, target, 3, 0xfff59d)
-    lookNumber(ctx, hit, false)
+    lookNumber(ctx, hits, hit, false)
   }
 
   // The bolts flicker between shapes before they fade
@@ -652,10 +652,17 @@ function popNumber(
 }
 
 /** A rounded label ("SUPER EFFECTIVE!") that pops in and floats away. */
-function tagPop(scene: Phaser.Scene, text: string, x: number, y: number, bg: number): void {
+function tagPop(
+  scene: Phaser.Scene,
+  text: string,
+  x: number,
+  y: number,
+  bg: number,
+  fontSize: number,
+): void {
   const label = scene.add.text(0, 0, text, {
     fontFamily: 'Arial Black, Arial, sans-serif',
-    fontSize: '22px',
+    fontSize: `${fontSize}px`,
     color: '#ffffff',
     stroke: '#000000',
     strokeThickness: 4,
@@ -841,16 +848,33 @@ function dizzyStars(scene: Phaser.Scene, target: EffectSprite, duration: number)
 }
 
 /** The damage number, critical treatment and super effective tag of a fire, leaf or lightning hit. */
-function lookNumber(ctx: BattleEffectContext, hit: BattleHit, withCriticalFlash: boolean): void {
+function lookNumber(
+  ctx: BattleEffectContext,
+  hits: Hits,
+  hit: BattleHit,
+  withCriticalFlash: boolean,
+): void {
   const { target, damage, plan } = hit
   if (plan.critical) criticalImpact(ctx, hit, withCriticalFlash)
   else popNumber(ctx.scene, `-${damage}`, target.x, numberY(target), { size: 30 })
-  if (plan.superEffective) superEffectivePop(ctx.scene, target, 0xef6c00)
+  // The CRITICAL! stamp sits where the tag would, so the tag goes below it
+  if (plan.superEffective) {
+    superEffectivePop(ctx.scene, hits, target, 0xef6c00, plan.critical ? 72 : 0)
+  }
 }
 
-function superEffectivePop(scene: Phaser.Scene, target: EffectSprite, color: number): void {
+function superEffectivePop(
+  scene: Phaser.Scene,
+  hits: Hits,
+  target: EffectSprite,
+  color: number,
+  drop = 0,
+): void {
+  // Squad monsters stand closer together than a full-size tag is wide
+  const fontSize = hits.length > 1 ? 15 : 22
   scene.time.delayedCall(220, () => {
-    tagPop(scene, 'SUPER EFFECTIVE!', target.x, target.y + target.displayHeight * 0.15, color)
+    const y = target.y + target.displayHeight * 0.15 + drop
+    tagPop(scene, 'SUPER EFFECTIVE!', target.x, y, color, fontSize)
   })
 }
 
