@@ -4,7 +4,7 @@
     "name": "Sunlit Village",
     "description": "A peaceful village bathed in warm sunlight. The perfect starting point for any young adventurer.",
     "recommendedLevel": 1,
-    "isSafeZone": true,
+    "isSafeZone": false,
     "mapWidth": 30,
     "mapHeight": 30,
     "terrainType": "village",
