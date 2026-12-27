@@ -1,9 +1,9 @@
-import type { GameAreaDefinition, AreaEncounterEntry, TerrainType } from '../models/types'
+import type { GameAreaDefinition, AreaEncounterEntry, TerrainType, TransitionZone } from '../models/types'
 import type { GeneratedMap } from '../utils/mapGenerator'
 import { getCollisionTiles } from '../utils/mapGenerator'
 import { getSpecies } from './MonsterSystem'
 import { weightedRandom, randomInt } from '../utils/math'
-import { TILE_SIZE } from '../config'
+import { TILE_SIZE, ROAMING_NOTICE_RADIUS } from '../config'
 import { isTutorialComplete } from './TutorialSystem'
 
 // Hand-drawn monster species (by the kids!) — guaranteed for first battle
@@ -49,23 +49,65 @@ export function getWalkablePositions(
   return positions
 }
 
+export interface Rect {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+type Point = { readonly x: number; readonly y: number }
+
+// The village's drawn cobblestone square: tiles 8 to 21 on both axes
+const VILLAGE_SQUARE: Rect = {
+  x: 8 * TILE_SIZE,
+  y: 8 * TILE_SIZE,
+  width: 14 * TILE_SIZE,
+  height: 14 * TILE_SIZE,
+}
+
+/** The part of an area that wild monsters may not enter and where no roaming fight starts. */
+export function getSafeZone(areaId: string): Rect | null {
+  return areaId === 'sunlit-village' ? VILLAGE_SQUARE : null
+}
+
+export function isInside(point: Point, rect: Rect): boolean {
+  return (
+    point.x >= rect.x &&
+    point.x < rect.x + rect.width &&
+    point.y >= rect.y &&
+    point.y < rect.y + rect.height
+  )
+}
+
 /**
  * Filter walkable positions to exclude safe zones.
- * For the village, the center area (tiles 8-22 on both axes) is safe.
  */
 export function filterSafeZones(
-  positions: ReadonlyArray<{ readonly x: number; readonly y: number }>,
+  positions: ReadonlyArray<Point>,
   areaId: string,
-): ReadonlyArray<{ readonly x: number; readonly y: number }> {
-  if (areaId === 'sunlit-village') {
-    return positions.filter((pos) => {
-      const tileX = Math.floor(pos.x / TILE_SIZE)
-      const tileY = Math.floor(pos.y / TILE_SIZE)
-      const isNearCenter = tileX > 8 && tileX < 22 && tileY > 8 && tileY < 22
-      return !isNearCenter
+): ReadonlyArray<Point> {
+  const safeZone = getSafeZone(areaId)
+  return safeZone ? positions.filter((pos) => !isInside(pos, safeZone)) : positions
+}
+
+/**
+ * Drop positions from which a new monster would be on top of the player or beside an exit.
+ * The distance is the monster's notice radius, so none starts chasing the moment it appears.
+ */
+export function filterNearPlayerAndExits(
+  positions: ReadonlyArray<Point>,
+  player: Point,
+  transitions: ReadonlyArray<TransitionZone>,
+): ReadonlyArray<Point> {
+  return positions.filter((pos) => {
+    if (Math.hypot(pos.x - player.x, pos.y - player.y) <= ROAMING_NOTICE_RADIUS) return false
+    return transitions.every(({ triggerBounds: exit }) => {
+      const dx = Math.max(exit.x - pos.x, 0, pos.x - (exit.x + exit.width))
+      const dy = Math.max(exit.y - pos.y, 0, pos.y - (exit.y + exit.height))
+      return Math.hypot(dx, dy) > ROAMING_NOTICE_RADIUS
     })
-  }
-  return positions
+  })
 }
 
 /**

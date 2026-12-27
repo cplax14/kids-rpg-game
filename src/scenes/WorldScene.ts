@@ -73,6 +73,9 @@ import { RoamingMonster } from '../entities/RoamingMonster'
 import {
   getWalkablePositions,
   filterSafeZones,
+  filterNearPlayerAndExits,
+  getSafeZone,
+  isInside,
   pickSpawnPositions,
   generateRoamingMonsters,
   generateRandomAreaEnemy,
@@ -283,7 +286,7 @@ export class WorldScene extends Phaser.Scene {
     this.playAreaMusic()
 
     // Show tutorial on first area transition (when entering a new area that isn't the starting village)
-    if (!data.newGame && this.currentAreaId !== 'village') {
+    if (!data.newGame && this.currentAreaId !== 'sunlit-village') {
       // Use setTimeout to ensure scene is fully ready before showing tutorial
       this.time.delayedCall(100, () => {
         this.showTutorialCoordinated('first_area_transition')
@@ -553,6 +556,14 @@ export class WorldScene extends Phaser.Scene {
 
     // Add village square decorations (cobblestones, stumps, etc.)
     this.addVillageSquareDecorations()
+
+    // The village has no obstacles, so every tile is walkable for roaming monsters
+    this.lastGeneratedMap = {
+      width: mapWidth,
+      height: mapHeight,
+      groundLayer: new Array<number>(mapWidth * mapHeight).fill(0),
+      objectLayer: new Array<number>(mapWidth * mapHeight).fill(-1),
+    }
 
     // Set world bounds
     this.physics.world.setBounds(0, 0, mapWidth * TILE_SIZE, mapHeight * TILE_SIZE)
@@ -2161,13 +2172,28 @@ export class WorldScene extends Phaser.Scene {
     // Don't spawn in safe zones or areas without encounters
     if (area.isSafeZone || area.encounters.length === 0) return
 
-    // Need a generated map for walkable positions (procedural maps only)
     if (!this.lastGeneratedMap) return
 
     const walkable = getWalkablePositions(this.lastGeneratedMap, area.terrainType)
     const filtered = filterSafeZones(walkable, area.areaId)
-    const spawnPositions = pickSpawnPositions(filtered, MAX_ROAMING_MONSTERS)
+    const safeZone = getSafeZone(area.areaId)
+    const candidates = safeZone
+      ? filterNearPlayerAndExits(filtered, this.player.getPosition(), area.transitions)
+      : filtered
+    const spawnPositions = pickSpawnPositions(candidates, MAX_ROAMING_MONSTERS)
     const spawns = generateRoamingMonsters(area, spawnPositions)
+
+    if (safeZone) {
+      // Solid to monsters only: they get colliders below, the player never does
+      const barrier = this.add.zone(
+        safeZone.x + safeZone.width / 2,
+        safeZone.y + safeZone.height / 2,
+        safeZone.width,
+        safeZone.height,
+      )
+      this.physics.add.existing(barrier, true)
+      this.collisionBodies.push(barrier)
+    }
 
     for (const spawn of spawns) {
       const monster = new RoamingMonster(this, spawn)
@@ -2200,6 +2226,9 @@ export class WorldScene extends Phaser.Scene {
   private triggerRoamingEncounter(monster: RoamingMonster): void {
     // Prevent duplicate triggers
     if (this.roamingEncounterInProgress || this.transitionInProgress || this.bossEncounterInProgress) return
+    // A monster held at the edge of a safe zone still has a trigger reaching into it
+    const safeZone = getSafeZone(this.currentAreaId)
+    if (safeZone && isInside(this.player.getPosition(), safeZone)) return
     this.roamingEncounterInProgress = true
 
     this.inputSystem.setEnabled(false)
