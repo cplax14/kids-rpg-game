@@ -798,8 +798,8 @@ export class SettingsPanel {
   }
 
   private showNotification(message: string, color: string): void {
-    // The only free room on the page is between Reset Defaults and Save. A failed import's message
-    // can be longer than that room, so it wraps.
+    // The last section ends just above the two buttons, so a message shows between them. A failed
+    // import's can be longer than that gap, so it wraps.
     const text = this.scene.add.text(295, FOOTER_Y + 18, message, {
       ...TEXT_STYLES.BODY,
       fontSize: '15px',
