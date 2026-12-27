@@ -1,20 +1,22 @@
-import { readFileSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
 import sharp from 'sharp'
-import { clickText, menuBoxes, openMenuWith, overlaps, type Box } from './game-helpers'
+import {
+  type Area,
+  clickText,
+  longestNamedMonster,
+  menuBoxes,
+  openMenuWith,
+  outside,
+  overlaps,
+} from './game-helpers'
 
 // Intent: the squad page lists every attack a monster knows, up to six, without covering the
 // buttons below the list. The longest monster name stays inside its squad slot and its picture
 // box, and the Squad heading can be read.
 
-type Area = Omit<Box, 'text'>
-
 /** The first squad slot, up to where its element dot starts. */
 const SLOT_NAME_AREA: Area = { left: 70, right: 249, top: 205, bottom: 275 }
 const PICTURE_BOX: Area = { left: 680, right: 850, top: 175, bottom: 555 }
-
-const outside = (box: Area, area: Area): boolean =>
-  box.left < area.left || box.right > area.right || box.top < area.top || box.bottom > area.bottom
 
 test('lists all six attacks of a monster clear of the buttons', async ({ page }) => {
   const { name, attacks } = await openMenuWith(page, 'chimeradrake', 20)
@@ -39,11 +41,7 @@ test('lists all six attacks of a monster clear of the buttons', async ({ page })
 test('keeps the longest monster name inside its squad slot and its picture box', async ({
   page,
 }) => {
-  const monsters: { speciesId: string; name: string }[] = JSON.parse(
-    readFileSync('public/assets/data/monsters.json', 'utf8'),
-  )
-  const longest = monsters.reduce((a, b) => (b.name.length > a.name.length ? b : a))
-  const { name } = await openMenuWith(page, longest.speciesId, 20)
+  const { name } = await openMenuWith(page, longestNamedMonster().speciesId, 20)
   await clickText(page, 'Squad')
   await clickText(page, name)
   const shown = async () => (await menuBoxes(page)).filter(({ text }) => text === name)
