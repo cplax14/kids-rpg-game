@@ -102,8 +102,6 @@ async function play(page: Page, attack: Attack) {
     scene.events.on('postupdate', onUpdate)
 
     scene.tweens.timeScale = isLagging ? 0.2 : 1
-    // Some things on the battle screen move for ever and are not the attack's
-    const alreadyMoving = new Set(scene.tweens.getTweens())
     scene.turnEnded = false
     scene.phase = 'executing'
     const random = Math.random
@@ -122,10 +120,11 @@ async function play(page: Page, attack: Attack) {
     })
     Math.random = random
     await new Promise<void>((resolve) => {
-      // On a slow machine the battle stops waiting for an effect and goes on
-      // while it still plays, so also wait until nothing moves
+      // At a fifth of the speed the leaf attack outlasts the battle's 4 second
+      // limit, so the turn ends while a monster is still on its way home
+      const fighters = [...scene.playerSprites, ...scene.enemySprites]
       const poll = () =>
-        scene.turnEnded && scene.tweens.getTweens().every((t: object) => alreadyMoving.has(t))
+        scene.turnEnded && !fighters.some((fighter: object) => scene.tweens.isTweening(fighter))
           ? resolve()
           : setTimeout(poll, 50)
       poll()
