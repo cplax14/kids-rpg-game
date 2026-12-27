@@ -94,38 +94,108 @@ export async function waitForTestExports(page: Page): Promise<void> {
 }
 
 /**
- * Reset tutorial completion state for clean testing
+ * The game's record of dismissed tutorials, in the browser storage it uses.
+ * It reads the record as the world loads, so a change shows after enterWorld.
  */
 export async function resetTutorials(page: Page): Promise<void> {
   await page.evaluate(() => {
-    localStorage.removeItem('completed-tutorials')
+    const { Storage, TutorialSystem } = window.__TEST_EXPORTS__!
+    Storage.removeFromStorage(TutorialSystem.TUTORIAL_STORAGE_KEY)
   })
 }
 
-/**
- * Check if a specific tutorial is marked as complete
- */
 export async function isTutorialComplete(page: Page, tutorialId: string): Promise<boolean> {
   return await page.evaluate((id) => {
-    const saved = localStorage.getItem('completed-tutorials')
-    if (!saved) return false
-    const completed = JSON.parse(saved) as string[]
-    return completed.includes(id)
+    const { Storage, TutorialSystem } = window.__TEST_EXPORTS__!
+    const completed = Storage.loadFromStorage<string[]>(TutorialSystem.TUTORIAL_STORAGE_KEY)
+    return completed?.includes(id) ?? false
   }, tutorialId)
 }
 
-/**
- * Mark a tutorial as complete
- */
 export async function markTutorialComplete(page: Page, tutorialId: string): Promise<void> {
   await page.evaluate((id) => {
-    const saved = localStorage.getItem('completed-tutorials')
-    const completed = saved ? JSON.parse(saved) : []
-    if (!completed.includes(id)) {
-      completed.push(id)
-      localStorage.setItem('completed-tutorials', JSON.stringify(completed))
-    }
+    const { Storage, TutorialSystem } = window.__TEST_EXPORTS__!
+    const key = TutorialSystem.TUTORIAL_STORAGE_KEY
+    const completed = Storage.loadFromStorage<string[]>(key) ?? []
+    Storage.saveToStorage(key, [...new Set([...completed, id])])
   }, tutorialId)
+}
+
+/** Starts a new game from a fresh page and waits for the village. */
+export async function startNewGame(page: Page): Promise<void> {
+  await page.goto('/')
+  // Every test loads all the game's pictures afresh, which can outlast
+  // waitForScene's 15 seconds on a busy machine. The test's own limit applies here.
+  await page.waitForFunction(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    () => (window as any).game?.scene?.isActive('TitleScene') === true,
+  )
+  await clickCanvas(page, 640, 300) // New Game
+  await waitForScene(page, 'WorldScene')
+}
+
+/** Loads the village again, the way the game does after a fight. */
+export async function enterWorld(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const scenes = (window as any).game.scene
+        scenes.getScene('WorldScene').events.once('create', () => resolve())
+        scenes.getScenes(true)[0].scene.start('WorldScene', {
+          newGame: false,
+          areaId: 'sunlit-village',
+        })
+      }),
+  )
+}
+
+/**
+ * Keeps every random roll the game makes during an action between two values.
+ * Phaser names textures with Math.random, so a single fixed value must cover only
+ * a click: left in place longer, the next texts it draws collide.
+ */
+export async function withRolls<T>(
+  page: Page,
+  [low, high]: readonly [number, number],
+  action: () => Promise<T>,
+): Promise<T> {
+  await page.evaluate(
+    ({ low, high }) => {
+      const random = Math.random
+      Object.assign(window, { restoreRandom: () => (Math.random = random) })
+      Math.random = () => low + random() * (high - low)
+    },
+    { low, high },
+  )
+  try {
+    return await action()
+  } finally {
+    await page.evaluate(() => (window as unknown as { restoreRandom: () => void }).restoreRandom())
+  }
+}
+
+export async function waitForPlayerTurn(page: Page): Promise<void> {
+  await page.waitForFunction(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    () => (window as any).game.scene.getScene('BattleScene').phase === 'player_input',
+  )
+}
+
+const FIRST_CAPSULE = { x: 640, y: 529 }
+
+/** Throws a capsule with the catch roll fixed, and returns what the game says happened. */
+export async function throwCapsule(page: Page, roll: number): Promise<string> {
+  await waitForPlayerTurn(page)
+  await clickBattleCommand(page, 'capture')
+  // The roll is made during the click
+  await withRolls(page, [roll, roll], () => clickCanvas(page, FIRST_CAPSULE.x, FIRST_CAPSULE.y))
+  const outcome = await page.waitForFunction(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const text: string = (window as any).game.scene.getScene('BattleScene').hud.messageText.text
+    return /^Caught|broke free/.test(text) && text
+  })
+  return (await outcome.jsonValue()) as string
 }
 
 /**
