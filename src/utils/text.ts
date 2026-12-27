@@ -55,7 +55,10 @@ export function wrapWithin(width: number): { width: number; useAdvancedWrap: boo
   return { width, useAdvancedWrap: true }
 }
 
-/** Where to center a text of this width so that its letters land on whole pixels, not half ones. */
+/**
+ * Where to center a text this wide so that its left edge is on a whole pixel. The game draws
+ * without smoothing, so half a pixel off, small letters come out broken.
+ */
 export function wholePixelCenter(center: number, width: number): number {
   return center - (width % 2) / 2
 }

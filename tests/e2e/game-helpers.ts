@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { Page, expect } from '@playwright/test'
 
 /**
@@ -322,8 +323,21 @@ export interface Box {
   readonly bottom: number
 }
 
-export const overlaps = (a: Box, b: Box): boolean =>
+export type Area = Omit<Box, 'text'>
+
+export const overlaps = (a: Area, b: Area): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+export const outside = (box: Area, area: Area): boolean =>
+  box.left < area.left || box.right > area.right || box.top < area.top || box.bottom > area.bottom
+
+/** The monster with the longest name in the game's own data. */
+export function longestNamedMonster(): { speciesId: string; name: string } {
+  const monsters: { speciesId: string; name: string }[] = JSON.parse(
+    readFileSync('public/assets/data/monsters.json', 'utf8'),
+  )
+  return monsters.reduce((a, b) => (b.name.length > a.name.length ? b : a))
+}
 
 /**
  * Opens the menu with one monster in the squad and discovered in the Bestiary. Answers its name,
@@ -367,21 +381,25 @@ export async function openMenuWith(page: Page, speciesId: string, level: number)
   return monster
 }
 
-/** Every text and click area on the menu, in the game's own 1280 by 720 units. */
-export async function menuBoxes(page: Page): Promise<Box[]> {
-  return page.evaluate(() => {
+/** Every text and click area a scene is showing, in the game's own 1280 by 720 units. */
+export async function sceneBoxes(page: Page, scene: string): Promise<Box[]> {
+  return page.evaluate((scene) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const leaves = (list: any[]): any[] =>
-      list.flatMap((object) => (object.list ? leaves(object.list) : [object]))
+      list
+        .filter(({ visible }) => visible)
+        .flatMap((object) => (object.list ? leaves(object.list) : [object]))
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return leaves((window as any).game.scene.getScene('MenuScene').children.list)
+    return leaves((window as any).game.scene.getScene(scene).children.list)
       .filter(({ type }) => type === 'Text' || type === 'Rectangle')
       .map((object) => {
         const { left, right, top, bottom } = object.getBounds()
         return { text: object.text ?? 'click area', left, right, top, bottom }
       })
-  })
+  }, scene)
 }
+
+export const menuBoxes = (page: Page): Promise<Box[]> => sceneBoxes(page, 'MenuScene')
 
 export async function clickText(page: Page, label: string): Promise<void> {
   const target = (await menuBoxes(page)).find(({ text }) => text === label)
