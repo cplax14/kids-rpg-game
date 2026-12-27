@@ -24,6 +24,9 @@ const SLOT_POSITIONS: Record<EquipmentSlot, { x: number; y: number }> = {
   accessory: { x: 170, y: 90 },
 }
 
+// The most rows that leave room for the comparison box above the bottom of the menu.
+const GEAR_PER_PAGE = 7
+
 export class EquipmentPanel {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
@@ -32,6 +35,7 @@ export class EquipmentPanel {
   private comparisonContainer: Phaser.GameObjects.Container
   private statsContainer: Phaser.GameObjects.Container
   private selectedSlot: EquipmentSlot = 'weapon'
+  private gearPage: number = 0
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
     this.scene = scene
@@ -169,6 +173,7 @@ export class EquipmentPanel {
     hitArea.setInteractive({ useHandCursor: true })
     hitArea.on('pointerdown', () => {
       this.selectedSlot = slot
+      this.gearPage = 0
       this.refresh()
     })
     hitArea.on('pointerover', () => {
@@ -276,7 +281,16 @@ export class EquipmentPanel {
       return
     }
 
-    available.forEach((equip, index) => {
+    // Equipping the last page's only piece empties that page.
+    const pageCount = Math.ceil(available.length / GEAR_PER_PAGE)
+    this.gearPage = Math.min(this.gearPage, pageCount - 1)
+    if (pageCount > 1) this.createPageControls(pageCount)
+
+    // The sixth row starts where the comparison box sits below a shorter list.
+    this.comparisonContainer.setY(available.length > 5 ? 425 : 320)
+
+    const firstShown = this.gearPage * GEAR_PER_PAGE
+    available.slice(firstShown, firstShown + GEAR_PER_PAGE).forEach((equip, index) => {
       const y = 35 + index * 55
 
       const meetsLevel = state.player.level >= equip.levelRequirement
@@ -375,6 +389,50 @@ export class EquipmentPanel {
         this.listContainer.add(lockText)
       }
     })
+  }
+
+  private createPageControls(pageCount: number): void {
+    const label = this.scene.add.text(448, 9, `Page ${this.gearPage + 1} of ${pageCount}`, {
+      ...TEXT_STYLES.SMALL,
+      color: '#b0bec5',
+    })
+    label.setOrigin(0.5)
+    this.listContainer.add(label)
+
+    if (this.gearPage > 0) this.createPageButton(346, '▲', -1)
+    if (this.gearPage < pageCount - 1) this.createPageButton(498, '▼', 1)
+  }
+
+  private createPageButton(x: number, arrow: string, step: number): void {
+    const width = 52
+    const height = 30
+    const y = -6
+
+    const bg = this.scene.add.graphics()
+    const draw = (alpha: number) => {
+      bg.clear()
+      bg.fillStyle(COLORS.PRIMARY, alpha)
+      bg.fillRoundedRect(x, y, width, height, 6)
+    }
+    draw(0.3)
+    this.listContainer.add(bg)
+
+    const text = this.scene.add.text(x + width / 2, y + height / 2, arrow, {
+      ...TEXT_STYLES.BODY,
+      fontSize: '16px',
+    })
+    text.setOrigin(0.5)
+    this.listContainer.add(text)
+
+    const hitArea = this.scene.add.rectangle(x + width / 2, y + height / 2, width, height)
+    hitArea.setInteractive({ useHandCursor: true })
+    hitArea.on('pointerdown', () => {
+      this.gearPage += step
+      this.refreshAvailableList()
+    })
+    hitArea.on('pointerover', () => draw(0.6))
+    hitArea.on('pointerout', () => draw(0.3))
+    this.listContainer.add(hitArea)
   }
 
   private showComparison(candidate: Equipment): void {
