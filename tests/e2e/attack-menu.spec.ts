@@ -1,19 +1,11 @@
 import { test, expect, type Page } from '@playwright/test'
-import { clickBattleCommand, clickCanvas, waitForScene } from './game-helpers'
+import { clickBattleCommand, clickCanvas, overlaps, waitForScene, type Box } from './game-helpers'
 
 /**
  * Intent: the battle attack menu shows every attack and Back fully on screen, each can be
  * clicked, and the menu closes while a monster uses an attack on itself.
  * Source: a bug where the fifth and sixth attack and Back ran off the bottom of the screen.
  */
-
-interface Box {
-  readonly text: string
-  readonly left: number
-  readonly right: number
-  readonly top: number
-  readonly bottom: number
-}
 
 type Fighter =
   | { readonly speciesId: string; readonly level: number }
@@ -114,9 +106,6 @@ async function pickedAttack(page: Page): Promise<string> {
   )
   return (await picked.jsonValue()) as string
 }
-
-const overlaps = (a: Box, b: Box): boolean =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
 test.describe('The battle attack menu', () => {
   // These fights play in real time, drawn without a graphics card.
