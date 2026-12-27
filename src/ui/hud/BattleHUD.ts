@@ -72,19 +72,35 @@ export class BattleHUD {
   ): void {
     this.hideAbilityMenu()
 
-    const container = this.scene.add.container(GAME_WIDTH / 2 - 200, GAME_HEIGHT - 220)
+    // The hero learns ten attacks, and one column of those would cover the names above it or leave
+    // the screen.
+    const twoColumns = abilities.length > 4
+    const rowCount = twoColumns ? Math.ceil(abilities.length / 2) : abilities.length
+    const rowWidth = twoColumns ? 225 : 380
+    const costX = twoColumns ? 145 : 270
+    const elementX = twoColumns ? 205 : 350
+    const menuWidth = twoColumns ? 480 : 400
+    const menuHeight = rowCount * 45 + 38
+
+    // Two columns fill the gap between the Ability button, where the second click of a double
+    // click would pick an attack, and the bottom left monster of a full team.
+    const menuX = twoColumns ? 300 : GAME_WIDTH / 2 - 200
+    const menuY = Math.min(GAME_HEIGHT - 220, GAME_HEIGHT - 8 - menuHeight)
+
+    const container = this.scene.add.container(menuX, menuY)
     container.setDepth(DEPTH.UI + 1)
 
     // Background
     const bg = this.scene.add.graphics()
     bg.fillStyle(0x16213e, 0.95)
-    bg.fillRoundedRect(0, 0, 400, abilities.length * 45 + 20, 12)
+    bg.fillRoundedRect(0, 0, menuWidth, menuHeight, 12)
     bg.lineStyle(2, COLORS.SECONDARY)
-    bg.strokeRoundedRect(0, 0, 400, abilities.length * 45 + 20, 12)
+    bg.strokeRoundedRect(0, 0, menuWidth, menuHeight, 12)
     container.add(bg)
 
     abilities.forEach((ability, index) => {
-      const y = 10 + index * 45
+      const x = 10 + Math.floor(index / rowCount) * (rowWidth + 10)
+      const y = 10 + (index % rowCount) * 45
       const cooldown = cooldowns.find((cd) => cd.abilityId === ability.abilityId)
       const isOnCooldown = cooldown && cooldown.turnsRemaining > 0
       const hasMp = actorMp >= ability.mpCost
@@ -98,10 +114,10 @@ export class BattleHUD {
       } else {
         btn.fillStyle(COLORS.SECONDARY, 0.3)
       }
-      btn.fillRoundedRect(10, y, 380, 38, 8)
+      btn.fillRoundedRect(x, y, rowWidth, 38, 8)
       container.add(btn)
 
-      const nameText = this.scene.add.text(20, y + 8, ability.name, {
+      const nameText = this.scene.add.text(x + 10, y + 8, ability.name, {
         ...TEXT_STYLES.BODY,
         fontSize: '16px',
       })
@@ -113,10 +129,10 @@ export class BattleHUD {
         // Cooldown badge with turns remaining
         const cdBadge = this.scene.add.graphics()
         cdBadge.fillStyle(0xff6b00, 0.9)
-        cdBadge.fillRoundedRect(260, y + 4, 60, 24, 4)
+        cdBadge.fillRoundedRect(x + costX - 20, y + 4, 60, 24, 4)
         container.add(cdBadge)
 
-        const cdText = this.scene.add.text(290, y + 8, `${cooldown!.turnsRemaining}`, {
+        const cdText = this.scene.add.text(x + costX + 10, y + 8, `${cooldown!.turnsRemaining}`, {
           fontFamily: 'Arial Black, Arial, sans-serif',
           fontSize: '14px',
           color: '#ffffff',
@@ -125,12 +141,12 @@ export class BattleHUD {
         container.add(cdText)
 
         // Show hourglass icon or "CD" label
-        const cdLabel = this.scene.add.text(270, y + 8, '\u23F3', {
+        const cdLabel = this.scene.add.text(x + costX - 10, y + 8, '\u23F3', {
           fontSize: '12px',
         })
         container.add(cdLabel)
       } else {
-        const mpText = this.scene.add.text(280, y + 8, `MP: ${ability.mpCost}`, {
+        const mpText = this.scene.add.text(x + costX, y + 8, `MP: ${ability.mpCost}`, {
           ...TEXT_STYLES.SMALL,
           color: hasMp ? '#42a5f5' : '#ef5350',
         })
@@ -139,28 +155,27 @@ export class BattleHUD {
 
       // Element indicator with shape for accessibility
       const elemIndicator = this.scene.add.graphics()
-      drawElementIndicator(elemIndicator, 360, y + 19, ability.element as MonsterElement, 14)
+      drawElementIndicator(elemIndicator, x + elementX, y + 19, ability.element as MonsterElement, 14)
       container.add(elemIndicator)
 
       if (canUse) {
-        const hitArea = this.scene.add.rectangle(200, y + 19, 380, 38)
+        const hitArea = this.scene.add.rectangle(x + rowWidth / 2, y + 19, rowWidth, 38)
         hitArea.setInteractive({ useHandCursor: true })
         hitArea.on('pointerdown', () => {
           this.onCommand?.('ability', undefined, ability.abilityId)
         })
-        hitArea.on('pointerover', () => btn.clear().fillStyle(COLORS.SECONDARY, 0.6).fillRoundedRect(10, y, 380, 38, 8))
-        hitArea.on('pointerout', () => btn.clear().fillStyle(COLORS.SECONDARY, 0.3).fillRoundedRect(10, y, 380, 38, 8))
+        hitArea.on('pointerover', () => btn.clear().fillStyle(COLORS.SECONDARY, 0.6).fillRoundedRect(x, y, rowWidth, 38, 8))
+        hitArea.on('pointerout', () => btn.clear().fillStyle(COLORS.SECONDARY, 0.3).fillRoundedRect(x, y, rowWidth, 38, 8))
         container.add(hitArea)
       }
     })
 
     // Back button
-    const backY = abilities.length * 45 + 10
-    // Extend background to fit back button is handled by initial size calculation
-    const backText = this.scene.add.text(200, backY - 15, '< Back', {
+    const backText = this.scene.add.text(menuWidth / 2, rowCount * 45 + 20, '< Back', {
       ...TEXT_STYLES.BODY,
       fontSize: '14px',
       color: '#b0bec5',
+      padding: { x: 20, y: 5 },
     })
     backText.setOrigin(0.5)
     backText.setInteractive({ useHandCursor: true })

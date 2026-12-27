@@ -11,7 +11,7 @@ import { selectBattleEffect, type HitEffect } from '../../src/ui/animations/batt
 
 export const POWER_STEP = 5
 
-/** The battle screen's attack menu has room for four attacks. */
+/** One for each level in LEARN_LEVELS: a fifth attack would have no level to be learned at. */
 export const MAX_ATTACKS = 4
 
 export interface AttackRules {
