@@ -76,11 +76,13 @@ interface Attack {
   /** An older saved copy of the attack names its animation differently. */
   readonly savedAnimation?: string
   readonly isCritical?: boolean
+  /** Movement runs at about a third of the speed of the effect's timers, as on slow frames. */
+  readonly isLagging?: boolean
 }
 
 /** Plays one attack from the first monster of a side and reports what appeared. */
 async function play(page: Page, attack: Attack) {
-  return page.evaluate(async ({ side, abilityId, savedAnimation, isCritical }) => {
+  return page.evaluate(async ({ side, abilityId, savedAnimation, isCritical, isLagging }) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const scene = (window as any).game.scene.getScene('BattleScene')
     const { MonsterSystem } = window.__TEST_EXPORTS__!
@@ -111,6 +113,7 @@ async function play(page: Page, attack: Attack) {
     const onUpdate = () => (widestZoom = Math.max(widestZoom, scene.cameras.main.zoom))
     scene.events.on('postupdate', onUpdate)
 
+    scene.tweens.timeScale = isLagging ? 0.35 : 1
     scene.turnEnded = false
     scene.phase = 'executing'
     const random = Math.random
@@ -155,6 +158,11 @@ async function play(page: Page, attack: Attack) {
       flashes,
       widestZoom,
       casterMoved: Math.hypot(casterSprite.x - home.x, casterSprite.y - home.y),
+      targetsMoved: Math.max(
+        ...targetSprites.map((s: { x: number; y: number }, i: number) =>
+          Math.hypot(s.x - targets[i].x, s.y - targets[i].y),
+        ),
+      ),
     }
   }, attack)
 }
@@ -184,10 +192,16 @@ test('several criticals at once flash the screen once and never freeze it', asyn
   expect(fire.flashes).toBe(1)
   expect(fire.widestZoom).toBe(1)
 
-  const leaf = await play(page, { side: 'foes', abilityId: 'tornado', isCritical: true })
+  const leaf = await play(page, {
+    side: 'foes',
+    abilityId: 'tornado',
+    isCritical: true,
+    isLagging: true,
+  })
   expect(leaf.damageNumbers).toEqual([0, 1, 2])
   expect(leaf.flashes).toBe(1)
   expect(leaf.widestZoom).toBe(1)
+  expect(leaf.targetsMoved).toBeLessThan(1)
 })
 
 test('a monster saved with an older copy of an attack still plays its look', async ({ page }) => {

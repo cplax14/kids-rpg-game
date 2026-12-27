@@ -246,11 +246,13 @@ async function playLeaf(ctx: BattleEffectContext, hits: Hits): Promise<void> {
 
   for (let n = 0; n < 2; n++) {
     playSfx(SFX_KEYS.ATTACK_HIT)
-    for (const { target } of hits) {
+    const jolts = hits.map(({ target }) => {
       hitFlash(scene, target, 1, 0xb9f36b)
-      void knockback(scene, target, n % 2 ? 1 : -1, 0.05, 8, 190)
-    }
-    await wait(scene, 210)
+      return knockback(scene, target, n % 2 ? 1 : -1, 0.05, 8, 190)
+    })
+    // A knockback returns to wherever it started, so the last one has to be
+    // over before the next, or a slow frame leaves the monster out of place
+    await Promise.all([wait(scene, 210), ...jolts])
   }
 
   playSfx(SFX_KEYS.ATTACK_HIT)
