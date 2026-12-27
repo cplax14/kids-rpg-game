@@ -390,18 +390,6 @@ export async function isCaptureButtonHighlighted(page: Page): Promise<boolean> {
 }
 
 /**
- * Get canvas dimensions
- */
-export async function getCanvasDimensions(page: Page): Promise<{ width: number; height: number }> {
-  const canvas = page.locator('canvas')
-  const box = await canvas.boundingBox()
-  return {
-    width: box?.width ?? 1280,
-    height: box?.height ?? 960,
-  }
-}
-
-/**
  * Clicks a place on the canvas during a fight. A locator's click takes about twelve frames, which is
  * seconds on a busy computer, since each of its questions to the page waits for a frame the game is
  * drawing. This asks one. A button can be clicked only from the game's next step after it appears,
