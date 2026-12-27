@@ -423,43 +423,28 @@ export class BattleHUD {
     return positions
   }
 
-  updateEnemyStats(combatants: ReadonlyArray<BattleCombatant>, isBossBattle: boolean = false): void {
+  updateEnemyStats(
+    combatants: ReadonlyArray<BattleCombatant>,
+    enemyPositions: ReadonlyArray<TargetPosition>,
+  ): void {
     this.elements.enemyPanel.removeAll(true)
-    const positions = this.calculateEnemyPositions(combatants.length, isBossBattle)
-    this.buildIndividualEnemyLabels(this.elements.enemyPanel, combatants, positions)
-  }
-
-  private calculateEnemyPositions(
-    enemyCount: number,
-    isBossBattle: boolean,
-  ): Array<{ x: number; y: number }> {
-    // Match enemy sprite positions from BattleScene, with labels below
-    const positions: Array<{ x: number; y: number }> = []
-
-    for (let i = 0; i < enemyCount; i++) {
-      const spriteX = isBossBattle ? GAME_WIDTH * 0.22 : GAME_WIDTH * 0.15 + i * 260
-      const spriteY = isBossBattle ? GAME_HEIGHT * 0.28 : GAME_HEIGHT * 0.30
-      positions.push({
-        x: spriteX,
-        y: spriteY + 140, // Position labels below larger sprites
-      })
-    }
-
-    return positions
+    this.buildIndividualEnemyLabels(this.elements.enemyPanel, combatants, enemyPositions)
   }
 
   private buildIndividualEnemyLabels(
     container: Phaser.GameObjects.Container,
     combatants: ReadonlyArray<BattleCombatant>,
-    positions: ReadonlyArray<{ x: number; y: number }>,
+    enemyPositions: ReadonlyArray<TargetPosition>,
   ): void {
     const labelWidth = 160
     const labelHeight = 55
 
-    combatants.forEach((c, index) => {
-      if (c.stats.currentHp <= 0) return
+    combatants.forEach((c) => {
+      const position = enemyPositions.find((p) => p.combatantId === c.combatantId)
+      if (!position || c.stats.currentHp <= 0) return
 
-      const { x, y: labelY } = positions[index]
+      const x = position.x
+      const labelY = position.y + 140 // Below larger sprites
 
       // Background panel
       const bg = this.scene.add.graphics()
