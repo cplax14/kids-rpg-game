@@ -130,14 +130,17 @@ describe('attack limits', () => {
   })
 
   // Intent: attacks moved in from the lab must not move the lab's own limits.
-  // 10 is Dirt Dustquake's magic cost as built, before any lab attack was in the game. With only
-  // Fireflamer's counted on top of the game's own, the fitted cost at power 75 would drop to 9.
   it('works its limits out without the attacks moved in from the lab', () => {
-    const oneMoved = gameData.abilities.filter(
-      (a) => !a.description.includes('Monster Lab') || a.abilityId.startsWith('fireflamer-'),
-    )
-    expect(oneMoved.filter((a) => a.abilityId.startsWith('fireflamer-'))).toHaveLength(3)
-    expect(attackNumbers(createAttackRules(oneMoved), 75).mpCost).toBe(10)
+    const own = gameData.abilities.filter((a) => ['tackle', 'bite'].includes(a.abilityId))
+    expect(own).toHaveLength(2)
+    const moved = buildAttack(attacks, {
+      abilityId: 'fireflamer-lava-crush',
+      name: 'Lava Crush',
+      element: 'fire',
+      type: 'physical',
+      power: 60,
+    })
+    expect(createAttackRules([...own, moved]).reference).toEqual(own)
   })
 
   it('names the animation the battle will really play', () => {
