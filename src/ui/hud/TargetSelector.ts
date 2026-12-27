@@ -186,8 +186,10 @@ export class TargetSelector {
   }
 
   private createCancelButton(): void {
-    const btnX = this.scene.scale.width / 2
-    const btnY = this.scene.scale.height - 50
+    // Under the command buttons. The attack list opens over the bottom middle of the screen and closes
+    // on a pick, so the second click of a double click would land on a Cancel placed there.
+    const btnX = 165
+    const btnY = this.scene.scale.height - 30
 
     this.cancelButton = this.scene.add.container(btnX, btnY)
     this.cancelButton.setDepth(DEPTH.UI + 3)

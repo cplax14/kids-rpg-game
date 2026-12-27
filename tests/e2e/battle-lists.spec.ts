@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import {
   type Box,
+  battleListRows,
   battleListTexts,
   clickBattleCommand,
   clickBattleListText,
@@ -45,20 +46,6 @@ async function nameAndBarPlaces(page: Page): Promise<Box[]> {
 /** Pictures of each teammate's name and health bar. */
 const pictureTeam = async (page: Page): Promise<Record<string, string>> =>
   pictureBoxes(page, await nameAndBarPlaces(page))
-
-/** The click areas of the open list's rows. */
-async function battleListRows(page: Page): Promise<Box[]> {
-  return page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const menu = (window as any).game.scene.getScene('BattleScene').hud.elements.abilityMenu
-    return (menu.list as Phaser.GameObjects.Rectangle[])
-      .filter(({ type }) => type === 'Rectangle')
-      .map((row, index) => {
-        const { left, right, top, bottom } = row.getBounds()
-        return { text: `row ${index + 1}`, left, right, top, bottom }
-      })
-  })
-}
 
 /** Opens a list, checks what it lies over, goes back, and answers how many rows it had. */
 async function expectClearOfTeam(

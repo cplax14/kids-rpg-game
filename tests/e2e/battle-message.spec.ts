@@ -19,8 +19,6 @@ import {
  * one where the prompt stayed up after Defend was picked instead of a target.
  */
 
-const CANCEL = { x: 640, y: 670 }
-
 async function battleText(page: Page, part: string): Promise<Box | undefined> {
   return (await sceneBoxes(page, 'BattleScene')).find(({ text }) => text.includes(part))
 }
@@ -101,7 +99,8 @@ test.describe('The battle message', () => {
     expect(message).toBeTruthy()
 
     await expectClearOfMessage(page, await startChoosingTarget(page))
-    await clickCanvas(page, CANCEL.x, CANCEL.y)
+    const cancel = (await battleText(page, 'Cancel'))!
+    await clickCanvas(page, (cancel.left + cancel.right) / 2, (cancel.top + cancel.bottom) / 2)
     expect(await battleText(page, 'Select target')).toBeUndefined()
     expect(await shownMessage(page)).toBe(message)
   })
