@@ -12,6 +12,7 @@ import { loadItemData } from '../../src/systems/InventorySystem'
 import { loadAbilityData, loadSpeciesData } from '../../src/systems/MonsterSystem'
 import { createBattleFxAnims, preloadBattleFx } from '../../src/ui/animations/BattleEffects'
 import type { Ability, Item, MonsterSpecies } from '../../src/models/types'
+import { drawWholeLetters } from '../../src/utils/wholeLetters'
 import { createLabBattle, createPracticeState, LAB_TEXTURES, type Fighter } from './setupBattle'
 
 export type FightResult = BattleExitResult | 'captured' | 'stopped'
@@ -113,6 +114,7 @@ export function runFight(options: FightOptions): () => void {
     width: GAME_WIDTH,
     height: GAME_HEIGHT,
     pixelArt: true,
+    callbacks: { preBoot: drawWholeLetters },
     banner: false,
     physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 0 } } },
     scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },

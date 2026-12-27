@@ -1,17 +1,18 @@
 import { readFileSync } from 'node:fs'
-import { test, expect, type Page } from '@playwright/test'
+import { devices, test, expect, type Page } from '@playwright/test'
 import {
   clickText,
   longestNamedMonster,
   menuBoxes,
   openMenuWith,
+  setFightSpeed,
   startFullTeamFight,
 } from './game-helpers'
 
 /**
- * Intent: monster names are drawn with whole, even letters in every battle label and under the
- * Bestiary picture. Source: a bug where a graphics card that counts positions in 16 bits dropped
- * and doubled columns of the letters in Umbral Sovereign, Magmawyrm and ten other names.
+ * Intent: every text is drawn with whole, even letters, in the game, on phones and in the Monster
+ * Lab. Source: a bug where a graphics card that counts positions in 16 bits dropped and doubled
+ * columns of the letters in the Inventory hint, Umbral Sovereign, Magmawyrm and other texts.
  */
 
 // Drawing without a graphics card never shows the bug, so these tests ask for the real one.
@@ -42,7 +43,10 @@ async function drawOnly(
           object.setVisible(isWanted)
           if (isWanted) texts.push(object)
         })
-      showOnlyWords(game.scene.getScene(scene).children.list)
+      const { cameras, children } = game.scene.getScene(scene)
+      showOnlyWords(children.list)
+      // A fade or shake still running would dim or move the letters.
+      cameras.main.resetFX()
 
       const { width, height } = game.canvas
       const screen = new Uint8Array(width * height * 4)
@@ -124,3 +128,52 @@ for (const { speciesId, name } of [
     expect(underPicture.isWhole).toBe(true)
   })
 }
+
+/** Opens the menu on its first tab, where the hint and the Close button used to break. */
+async function expectWholeMenu(page: Page, pipeline: string): Promise<void> {
+  await openMenuWith(page, 'umbralsovereign', 20)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const drawnBy = await page.evaluate(() => (window as any).game.renderer.pipelines.default.name)
+  expect(drawnBy).toBe(pipeline)
+  const words = (await menuBoxes(page)).map(({ text }) => text)
+  expect(words).toEqual(expect.arrayContaining(['Close', 'Select an item\nto see details']))
+  const texts = await drawOnly(page, 'MenuScene', words)
+  expect(texts.filter(({ isWhole }) => !isWhole)).toEqual([])
+}
+
+test('draws every text of the menu with whole letters', async ({ page }) => {
+  await expectWholeMenu(page, 'MultiPipeline')
+})
+
+test.describe('on a phone', () => {
+  test.use({ userAgent: devices['Pixel 7'].userAgent })
+
+  test('draws every text of the menu with whole letters', async ({ page }) => {
+    await expectWholeMenu(page, 'MobilePipeline')
+  })
+})
+
+test('draws the name of a Monster Lab monster with whole letters in its fight', async ({
+  page,
+}) => {
+  await page.route('**/api/lab/drafts**', (route) =>
+    route.fulfill({ json: { entries: [], unreadable: [] } }),
+  )
+  await page.goto(`http://127.0.0.1:${process.env.LAB_PORT}/lab.html`)
+  await page.locator('#monster-name').fill('Umbral Sovereign')
+  // The lab keeps its game to itself, so take it from the battle screen as that starts.
+  await page.evaluate(async () => {
+    const battleModule = '/src/scenes/BattleScene.ts'
+    const { BattleScene } = await import(battleModule)
+    const { create } = BattleScene.prototype
+    BattleScene.prototype.create = function (this: Phaser.Scene, ...data: unknown[]) {
+      Object.assign(window, { game: this.game })
+      return create.apply(this, data)
+    }
+  })
+  await page.getByRole('button', { name: 'Fight!' }).click()
+  await page.waitForFunction(() => 'game' in window)
+  await setFightSpeed(page, 0)
+  const labels = await drawOnly(page, 'BattleScene', ['Umbral Sovereign'])
+  expect(labels.map(({ isWhole }) => isWhole)).toEqual([true])
+})

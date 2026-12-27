@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { GAME_WIDTH, GAME_HEIGHT, SCENE_KEYS } from './config'
+import { drawWholeLetters } from './utils/wholeLetters'
 
 // Import test exports for E2E testing (only in dev mode)
 import './test-exports'
@@ -20,6 +21,7 @@ const config: Phaser.Types.Core.GameConfig = {
   width: GAME_WIDTH,
   height: GAME_HEIGHT,
   pixelArt: true,
+  callbacks: { preBoot: drawWholeLetters },
   physics: {
     default: 'arcade',
     arcade: {
