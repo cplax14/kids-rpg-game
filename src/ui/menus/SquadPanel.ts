@@ -23,6 +23,9 @@ import {
 const SQUAD_SLOT_WIDTH = 200
 const SQUAD_SLOT_HEIGHT = 70
 const DETAIL_WIDTH = 380
+const DETAIL_COLUMN_WIDTH = 170
+// A fifth row would run into the action buttons, so later abilities start a second column.
+const ABILITY_ROWS = 4
 const STORAGE_PANEL_WIDTH = 400
 
 export class SquadPanel {
@@ -261,7 +264,7 @@ export class SquadPanel {
     stats.forEach((stat, i) => {
       const col = i % 2
       const row = Math.floor(i / 2)
-      const x = 15 + col * 170
+      const x = 15 + col * DETAIL_COLUMN_WIDTH
       const y = statsY + row * 25
 
       const hasBonus = stat.bonded > stat.base
@@ -306,8 +309,10 @@ export class SquadPanel {
     })
     this.detailContainer.add(abilitiesLabel)
 
-    monster.learnedAbilities.slice(0, 4).forEach((ability, i) => {
-      const abilityText = this.scene.add.text(15, abilitiesY + 20 + i * 18, `• ${ability.name}`, {
+    monster.learnedAbilities.forEach((ability, i) => {
+      const x = 15 + Math.floor(i / ABILITY_ROWS) * DETAIL_COLUMN_WIDTH
+      const y = abilitiesY + 20 + (i % ABILITY_ROWS) * 18
+      const abilityText = this.scene.add.text(x, y, `• ${ability.name}`, {
         ...TEXT_STYLES.SMALL,
         fontSize: '12px',
       })
