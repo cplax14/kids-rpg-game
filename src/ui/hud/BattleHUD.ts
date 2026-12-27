@@ -282,19 +282,31 @@ export class BattleHUD {
   showItemMenu(items: ReadonlyArray<InventorySlot>): void {
     this.hideAbilityMenu()
 
-    const container = this.scene.add.container(GAME_WIDTH / 2 - 200, GAME_HEIGHT - 220)
+    // A bag can hold 15 kinds of usable item, and one column has room for only four.
+    const columnCount = items.length > 4 ? 3 : 1
+    const rowCount = Math.max(1, Math.ceil(items.length / columnCount))
+    const rowWidth = columnCount === 3 ? 180 : 380
+    const quantityX = columnCount === 3 ? 140 : 290
+    const menuWidth = columnCount * (rowWidth + 10) + 10
+    const menuHeight = rowCount * 45 + 38
+
+    // Three columns fill the gap between the Item button, where the second click of a double click
+    // would use an item, and the turn tag of the bottom left monster of a full team.
+    const menuX = columnCount === 3 ? 170 : GAME_WIDTH / 2 - 200
+    const menuY = Math.min(GAME_HEIGHT - 220, GAME_HEIGHT - 8 - menuHeight)
+
+    const container = this.scene.add.container(menuX, menuY)
     container.setDepth(DEPTH.UI + 1)
 
-    const menuHeight = items.length * 45 + 20
     const bg = this.scene.add.graphics()
     bg.fillStyle(0x16213e, 0.95)
-    bg.fillRoundedRect(0, 0, 400, menuHeight, 12)
+    bg.fillRoundedRect(0, 0, menuWidth, menuHeight, 12)
     bg.lineStyle(2, COLORS.SUCCESS)
-    bg.strokeRoundedRect(0, 0, 400, menuHeight, 12)
+    bg.strokeRoundedRect(0, 0, menuWidth, menuHeight, 12)
     container.add(bg)
 
     if (items.length === 0) {
-      const emptyText = this.scene.add.text(200, menuHeight / 2, 'No items to use', {
+      const emptyText = this.scene.add.text(menuWidth / 2, 29, 'No items to use', {
         ...TEXT_STYLES.BODY,
         fontSize: '16px',
         color: '#666666',
@@ -303,46 +315,47 @@ export class BattleHUD {
       container.add(emptyText)
     } else {
       items.forEach((slot, index) => {
-        const y = 10 + index * 45
+        const x = 10 + Math.floor(index / rowCount) * (rowWidth + 10)
+        const y = 10 + (index % rowCount) * 45
         const hasQty = slot.quantity > 0
 
         const btn = this.scene.add.graphics()
         btn.fillStyle(COLORS.SUCCESS, 0.3)
-        btn.fillRoundedRect(10, y, 380, 38, 8)
+        btn.fillRoundedRect(x, y, rowWidth, 38, 8)
         container.add(btn)
 
-        const nameText = this.scene.add.text(20, y + 8, slot.item.name, {
+        const nameText = this.scene.add.text(x + 10, y + 8, slot.item.name, {
           ...TEXT_STYLES.BODY,
           fontSize: '16px',
         })
         nameText.setAlpha(hasQty ? 1.0 : 0.4)
         container.add(nameText)
 
-        const qtyText = this.scene.add.text(300, y + 8, `x${slot.quantity}`, {
+        const qtyText = this.scene.add.text(x + quantityX, y + 8, `x${slot.quantity}`, {
           ...TEXT_STYLES.SMALL,
           color: hasQty ? '#66bb6a' : '#ef5350',
         })
         container.add(qtyText)
 
         if (hasQty) {
-          const hitArea = this.scene.add.rectangle(200, y + 19, 380, 38)
+          const hitArea = this.scene.add.rectangle(x + rowWidth / 2, y + 19, rowWidth, 38)
           hitArea.setInteractive({ useHandCursor: true })
           hitArea.on('pointerdown', () => {
             this.onCommand?.('item', undefined, slot.item.itemId)
           })
-          hitArea.on('pointerover', () => btn.clear().fillStyle(COLORS.SUCCESS, 0.6).fillRoundedRect(10, y, 380, 38, 8))
-          hitArea.on('pointerout', () => btn.clear().fillStyle(COLORS.SUCCESS, 0.3).fillRoundedRect(10, y, 380, 38, 8))
+          hitArea.on('pointerover', () => btn.clear().fillStyle(COLORS.SUCCESS, 0.6).fillRoundedRect(x, y, rowWidth, 38, 8))
+          hitArea.on('pointerout', () => btn.clear().fillStyle(COLORS.SUCCESS, 0.3).fillRoundedRect(x, y, rowWidth, 38, 8))
           container.add(hitArea)
         }
       })
     }
 
     // Back button
-    const backY = Math.max(items.length, 1) * 45 + 10
-    const backText = this.scene.add.text(200, backY - 15, '< Back', {
+    const backText = this.scene.add.text(menuWidth / 2, rowCount * 45 + 20, '< Back', {
       ...TEXT_STYLES.BODY,
       fontSize: '14px',
       color: '#b0bec5',
+      padding: { x: 20, y: 5 },
     })
     backText.setOrigin(0.5)
     backText.setInteractive({ useHandCursor: true })

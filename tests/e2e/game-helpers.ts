@@ -401,3 +401,49 @@ export async function clickText(page: Page, label: string): Promise<void> {
     },
   })
 }
+
+/** Every text in the open battle list, attacks or items, or nothing while it is closed. */
+export async function battleListTexts(page: Page): Promise<Box[]> {
+  return page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const menu = (window as any).game.scene.getScene('BattleScene').hud.elements.abilityMenu
+    const parts: Phaser.GameObjects.Text[] = menu?.list ?? []
+    return parts
+      .filter(({ type }) => type === 'Text')
+      .map((part) => {
+        const { left, right, top, bottom } = part.getBounds()
+        return { text: part.text, left, right, top, bottom }
+      })
+  })
+}
+
+export async function clickBattleListText(page: Page, label: string): Promise<void> {
+  const target = (await battleListTexts(page)).find(({ text }) => text === label)
+  if (!target) throw new Error(`The battle list does not show ${label}`)
+  await clickCanvas(page, (target.left + target.right) / 2, (target.top + target.bottom) / 2)
+}
+
+/** Checks that every text is fully on the 1280 by 720 screen, with none over another. */
+export function expectAllReadable(texts: Box[]): void {
+  for (const text of texts) {
+    expect(text.left, `${text.text} left edge`).toBeGreaterThanOrEqual(0)
+    expect(text.top, `${text.text} top edge`).toBeGreaterThanOrEqual(0)
+    expect(text.right, `${text.text} right edge`).toBeLessThanOrEqual(1280)
+    expect(text.bottom, `${text.text} bottom edge`).toBeLessThanOrEqual(720)
+    expect(
+      texts.filter((other) => other !== text && overlaps(text, other)),
+      `${text.text} covers nothing else`,
+    ).toEqual([])
+  }
+}
+
+/** The attack or item the last click picked. Opening the list clears the one before. */
+export async function pickedFromBattleList(page: Page): Promise<string> {
+  const picked = await page.waitForFunction(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    () => (window as any).game.scene.getScene('BattleScene').lastCommandAbilityId,
+    undefined,
+    { timeout: 10000 },
+  )
+  return (await picked.jsonValue()) as string
+}
