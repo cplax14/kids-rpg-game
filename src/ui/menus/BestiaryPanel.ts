@@ -13,6 +13,9 @@ import { getMonsterIconKey, getMonsterBattleKey } from '../../config/spriteMappi
 const GRID_COLS = 5
 const CELL_SIZE = 70
 const DETAIL_WIDTH = 400
+const DETAIL_COLUMN_WIDTH = 180
+// A sixth row would run into the capture difficulty line, so later abilities start a second column.
+const ABILITY_ROWS = 5
 
 export class BestiaryPanel {
   private scene: Phaser.Scene
@@ -244,7 +247,7 @@ export class BestiaryPanel {
     stats.forEach((stat, i) => {
       const col = i % 2
       const row = Math.floor(i / 2)
-      const x = 15 + col * 180
+      const x = 15 + col * DETAIL_COLUMN_WIDTH
       const y = statsY + 25 + row * 22
 
       const text = this.scene.add.text(x, y, `${stat.label}: ${stat.value}`, {
@@ -263,8 +266,10 @@ export class BestiaryPanel {
     })
     this.detailContainer.add(abilitiesLabel)
 
-    species.abilities.slice(0, 5).forEach((learnableAbility, i) => {
-      const abilityText = this.scene.add.text(15, abilitiesY + 22 + i * 18, `Lv.${learnableAbility.learnAtLevel}: ${getAbility(learnableAbility.abilityId)?.name ?? learnableAbility.abilityId}`, {
+    species.abilities.forEach((learnableAbility, i) => {
+      const x = 15 + Math.floor(i / ABILITY_ROWS) * DETAIL_COLUMN_WIDTH
+      const y = abilitiesY + 22 + (i % ABILITY_ROWS) * 18
+      const abilityText = this.scene.add.text(x, y, `Lv.${learnableAbility.learnAtLevel}: ${getAbility(learnableAbility.abilityId)?.name ?? learnableAbility.abilityId}`, {
         ...TEXT_STYLES.SMALL,
         fontSize: '12px',
       })
