@@ -3,6 +3,7 @@ import type { BattleCombatant, Ability, InventorySlot, MonsterElement, AbilityCo
 import { BATTLE_SPIRIT_MAX } from '../../models/constants'
 import { GAME_WIDTH, GAME_HEIGHT, COLORS, TEXT_STYLES, DEPTH } from '../../config'
 import { drawElementIndicator, ELEMENT_INDICATORS } from '../../utils/accessibility'
+import { wholePixelCenter, wrapWithin } from '../../utils/text'
 import { TargetSelector, type TargetPosition } from './TargetSelector'
 
 export type CommandChoice = 'attack' | 'ability' | 'defend' | 'item' | 'capture' | 'flee'
@@ -23,6 +24,10 @@ interface ButtonRef {
   readonly width: number
   readonly height: number
 }
+
+// A wider turn tag over the bottom left monster of a full team would run under the Item list, and
+// one over the top right monster would leave the screen.
+const TURN_TAG_TEXT_WIDTH = 194
 
 export class BattleHUD {
   private scene: Phaser.Scene
@@ -468,13 +473,9 @@ export class BattleHUD {
       container.add(bg)
 
       // Name (centered)
-      const name = this.scene.add.text(x, labelY + 6, c.name, {
-        ...TEXT_STYLES.BODY,
-        fontSize: '13px',
-        color: '#ffffff',
-      })
-      name.setOrigin(0.5, 0)
+      const { name, isWrapped } = this.drawLabelName(x, labelY, labelWidth, c.name, '#ffffff')
       container.add(name)
+      const hpY = labelY + (isWrapped ? 34 : 26)
 
       // HP bar
       const barWidth = labelWidth - 20
@@ -483,18 +484,18 @@ export class BattleHUD {
 
       const hpBg = this.scene.add.graphics()
       hpBg.fillStyle(0x333333, 1)
-      hpBg.fillRoundedRect(x - barWidth / 2, labelY + 26, barWidth, 14, 3)
+      hpBg.fillRoundedRect(x - barWidth / 2, hpY, barWidth, 14, 3)
       container.add(hpBg)
 
       if (hpRatio > 0) {
         const hpFill = this.scene.add.graphics()
         hpFill.fillStyle(hpColor, 1)
-        hpFill.fillRoundedRect(x - barWidth / 2, labelY + 26, barWidth * hpRatio, 14, 3)
+        hpFill.fillRoundedRect(x - barWidth / 2, hpY, barWidth * hpRatio, 14, 3)
         container.add(hpFill)
       }
 
       // HP text with contrast
-      const hpText = this.scene.add.text(x, labelY + 25, `${c.stats.currentHp}/${c.stats.maxHp}`, {
+      const hpText = this.scene.add.text(x, hpY - 1, `${c.stats.currentHp}/${c.stats.maxHp}`, {
         fontFamily: 'Arial, sans-serif',
         fontSize: '14px',
         color: '#ffffff',
@@ -504,6 +505,29 @@ export class BattleHUD {
       hpText.setOrigin(0.5, 0)
       container.add(hpText)
     })
+  }
+
+  /** Draws a name at the top of a stat label, on two lines when the label is too narrow for one. */
+  private drawLabelName(
+    x: number,
+    labelY: number,
+    labelWidth: number,
+    text: string,
+    color: string,
+  ): { name: Phaser.GameObjects.Text; isWrapped: boolean } {
+    const name = this.scene.add.text(x, labelY + 6, text, {
+      ...TEXT_STYLES.BODY,
+      fontSize: '13px',
+      color,
+      align: 'center',
+      wordWrap: wrapWithin(labelWidth - 4),
+    })
+    name.setOrigin(0.5, 0)
+
+    // Two lines of name and the bars only fit the label if the name starts higher.
+    const isWrapped = name.getWrappedText().length > 1
+    if (isWrapped) name.setPosition(wholePixelCenter(x, name.width), labelY + 3)
+    return { name, isWrapped }
   }
 
   showMessage(text: string): Promise<void> {
@@ -574,13 +598,17 @@ export class BattleHUD {
     container.setDepth(DEPTH.UI + 1)
 
     // "Choose action for" text
-    const nameText = this.scene.add.text(0, 0, `${combatant.name}'s turn`, {
+    const nameText = this.scene.add.text(0, 18, `${combatant.name}'s turn`, {
       ...TEXT_STYLES.BODY,
       fontSize: '16px',
       backgroundColor: '#16213e',
       padding: { x: 12, y: 8 },
+      align: 'center',
+      wordWrap: wrapWithin(TURN_TAG_TEXT_WIDTH),
     })
-    nameText.setOrigin(0.5)
+    nameText.setOrigin(0.5, 1)
+    // A second line grows up toward the label of the monster above, so it gives up some padding.
+    if (nameText.getWrappedText().length > 1) nameText.setPadding(12, 4)
     container.add(nameText)
 
     // Pulsing arrow pointing down
@@ -827,13 +855,11 @@ export class BattleHUD {
       container.add(bg)
 
       // Name (centered)
-      const name = this.scene.add.text(x, labelY + 6, c.name, {
-        ...TEXT_STYLES.BODY,
-        fontSize: '13px',
-        color: isDead ? '#ef5350' : '#ffffff',
-      })
-      name.setOrigin(0.5, 0)
+      const nameColor = isDead ? '#ef5350' : '#ffffff'
+      const { name, isWrapped } = this.drawLabelName(x, labelY, labelWidth, c.name, nameColor)
       container.add(name)
+      const hpY = labelY + (isWrapped ? 34 : 26)
+      const mpY = labelY + (isWrapped ? 52 : 48)
 
       // HP bar
       const barWidth = labelWidth - 20
@@ -842,18 +868,18 @@ export class BattleHUD {
 
       const hpBg = this.scene.add.graphics()
       hpBg.fillStyle(0x333333, 1)
-      hpBg.fillRoundedRect(x - barWidth / 2, labelY + 26, barWidth, 14, 3)
+      hpBg.fillRoundedRect(x - barWidth / 2, hpY, barWidth, 14, 3)
       container.add(hpBg)
 
       if (hpRatio > 0) {
         const hpFill = this.scene.add.graphics()
         hpFill.fillStyle(hpColor, 1)
-        hpFill.fillRoundedRect(x - barWidth / 2, labelY + 26, barWidth * hpRatio, 14, 3)
+        hpFill.fillRoundedRect(x - barWidth / 2, hpY, barWidth * hpRatio, 14, 3)
         container.add(hpFill)
       }
 
       // HP text with better contrast
-      const hpText = this.scene.add.text(x, labelY + 25, `${c.stats.currentHp}/${c.stats.maxHp}`, {
+      const hpText = this.scene.add.text(x, hpY - 1, `${c.stats.currentHp}/${c.stats.maxHp}`, {
         fontFamily: 'Arial, sans-serif',
         fontSize: '14px',
         color: '#ffffff',
@@ -867,13 +893,13 @@ export class BattleHUD {
       const mpRatio = c.stats.maxMp > 0 ? c.stats.currentMp / c.stats.maxMp : 0
       const mpBg = this.scene.add.graphics()
       mpBg.fillStyle(0x333333, 1)
-      mpBg.fillRoundedRect(x - barWidth / 2, labelY + 48, barWidth, 8, 2)
+      mpBg.fillRoundedRect(x - barWidth / 2, mpY, barWidth, 8, 2)
       container.add(mpBg)
 
       if (mpRatio > 0) {
         const mpFill = this.scene.add.graphics()
         mpFill.fillStyle(COLORS.MP_BLUE, 1)
-        mpFill.fillRoundedRect(x - barWidth / 2, labelY + 48, barWidth * mpRatio, 8, 2)
+        mpFill.fillRoundedRect(x - barWidth / 2, mpY, barWidth * mpRatio, 8, 2)
         container.add(mpFill)
       }
     })

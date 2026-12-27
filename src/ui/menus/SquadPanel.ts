@@ -10,6 +10,7 @@ import {
 import { getSpecies } from '../../systems/MonsterSystem'
 import { getXpToNextLevel } from '../../systems/CharacterSystem'
 import { getMonsterIconKey, getMonsterBattleKey } from '../../config/spriteMapping'
+import { wrapWithin } from '../../utils/text'
 import {
   removeFromSquad,
   moveToStorage,
@@ -27,10 +28,6 @@ const DETAIL_COLUMN_WIDTH = 170
 // A fifth row would run into the action buttons, so later abilities start a second column.
 const ABILITY_ROWS = 4
 const STORAGE_PANEL_WIDTH = 400
-
-// Phaser's plain wrap lets one long word run past the width, and leaves a trailing space on each
-// line that pulls centered text off center.
-const wrapWithin = (width: number) => ({ width, useAdvancedWrap: true })
 
 export class SquadPanel {
   private scene: Phaser.Scene

@@ -48,3 +48,14 @@ export function truncate(text: string, maxLength: number): string {
 export function padStart(value: string | number, length: number, char: string = ' '): string {
   return String(value).padStart(length, char)
 }
+
+// Phaser's plain wrap lets one long word run past the width, and leaves a trailing space on each
+// line that pulls centered text off center.
+export function wrapWithin(width: number): { width: number; useAdvancedWrap: boolean } {
+  return { width, useAdvancedWrap: true }
+}
+
+/** Where to center a text of this width so that its letters land on whole pixels, not half ones. */
+export function wholePixelCenter(center: number, width: number): number {
+  return center - (width % 2) / 2
+}

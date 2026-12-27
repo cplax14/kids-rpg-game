@@ -9,6 +9,7 @@ import {
   sortDiscoveredByElement,
 } from '../../systems/BestiarySystem'
 import { getMonsterIconKey, getMonsterBattleKey } from '../../config/spriteMapping'
+import { wholePixelCenter, wrapWithin } from '../../utils/text'
 
 const GRID_COLS = 5
 const CELL_SIZE = 70
@@ -311,6 +312,7 @@ export class BestiaryPanel {
     const species = this.selectedSpecies
     const showcaseWidth = 280
     const showcaseHeight = 420
+    const pictureSize = 220
 
     // Background
     const bg = this.scene.add.graphics()
@@ -335,18 +337,22 @@ export class BestiaryPanel {
     const spriteKey = battleKey && this.scene.textures.exists(battleKey) ? battleKey : getMonsterIconKey(species.speciesId)
     if (this.scene.textures.exists(spriteKey)) {
       const sprite = this.scene.add.image(showcaseWidth / 2, showcaseHeight / 2 - 30, spriteKey)
-      const maxSize = 220
-      const ratio = Math.min(maxSize / sprite.width, maxSize / sprite.height)
+      const ratio = Math.min(pictureSize / sprite.width, pictureSize / sprite.height)
       sprite.setScale(ratio)
       this.spriteShowcaseContainer.add(sprite)
     }
 
     // Monster name
-    const nameText = this.scene.add.text(showcaseWidth / 2, showcaseHeight - 45, species.name, {
+    const nameText = this.scene.add.text(showcaseWidth / 2, showcaseHeight - 34, species.name, {
       ...TEXT_STYLES.BODY,
       fontSize: '18px',
+      align: 'center',
+      wordWrap: wrapWithin(pictureSize),
     })
-    nameText.setOrigin(0.5)
+    nameText.setOrigin(0.5, 1)
+    if (nameText.getWrappedText().length > 1) {
+      nameText.setX(wholePixelCenter(showcaseWidth / 2, nameText.width))
+    }
     this.spriteShowcaseContainer.add(nameText)
 
     // Element label
