@@ -12,6 +12,10 @@ import {
  * Intent: in a fight with two monsters, the monster that joins is the one the
  * capsule was thrown at, with its own species, level and catch difficulty.
  * Source: a bug where catching the second monster added another of the first.
+ *
+ * Intent: a caught monster's picture goes, and the other one keeps its own picture,
+ * name, health bar and place, with capsules, hits and target marks landing on it.
+ * Source: a bug where the caught monster's picture stayed and was used for the other.
  */
 
 interface Enemy {
@@ -25,6 +29,8 @@ const ENEMY_SPRITES = [
   { x: 192, y: 180 },
   { x: 452, y: 180 },
 ]
+/** The top row of the ability menu. */
+const FIRST_ABILITY = { x: 640, y: 529 }
 
 async function startFight(page: Page, enemies: ReadonlyArray<Enemy>): Promise<void> {
   await startNewGame(page)
@@ -45,11 +51,9 @@ async function startFight(page: Page, enemies: ReadonlyArray<Enemy>): Promise<vo
       // a squad monster would take throws of its own. Level 10, since Mega Plant Roar
       // knocks out a new hero in a few turns.
       playerCombatants: [
-        CombatSystem.createCombatantFromPlayer(
-          'Hero',
-          CharacterSystem.calculateStatsForLevel(10),
-          [],
-        ),
+        CombatSystem.createCombatantFromPlayer('Hero', CharacterSystem.calculateStatsForLevel(10), [
+          MonsterSystem.getAbility('tackle')!,
+        ]),
       ],
       enemyCombatants: enemies.map(({ speciesId, level, health }) => {
         const species = MonsterSystem.getSpecies(speciesId)!
@@ -83,6 +87,44 @@ async function knockOutFirstEnemy(page: Page): Promise<void> {
     await clickCanvas(page, ENEMY_SPRITES[0].x, ENEMY_SPRITES[0].y)
     await waitForPlayerTurn(page)
   }
+}
+
+interface Drawn {
+  readonly text: string
+  readonly x: number
+}
+
+/**
+ * The monster pictures, names and health figures drawn on the enemies' side, left to right.
+ * Read from what the scene draws: the fight's list of enemies can be right while the screen is not.
+ */
+async function drawnEnemies(page: Page): Promise<{ pictures: Drawn[]; labels: Drawn[] }> {
+  return page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { children, hud } = (window as any).game.scene.getScene('BattleScene')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const shown = (objects: any[], type: string) =>
+      objects
+        .filter((o) => o.type === type && o.visible && o.alpha > 0 && o.x < 640)
+        .map((o) => ({ text: type === 'Text' ? o.text : o.texture.key, x: Math.round(o.x) }))
+        .sort((a, b) => a.x - b.x)
+    return {
+      pictures: shown(children.list, 'Sprite'),
+      labels: shown(hud.elements.enemyPanel.list, 'Text'),
+    }
+  })
+}
+
+/** Where the next damage number on the enemies' side appears. */
+async function damageNumberX(page: Page): Promise<number> {
+  const number = await page.waitForFunction(() =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).game.scene
+      .getScene('BattleScene')
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .children.list.find((o: any) => o.type === 'Text' && /^-\d+$/.test(o.text) && o.x < 640),
+  )
+  return number.evaluate((o) => o.x)
 }
 
 /** Monsters that joined since the new game, whose squad starts with one. */
@@ -136,5 +178,77 @@ test.describe('Catching monsters in a fight with two of them', () => {
     expect(await throwCapsule(page, 0)).toContain('Caught Pebblit Lv.1!')
     expect(await throwCapsule(page, 0)).toContain('Caught Mini X-Fire Lv.3!')
     expect(await joinedMonsters(page)).toEqual(['pebblit Lv.1', 'miniflame Lv.3'])
+  })
+})
+
+test.describe('After the first of two monsters is caught', () => {
+  const [, SECOND] = ENEMY_SPRITES
+
+  test.slow()
+
+  test.beforeEach(async ({ page }) => {
+    await startFight(page, [
+      { speciesId: 'miniflame', level: 1, health: 0.1 },
+      // Tough enough to be hit and still be there to catch.
+      { speciesId: 'pebblit', level: 8, health: 1 },
+    ])
+  })
+
+  test('its picture goes and the second keeps its picture, name, health bar and place', async ({
+    page,
+  }) => {
+    await waitForPlayerTurn(page)
+    const before = await drawnEnemies(page)
+    const secondPicture = before.pictures[1]
+    const secondLabels = before.labels.filter((label) => label.x === SECOND.x)
+    expect(secondPicture.x).toBe(SECOND.x)
+    expect(secondLabels.map((label) => label.text)).toEqual([
+      'Pebblit Lv.8',
+      expect.stringMatching(/^\d+\/\d+$/),
+    ])
+
+    expect(await throwCapsule(page, 0)).toContain('Caught Mini X-Fire Lv.1!')
+    await waitForPlayerTurn(page)
+
+    expect(await drawnEnemies(page)).toEqual({ pictures: [secondPicture], labels: secondLabels })
+  })
+
+  test('the target mark is on the second monster, so a click on its picture picks it', async ({
+    page,
+  }) => {
+    const phase = () =>
+      page.evaluate(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        () => (window as any).game.scene.getScene('BattleScene').phase as string,
+      )
+    await throwCapsule(page, 0)
+    await waitForPlayerTurn(page)
+    await clickBattleCommand(page, 'ability')
+    await clickCanvas(page, FIRST_ABILITY.x, FIRST_ABILITY.y)
+    expect(await phase()).toBe('targeting')
+
+    await clickCanvas(page, SECOND.x, SECOND.y)
+    expect(await phase()).toBe('executing')
+  })
+
+  test('a hit and a capsule land on the second monster, and catching it takes its picture too', async ({
+    page,
+  }) => {
+    await throwCapsule(page, 0)
+    await waitForPlayerTurn(page)
+    await clickBattleCommand(page, 'attack')
+    expect.soft(await damageNumberX(page)).toBe(SECOND.x)
+
+    const capsule = page.waitForFunction(() =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).game.scene.getScene('BattleScene').children.list.find(
+        // The capsule is the only group drawn as a single shape while it flies.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (o: any) => o.type === 'Container' && o.list.length === 1 && o.list[0].type === 'Graphics',
+      ),
+    )
+    expect(await throwCapsule(page, 0)).toContain('Caught Pebblit Lv.8!')
+    expect.soft(await (await capsule).evaluate((o) => Math.round(o.x))).toBe(SECOND.x)
+    expect(await drawnEnemies(page)).toEqual({ pictures: [], labels: [] })
   })
 })

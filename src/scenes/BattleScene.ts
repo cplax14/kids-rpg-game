@@ -93,6 +93,11 @@ export class BattleScene extends Phaser.Scene {
   private phase: BattlePhase = 'intro'
   private playerSprites: BattleSprite[] = []
   private enemySprites: BattleSprite[] = []
+  /**
+   * Where each enemy stands, in the same order as enemySprites. A caught monster leaves
+   * battle.enemySquad, so an enemy's order there does not say which picture or place is its own.
+   */
+  private enemyPositions: ReadonlyArray<TargetPosition> = []
   private sceneData!: BattleSceneData
   private currentTurnIndex: number = 0
   private isBossBattle: boolean = false
@@ -147,7 +152,7 @@ export class BattleScene extends Phaser.Scene {
     })
 
     this.hud.updatePlayerStats(this.battle.playerSquad)
-    this.hud.updateEnemyStats(this.battle.enemySquad, this.isBossBattle)
+    this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
     this.hud.updateBattleSpirit(this.battle.battleSpirit, false)
     this.lastRoundNumber = this.battle.turnCount
 
@@ -593,12 +598,13 @@ export class BattleScene extends Phaser.Scene {
     const largePlayerScale = 5    // For 128x128 battle sprites
 
     // Enemy sprites (left side) - centered for boss battles
+    this.enemyPositions = this.battle.enemySquad.map((enemy, index) => ({
+      combatantId: enemy.combatantId,
+      x: this.isBossBattle ? GAME_WIDTH * 0.22 : GAME_WIDTH * 0.15 + index * 260,
+      y: this.isBossBattle ? GAME_HEIGHT * 0.28 : GAME_HEIGHT * 0.30,
+    }))
     this.enemySprites = this.battle.enemySquad.map((enemy, index) => {
-      // Position boss in center, regular enemies spread out
-      const x = this.isBossBattle
-        ? GAME_WIDTH * 0.22
-        : GAME_WIDTH * 0.15 + index * 260
-      const y = this.isBossBattle ? GAME_HEIGHT * 0.28 : GAME_HEIGHT * 0.30
+      const { x, y } = this.enemyPositions[index]
 
       let sprite: BattleSprite
 
@@ -853,7 +859,7 @@ export class BattleScene extends Phaser.Scene {
     this.battle = tickCombatantCooldowns(this.battle, current.combatantId)
 
     this.hud.updatePlayerStats(this.battle.playerSquad)
-    this.hud.updateEnemyStats(this.battle.enemySquad, this.isBossBattle)
+    this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
     // Recheck after status effects (poison could KO)
     const postStatusEnd = checkBattleEnd(this.battle)
@@ -1169,12 +1175,9 @@ export class BattleScene extends Phaser.Scene {
     // Get valid targets
     const validTargets = getValidTargets(this.battle, actor.combatantId, targetType)
 
-    // Get target positions (enemy sprite positions)
-    const targetPositions: TargetPosition[] = this.getEnemyTargetPositions()
-
     this.hud.showTargetSelection(
       validTargets,
-      targetPositions,
+      this.enemyPositions,
       (selectedTargetId) => {
         this.handlePlayerCommand(choice, selectedTargetId, abilityId ?? undefined)
       },
@@ -1185,24 +1188,6 @@ export class BattleScene extends Phaser.Scene {
         this.hud.showCommandMenu()
       },
     )
-  }
-
-  private getEnemyTargetPositions(): TargetPosition[] {
-    const positions: TargetPosition[] = []
-
-    this.battle.enemySquad.forEach((enemy, index) => {
-      if (enemy.stats.currentHp <= 0) return
-      if (index < this.enemySprites.length) {
-        const sprite = this.enemySprites[index]
-        positions.push({
-          combatantId: enemy.combatantId,
-          x: sprite.x,
-          y: sprite.y,
-        })
-      }
-    })
-
-    return positions
   }
 
   private getDefaultEnemyTarget(): string | null {
@@ -1269,7 +1254,7 @@ export class BattleScene extends Phaser.Scene {
 
       this.hud.showMessage(result.message).then(() => {
         this.hud.updatePlayerStats(this.battle.playerSquad)
-        this.hud.updateEnemyStats(this.battle.enemySquad, this.isBossBattle)
+        this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
         this.currentTurnIndex++
         const aliveCount = [...this.battle.playerSquad, ...this.battle.enemySquad].filter(
@@ -1430,16 +1415,12 @@ export class BattleScene extends Phaser.Scene {
           ),
         }
 
-        // Hide the target sprite
-        const targetSprite = this.findSprite(target.combatantId)
-        if (targetSprite) {
-          targetSprite.setVisible(false)
-        }
+        this.findSprite(target.combatantId)?.setVisible(false)
+        this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
         const locationText = newSquad ? 'squad' : 'storage'
         this.hud.showMessage(`Caught ${target.name}! Added to ${locationText}!`).then(() => {
           this.hud.updatePlayerStats(this.battle.playerSquad)
-          this.hud.updateEnemyStats(this.battle.enemySquad, this.isBossBattle)
 
           // Check if battle should end (no more enemies)
           if (this.battle.enemySquad.every((e) => e.stats.currentHp <= 0)) {
@@ -1514,7 +1495,7 @@ export class BattleScene extends Phaser.Scene {
     // Show message; the next turn waits for both the message and the animation
     Promise.all([this.hud.showMessage(result.message), attackAnimation]).then(() => {
       this.hud.updatePlayerStats(this.battle.playerSquad)
-      this.hud.updateEnemyStats(this.battle.enemySquad, this.isBossBattle)
+      this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
       // Check flee
       if (this.battle.state === 'fled') {
@@ -1874,7 +1855,7 @@ export class BattleScene extends Phaser.Scene {
     const playerIndex = this.battle.playerSquad.findIndex((c) => c.combatantId === combatantId)
     if (playerIndex >= 0) return this.playerSprites[playerIndex]
 
-    const enemyIndex = this.battle.enemySquad.findIndex((c) => c.combatantId === combatantId)
+    const enemyIndex = this.enemyPositions.findIndex((p) => p.combatantId === combatantId)
     if (enemyIndex >= 0) return this.enemySprites[enemyIndex]
 
     return undefined
@@ -1911,6 +1892,7 @@ export class BattleScene extends Phaser.Scene {
     this.hud.destroy()
     this.playerSprites = []
     this.enemySprites = []
+    this.enemyPositions = []
     this.currentTurnIndex = 0
     this.isBossBattle = false
     this.bossData = null
