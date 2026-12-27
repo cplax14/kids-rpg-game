@@ -103,6 +103,7 @@ async function readShownName(page: Page, tipTitle?: string): Promise<ShownName> 
 function expectAtTheTop({ text, box, hiddenPixels }: ShownName): void {
   expect.soft(hiddenPixels, `hidden pixels of ${text}`).toBe(0)
   expect.soft((box.left + box.right) / 2, `middle of ${text}`).toBeCloseTo(640, -1)
+  // The first visit tip's box starts 90 from the top
   expect.soft(box.bottom, `bottom of ${text}`).toBeLessThan(90)
 }
 

@@ -2762,8 +2762,10 @@ export class WorldScene extends Phaser.Scene {
 
   private showAreaName(name: string): void {
     const { centerX, centerY, zoom } = this.cameras.main
-    // The camera zooms around its middle, which would carry a place 50 from the top out of the window
-    this.areaNameText = this.add.text(centerX, centerY + (50 - centerY) / zoom, name, {
+    // The camera zooms around its middle, which would carry a place 27 from the top out of the window.
+    // Any lower, the name touches the Village Guide's where a new game starts. Phaser rounds places
+    // down to whole map pixels, and 27 lands on one.
+    this.areaNameText = this.add.text(centerX, centerY + (27 - centerY) / zoom, name, {
       ...TEXT_STYLES.HEADING,
       fontSize: '28px',
       color: '#ffd54f',
