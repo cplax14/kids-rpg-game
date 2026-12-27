@@ -124,7 +124,9 @@ test('walking into the forest shows its name above the first visit tip, then fad
   expectAtTheTop(shown)
   await expect
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .poll(() => page.evaluate(() => (window as any).game.scene.getScene('WorldScene').areaNameText.alpha))
+    .poll(() =>
+      page.evaluate(() => (window as any).game.scene.getScene('WorldScene').areaNameText.alpha),
+    )
     .toBe(0)
 })
 
