@@ -28,7 +28,6 @@ async function startFight(page: Page, enemies: ReadonlyArray<Enemy>): Promise<vo
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     () => (window as any).game?.scene?.isActive('TitleScene') === true,
   )
-  await page.waitForTimeout(900)
   await clickCanvas(page, 640, 300) // New Game
   await waitForScene(page, 'WorldScene')
 
