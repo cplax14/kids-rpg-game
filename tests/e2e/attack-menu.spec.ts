@@ -1,10 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
 import {
+  battleListRows,
   battleListTexts,
   clickBattleCommand,
   clickBattleListText,
+  clickCanvas,
   expectAllReadable,
+  overlaps,
   pickedFromBattleList,
+  sceneBoxes,
   startNewGame,
   waitForPlayerTurn,
   waitForScene,
@@ -12,13 +16,34 @@ import {
 
 /**
  * Intent: the battle attack menu shows every attack and Back fully on screen, each can be
- * clicked, and the menu closes while a monster uses an attack on itself.
- * Source: a bug where the fifth and sixth attack and Back ran off the bottom of the screen.
+ * clicked, and the menu closes while a monster uses an attack on itself. A double click on an attack
+ * leaves the choice of a target open.
+ * Source: a bug where the fifth and sixth attack and Back ran off the bottom of the screen, and one
+ * where the second click of a double click on a bottom attack landed on Cancel.
  */
 
 type Fighter =
   | { readonly speciesId: string; readonly level: number }
   | { readonly heroLevel: number }
+
+const isChoosingTarget = async (page: Page): Promise<boolean> =>
+  (await sceneBoxes(page, 'BattleScene')).some(({ text }) => text.startsWith('Select target'))
+
+/**
+ * Clicks the same place twice. A button can be clicked from the frame after it appears, so the second
+ * click waits for that frame and lands on whatever the first one put there.
+ */
+async function clickTwice(page: Page, x: number, y: number): Promise<void> {
+  await clickCanvas(page, x, y)
+  await expect.poll(() => isChoosingTarget(page), 'a target is asked for').toBe(true)
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  )
+  await clickCanvas(page, x, y)
+}
 
 const SIX_ATTACK_MONSTER: Fighter = { speciesId: 'chimeradrake', level: 20 }
 
@@ -98,6 +123,32 @@ test.describe('The battle attack menu', () => {
         await page.keyboard.press('Escape')
         await waitForPlayerTurn(page)
       }
+    })
+  }
+
+  // These lists reach the bottom of the screen, and the last attack of each asks for a target.
+  const doubleClicked: { who: string; fighter: Fighter; attackCount: number }[] = [
+    { who: 'a monster with four', fighter: { speciesId: 'flamepup', level: 20 }, attackCount: 4 },
+    { who: 'a level 15 hero with eight', fighter: { heroLevel: 15 }, attackCount: 8 },
+    { who: 'a level 20 hero with ten', fighter: { heroLevel: 20 }, attackCount: 10 },
+  ]
+  for (const { who, fighter, attackCount } of doubleClicked) {
+    test(`asks for a target after a double click on an attack of ${who}`, async ({ page }) => {
+      await startFight(page, fighter)
+      await clickBattleCommand(page, 'ability')
+      const rows = await battleListRows(page)
+      expect(rows).toHaveLength(attackCount)
+
+      const { left, right, top, bottom } = rows[attackCount - 1]
+      await clickTwice(page, left + (right - left) * 0.75, (top + bottom) / 2)
+      expect(await isChoosingTarget(page), 'still choosing a target').toBe(true)
+
+      // A second click anywhere on any attack is safe while nothing to click lies over its row.
+      const clickable = (await sceneBoxes(page, 'BattleScene')).filter(
+        ({ text }) => text === 'click area',
+      )
+      expect(clickable, 'Cancel and the one target').toHaveLength(2)
+      expect(rows.filter((row) => clickable.some((area) => overlaps(row, area)))).toEqual([])
     })
   }
 

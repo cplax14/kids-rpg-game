@@ -575,6 +575,20 @@ export async function battleListTexts(page: Page): Promise<Box[]> {
   })
 }
 
+/** The click areas of the open list's rows. */
+export async function battleListRows(page: Page): Promise<Box[]> {
+  return page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const menu = (window as any).game.scene.getScene('BattleScene').hud.elements.abilityMenu
+    return (menu.list as Phaser.GameObjects.Rectangle[])
+      .filter(({ type }) => type === 'Rectangle')
+      .map((row, index) => {
+        const { left, right, top, bottom } = row.getBounds()
+        return { text: `row ${index + 1}`, left, right, top, bottom }
+      })
+  })
+}
+
 export async function clickBattleListText(page: Page, label: string): Promise<void> {
   const target = (await battleListTexts(page)).find(({ text }) => text === label)
   if (!target) throw new Error(`The battle list does not show ${label}`)
