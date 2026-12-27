@@ -257,3 +257,85 @@ export async function clickBattleCommand(
   await clickCanvas(page, x, y)
   await page.waitForTimeout(200)
 }
+
+export interface Box {
+  readonly text: string
+  readonly left: number
+  readonly right: number
+  readonly top: number
+  readonly bottom: number
+}
+
+export const overlaps = (a: Box, b: Box): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+/**
+ * Opens the menu with one monster in the squad and discovered in the Bestiary. Answers its name,
+ * the attacks it knows and those its species can learn.
+ */
+export async function openMenuWith(page: Page, speciesId: string, level: number) {
+  await page.goto('/')
+  await waitForGameLoad(page)
+  await waitForScene(page, 'TitleScene')
+  await waitForTestExports(page)
+  const monster = await page.evaluate(
+    async ({ speciesId, level }) => {
+      const data = async (file: string) => (await fetch(`/assets/data/${file}`)).json()
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { game, __TEST_EXPORTS__ } = window as any
+      const { MonsterSystem, GameStateManager } = __TEST_EXPORTS__
+      MonsterSystem.loadSpeciesData(await data('monsters.json'))
+      MonsterSystem.loadAbilityData(await data('abilities.json'))
+      const monster = MonsterSystem.createMonsterInstance(speciesId, level)
+      GameStateManager.setGameState(game, {
+        ...GameStateManager.createInitialGameState('Hero'),
+        squad: [monster],
+        discoveredSpecies: [speciesId],
+      })
+      const species = MonsterSystem.getSpecies(speciesId)
+      game.scene.getScene('TitleScene').scene.start('MenuScene')
+      return {
+        name: species.name as string,
+        attacks: monster.learnedAbilities.map(({ name }: { name: string }) => name) as string[],
+        learnable: species.abilities.map(
+          ({ abilityId, learnAtLevel }: { abilityId: string; learnAtLevel: number }) => ({
+            name: MonsterSystem.getAbility(abilityId).name,
+            level: learnAtLevel,
+          }),
+        ) as { name: string; level: number }[],
+      }
+    },
+    { speciesId, level },
+  )
+  await waitForScene(page, 'MenuScene')
+  return monster
+}
+
+/** Every text and click area on the menu, in the game's own 1280 by 720 units. */
+export async function menuBoxes(page: Page): Promise<Box[]> {
+  return page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const leaves = (list: any[]): any[] =>
+      list.flatMap((object) => (object.list ? leaves(object.list) : [object]))
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return leaves((window as any).game.scene.getScene('MenuScene').children.list)
+      .filter(({ type }) => type === 'Text' || type === 'Rectangle')
+      .map((object) => {
+        const { left, right, top, bottom } = object.getBounds()
+        return { text: object.text ?? 'click area', left, right, top, bottom }
+      })
+  })
+}
+
+export async function clickText(page: Page, label: string): Promise<void> {
+  const target = (await menuBoxes(page)).find(({ text }) => text === label)
+  if (!target) throw new Error(`The menu does not show ${label}`)
+  const canvas = page.locator('canvas')
+  const box = (await canvas.boundingBox())!
+  await canvas.click({
+    position: {
+      x: (((target.left + target.right) / 2) * box.width) / 1280,
+      y: (((target.top + target.bottom) / 2) * box.height) / 720,
+    },
+  })
+}
