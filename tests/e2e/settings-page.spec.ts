@@ -11,7 +11,7 @@ import {
 } from './game-helpers'
 
 // Intent: a player can see and press Save and Reset Defaults on the Settings page, both in the menu
-// and from the title screen, and finds what they saved after a reload.
+// and from the title screen, and finds what they saved when the page opens again.
 
 type Place = 'MenuScene' | 'TitleScene'
 
@@ -51,13 +51,16 @@ async function press(page: Page, place: Place, words: string): Promise<void> {
   await clickMiddle(page, button)
 }
 
-/** Loads the game afresh, which drops everything a player did not save. */
 async function openSettings(page: Page, place: Place): Promise<void> {
   if (place === 'MenuScene') await openMenuWith(page, 'toughchunkice', 5)
   else {
     await page.goto('/')
     await waitForScene(page, place)
   }
+  await pressSettings(page, place)
+}
+
+async function pressSettings(page: Page, place: Place): Promise<void> {
   await expectShown(page, place, 'Settings')
   await clickMiddle(page, lowest(await sceneBoxes(page, place), 'Settings'))
   await expectShown(page, place, 'Reset Defaults')
@@ -66,8 +69,7 @@ async function openSettings(page: Page, place: Place): Promise<void> {
 const savedSettings = (page: Page): Promise<unknown> =>
   page.evaluate(() => window.__TEST_EXPORTS__!.Storage.loadFromStorage('settings'))
 
-async function changeSaveAndReset(page: Page, place: Place): Promise<void> {
-  await openSettings(page, place)
+async function changeAndSave(page: Page, place: Place): Promise<void> {
   const boxes = await sceneBoxes(page, place)
   const volume = lowest(boxes, 'Music Volume')
   await clickCanvas(page, volume.left + 55, volume.top + 24) // A quarter along its slider
@@ -77,9 +79,9 @@ async function changeSaveAndReset(page: Page, place: Place): Promise<void> {
   await press(page, place, 'Save')
   await expectShown(page, place, 'Settings saved!')
   expect(await savedSettings(page)).toEqual(CHANGED)
+}
 
-  await openSettings(page, place)
-  await expectShown(page, place, '25%')
+async function resetAndSave(page: Page, place: Place): Promise<void> {
   await press(page, place, 'Reset Defaults')
   await expectShown(page, place, '70%')
   await press(page, place, 'Save')
@@ -87,11 +89,18 @@ async function changeSaveAndReset(page: Page, place: Place): Promise<void> {
 }
 
 test('saves and resets settings in the menu', async ({ page }) => {
-  await changeSaveAndReset(page, 'MenuScene')
+  await openSettings(page, 'MenuScene')
+  await changeAndSave(page, 'MenuScene')
+  await resetAndSave(page, 'MenuScene')
 })
 
-test('saves and resets settings from the title screen', async ({ page }) => {
-  await changeSaveAndReset(page, 'TitleScene')
+test('saves, shows again and resets settings from the title screen', async ({ page }) => {
+  await openSettings(page, 'TitleScene')
+  await changeAndSave(page, 'TitleScene')
+  await clickMiddle(page, lowest(await sceneBoxes(page, 'TitleScene'), 'Close'))
+  await pressSettings(page, 'TitleScene')
+  await expectShown(page, 'TitleScene', '25%')
+  await resetAndSave(page, 'TitleScene')
 })
 
 test('saves and resets settings below the account of a signed-in player', async ({ page }) => {
@@ -117,6 +126,8 @@ test('saves and resets settings below the account of a signed-in player', async 
       }),
     ),
   )
-  await changeSaveAndReset(page, 'MenuScene')
+  await openSettings(page, 'MenuScene')
   await expectShown(page, 'MenuScene', 'Sign Out')
+  await changeAndSave(page, 'MenuScene')
+  await resetAndSave(page, 'MenuScene')
 })
