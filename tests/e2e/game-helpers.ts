@@ -190,26 +190,6 @@ export async function throwCapsule(page: Page, roll: number): Promise<string> {
   return (await outcome.jsonValue()) as string
 }
 
-/** Starts a new game from a fresh page and waits for the village. */
-export async function startNewGame(page: Page): Promise<void> {
-  await page.goto('/')
-  // Every test loads all the game's pictures afresh, which can outlast
-  // waitForScene's 15 seconds on a busy machine. The test's own limit applies here.
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game?.scene?.isActive('TitleScene') === true,
-  )
-  await clickCanvas(page, 640, 300) // New Game
-  await waitForScene(page, 'WorldScene')
-}
-
-export async function waitForPlayerTurn(page: Page): Promise<void> {
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game.scene.getScene('BattleScene').phase === 'player_input',
-  )
-}
-
 /**
  * Get battle state from BattleScene
  */

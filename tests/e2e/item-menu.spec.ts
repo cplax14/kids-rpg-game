@@ -12,7 +12,7 @@ import {
 
 /**
  * Intent: with five or more kinds of usable item in the bag, the battle Item list shows every one
- * and Back fully on screen, each can be used, and Back leaves without using one.
+ * and Back fully on screen, each can be picked, and Back leaves without using one.
  * Source: a bug where the fifth kind and every later one, and Back, ran off the bottom of the screen.
  */
 
@@ -98,11 +98,11 @@ async function bagAndTurn(page: Page) {
 }
 
 test.describe('The battle Item list', () => {
-  // These fights play in real time, drawn without a graphics card.
+  // These fights are drawn without a graphics card.
   test.slow()
 
   for (const kindCount of [5, 'every kind'] as const) {
-    test(`shows and uses every item, and goes back, with ${kindCount === 5 ? 'five kinds' : kindCount} in the bag`, async ({
+    test(`shows and picks every item, and goes back, with ${kindCount === 5 ? 'five kinds' : kindCount} in the bag`, async ({
       page,
     }) => {
       const items = await startFight(page, kindCount)
@@ -124,7 +124,7 @@ test.describe('The battle Item list', () => {
       for (const { id, name } of items) {
         await clickBattleCommand(page, 'item')
         await clickBattleListText(page, name)
-        expect(await pickedFromBattleList(page), `the item used by clicking ${name}`).toBe(id)
+        expect(await pickedFromBattleList(page), `the item picked by clicking ${name}`).toBe(id)
         await waitForPlayerTurn(page)
       }
     })
