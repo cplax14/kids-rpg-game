@@ -1367,7 +1367,7 @@ export class BattleScene extends Phaser.Scene {
       playSfx(SFX_KEYS.CAPTURE_SUCCESS)
 
       // Show first capture tutorial
-      checkAndShowTutorial(this, 'first_capture')
+      const popupClosed = checkAndShowTutorial(this, 'first_capture')
       // Create captured monster
       const capturedMonster = createCapturedMonster(speciesId, enemyLevel)
 
@@ -1419,7 +1419,11 @@ export class BattleScene extends Phaser.Scene {
         this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
         const locationText = newSquad ? 'squad' : 'storage'
-        this.hud.showMessage(`Caught ${target.name}! Added to ${locationText}!`).then(() => {
+        const messageShown = this.hud.showMessage(`Caught ${target.name}! Added to ${locationText}!`)
+
+        // Ending the fight takes the popup with it, unread and not recorded as seen. Settled, not
+        // fulfilled: a popup that cannot load must not leave the player stuck in the fight.
+        Promise.allSettled([popupClosed, messageShown]).then(() => {
           this.hud.updatePlayerStats(this.battle.playerSquad)
 
           // Check if battle should end (no more enemies)
