@@ -162,11 +162,21 @@ export async function withRolls<T>(
   }
 }
 
+/**
+ * Waits for a teammate's turn and a still camera. The camera keeps its own pace, so in a quick fight
+ * the turn starts while it still fades in or shakes from a critical hit, and a click can miss.
+ */
 export async function waitForPlayerTurn(page: Page): Promise<void> {
-  await page.waitForFunction(
+  await page.waitForFunction(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game.scene.getScene('BattleScene').phase === 'player_input',
-  )
+    const battle = (window as any).game.scene.getScene('BattleScene')
+    if (battle.phase !== 'player_input') return false
+    const { fadeEffect, flashEffect, panEffect, shakeEffect, zoomEffect } = battle.cameras
+      .main as Phaser.Cameras.Scene2D.Camera
+    return ![fadeEffect, flashEffect, panEffect, shakeEffect, zoomEffect].some(
+      ({ isRunning }) => isRunning,
+    )
+  })
 }
 
 /** Runs the fight's messages and movement this many times faster, or holds them with 0. */
@@ -259,11 +269,6 @@ export async function startFullTeamFight(
   await waitForScene(page, 'BattleScene')
   await setFightSpeed(page, QUICK_FIGHT)
   await waitForPlayerTurn(page)
-  // The fight fades in at its own pace, and at this speed the first turn comes before it ends.
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => !(window as any).game.scene.getScene('BattleScene').cameras.main.fadeEffect.isRunning,
-  )
   return bag
 }
 
