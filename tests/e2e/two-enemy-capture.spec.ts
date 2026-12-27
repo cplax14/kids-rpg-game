@@ -1,5 +1,12 @@
 import { test, expect, Page } from '@playwright/test'
-import { waitForScene, clickCanvas, clickBattleCommand } from './game-helpers'
+import {
+  waitForScene,
+  clickCanvas,
+  clickBattleCommand,
+  startNewGame,
+  waitForPlayerTurn,
+  throwCapsule,
+} from './game-helpers'
 
 /**
  * Intent: in a fight with two monsters, the monster that joins is the one the
@@ -18,19 +25,9 @@ const ENEMY_SPRITES = [
   { x: 192, y: 180 },
   { x: 452, y: 180 },
 ]
-const FIRST_CAPSULE = { x: 640, y: 529 }
 
 async function startFight(page: Page, enemies: ReadonlyArray<Enemy>): Promise<void> {
-  await page.goto('/')
-  // Every test loads all the game's pictures afresh, which can outlast
-  // waitForScene's 15 seconds on a busy machine. The test's own limit applies here.
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game?.scene?.isActive('TitleScene') === true,
-  )
-  await clickCanvas(page, 640, 300) // New Game
-  await waitForScene(page, 'WorldScene')
-
+  await startNewGame(page)
   await page.evaluate((enemies) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const world = (window as any).game.scene.getScene('WorldScene')
@@ -73,13 +70,6 @@ async function startFight(page: Page, enemies: ReadonlyArray<Enemy>): Promise<vo
   await waitForScene(page, 'BattleScene')
 }
 
-async function waitForPlayerTurn(page: Page): Promise<void> {
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game.scene.getScene('BattleScene').phase === 'player_input',
-  )
-}
-
 async function knockOutFirstEnemy(page: Page): Promise<void> {
   const isStanding = () =>
     page.evaluate(
@@ -93,27 +83,6 @@ async function knockOutFirstEnemy(page: Page): Promise<void> {
     await clickCanvas(page, ENEMY_SPRITES[0].x, ENEMY_SPRITES[0].y)
     await waitForPlayerTurn(page)
   }
-}
-
-/** Throws a capsule with the catch roll fixed, and returns what the game says happened. */
-async function throwCapsule(page: Page, roll: number): Promise<string> {
-  await waitForPlayerTurn(page)
-  await clickBattleCommand(page, 'capture')
-  await page.evaluate((roll) => {
-    const random = Math.random
-    Object.assign(window, { restoreRandom: () => (Math.random = random) })
-    Math.random = () => roll
-  }, roll)
-  await clickCanvas(page, FIRST_CAPSULE.x, FIRST_CAPSULE.y)
-  // The roll is made during the click. Phaser names textures with Math.random, so
-  // a fixed value left in place makes the next texts it draws collide.
-  await page.evaluate(() => (window as unknown as { restoreRandom: () => void }).restoreRandom())
-  const outcome = await page.waitForFunction(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const text: string = (window as any).game.scene.getScene('BattleScene').hud.messageText.text
-    return /^Caught|broke free/.test(text) && text
-  })
-  return (await outcome.jsonValue()) as string
 }
 
 /** Monsters that joined since the new game, whose squad starts with one. */

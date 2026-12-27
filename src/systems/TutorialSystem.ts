@@ -3,7 +3,7 @@ import type { TutorialTrigger, TutorialStep } from '../models/types'
 import { saveToStorage, loadFromStorage } from '../utils/storage'
 import { logger } from '../utils/logger'
 
-const TUTORIAL_STORAGE_KEY = 'completed-tutorials'
+export const TUTORIAL_STORAGE_KEY = 'completed-tutorials'
 
 let tutorialData: ReadonlyArray<TutorialStep> = []
 let completedTutorials: Set<string> = new Set()

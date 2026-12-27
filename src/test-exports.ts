@@ -19,6 +19,8 @@ import * as RecoverySystem from './systems/RecoverySystem'
 import * as GuidanceSystem from './systems/GuidanceSystem'
 import * as SaveSystem from './systems/SaveSystem'
 import * as GameStateManager from './systems/GameStateManager'
+import * as TutorialSystem from './systems/TutorialSystem'
+import * as Storage from './utils/storage'
 import * as Constants from './models/constants'
 
 // Type declaration for global test exports
@@ -40,6 +42,8 @@ declare global {
       GuidanceSystem: typeof GuidanceSystem
       SaveSystem: typeof SaveSystem
       GameStateManager: typeof GameStateManager
+      TutorialSystem: typeof TutorialSystem
+      Storage: typeof Storage
       Constants: typeof Constants
     }
   }
@@ -63,6 +67,8 @@ if (import.meta.env.DEV) {
     GuidanceSystem,
     SaveSystem,
     GameStateManager,
+    TutorialSystem,
+    Storage,
     Constants,
   }
 }
