@@ -5,6 +5,7 @@ import {
   clickBattleCommand,
   clickBattleListText,
   overlaps,
+  pictureBoxes,
   startFullTeamFight,
   waitForPlayerTurn,
 } from './game-helpers'
@@ -41,31 +42,9 @@ async function nameAndBarPlaces(page: Page): Promise<Box[]> {
   })
 }
 
-/**
- * Pictures of each teammate's name and health bar, cut from one frame the game drew. A browser
- * screenshot of each takes several times as long, which ran this test out of time on a busy computer.
- */
-async function pictureTeam(page: Page): Promise<Record<string, string>> {
-  const places = await nameAndBarPlaces(page)
-  return page.evaluate(
-    (places) =>
-      new Promise((resolve) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { renderer } = (window as any).game
-        renderer.snapshot((frame: HTMLImageElement) => {
-          const canvas = document.createElement('canvas')
-          const pictures = places.map(({ text, left, right, top, bottom }) => {
-            canvas.width = Math.ceil(right - left)
-            canvas.height = Math.ceil(bottom - top)
-            canvas.getContext('2d')!.drawImage(frame, -Math.floor(left), -Math.floor(top))
-            return [text, canvas.toDataURL()]
-          })
-          resolve(Object.fromEntries(pictures))
-        })
-      }),
-    places,
-  )
-}
+/** Pictures of each teammate's name and health bar. */
+const pictureTeam = async (page: Page): Promise<Record<string, string>> =>
+  pictureBoxes(page, await nameAndBarPlaces(page))
 
 /** The click areas of the open list's rows. */
 async function battleListRows(page: Page): Promise<Box[]> {

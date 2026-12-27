@@ -199,17 +199,21 @@ interface BagEntry {
 /**
  * Starts a fight with the hero and four monsters, the most a player can bring, and answers what is
  * in the bag: every kind of capsule and the first kinds of usable item, in the game's own data.
- * The longest name in the game is at the bottom left, nearest the lists. Everyone lasts, and the
- * fight runs fast, since each use holds it for a message.
+ * Unless a test brings its own team, the longest name in the game is at the bottom left, nearest the
+ * lists. Everyone lasts, and the fight runs fast, since each use holds it for a message.
  */
 export async function startFullTeamFight(
   page: Page,
   usableKinds: number | 'every kind',
+  {
+    monsters = ['magmawyrm', 'thunder-wave', longestNamedMonster().speciesId, 'plant-grower'],
+    wild = ['pebblit'],
+  } = {},
 ): Promise<{ usable: BagEntry[]; capsules: BagEntry[] }> {
   await startNewGame(page)
   // The tip for a first battle dims the screen until a click.
   await markTutorialComplete(page, 'tutorial-first-battle')
-  const bag = await page.evaluate(({ usableKinds, longestNamed }) => {
+  const bag = await page.evaluate(({ usableKinds, monsters, wild }) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { scene, cache } = (window as any).game
     const { CharacterSystem, CombatSystem, GameStateManager, MonsterSystem, SquadSystem } =
@@ -233,7 +237,6 @@ export async function startFullTeamFight(
         items: [...usable, ...capsules].map((item) => ({ item, quantity: 5 })),
       },
     })
-    const pebblit = MonsterSystem.getSpecies('pebblit')!
     const lasting = { maxHp: 9999, currentHp: 5000, maxMp: 999, currentMp: 500 }
     world.scene.start('BattleScene', {
       playerCombatants: [
@@ -245,27 +248,26 @@ export async function startFullTeamFight(
           ),
         ),
         ...SquadSystem.createSquadCombatants(
-          ['magmawyrm', 'thunder-wave', longestNamed, 'plant-grower'].map(
-            (speciesId) => MonsterSystem.createMonsterInstance(speciesId, 20)!,
-          ),
+          monsters.map((speciesId) => MonsterSystem.createMonsterInstance(speciesId, 20)!),
         ),
       ].map((fighter) => ({ ...fighter, stats: { ...fighter.stats, ...lasting } })),
-      enemyCombatants: [
-        CombatSystem.createCombatantFromEnemy(
-          'Pebblit Lv.1',
-          { ...MonsterSystem.calculateMonsterStats(pebblit, 1), ...lasting },
-          pebblit.element,
-          MonsterSystem.getLearnedAbilitiesAtLevel(pebblit, 1),
+      enemyCombatants: wild.map((speciesId) => {
+        const species = MonsterSystem.getSpecies(speciesId)!
+        return CombatSystem.createCombatantFromEnemy(
+          `${species.name} Lv.1`,
+          { ...MonsterSystem.calculateMonsterStats(species, 1), ...lasting },
+          species.element,
+          MonsterSystem.getLearnedAbilitiesAtLevel(species, 1),
           true,
-          'pebblit',
-        ),
-      ],
-      enemySpeciesIds: ['pebblit'],
+          speciesId,
+        )
+      }),
+      enemySpeciesIds: wild,
       areaId: 'sunlit-village',
     })
     const entries = (list: typeof items) => list.map(({ itemId, name }) => ({ id: itemId, name }))
     return { usable: entries(usable), capsules: entries(capsules) }
-  }, { usableKinds, longestNamed: longestNamedMonster().speciesId })
+  }, { usableKinds, monsters, wild })
   await waitForScene(page, 'BattleScene')
   await setFightSpeed(page, QUICK_FIGHT)
   await waitForPlayerTurn(page)
@@ -515,6 +517,34 @@ export async function clickText(page: Page, label: string): Promise<void> {
       y: (((target.top + target.bottom) / 2) * box.height) / 720,
     },
   })
+}
+
+/**
+ * Pictures of these boxes, by their text, cut from one frame the game drew. A browser screenshot of
+ * each takes several times as long, which ran a test out of time on a busy computer.
+ */
+export async function pictureBoxes(
+  page: Page,
+  boxes: ReadonlyArray<Box>,
+): Promise<Record<string, string>> {
+  return page.evaluate(
+    (boxes) =>
+      new Promise((resolve) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { renderer } = (window as any).game
+        renderer.snapshot((frame: HTMLImageElement) => {
+          const canvas = document.createElement('canvas')
+          const pictures = boxes.map(({ text, left, right, top, bottom }) => {
+            canvas.width = Math.ceil(right - left)
+            canvas.height = Math.ceil(bottom - top)
+            canvas.getContext('2d')!.drawImage(frame, -Math.floor(left), -Math.floor(top))
+            return [text, canvas.toDataURL()]
+          })
+          resolve(Object.fromEntries(pictures))
+        })
+      }),
+    boxes,
+  )
 }
 
 /** Every text in the open battle list, attacks, items or capsules, or nothing while it is closed. */
