@@ -44,8 +44,9 @@ async function startFight(page: Page, enemies: ReadonlyArray<Enemy>): Promise<vo
       achievementStats: { ...state.achievementStats, monstersCaptured: 1 },
     })
     world.scene.start('BattleScene', {
-      // The hero fights alone, since squad monsters pick their own targets, and at
-      // level 10, since Mega Plant Roar knocks out a new hero in a few turns.
+      // The hero fights alone, since a catch depends on the luck of whoever throws and
+      // a squad monster would take throws of its own. Level 10, since Mega Plant Roar
+      // knocks out a new hero in a few turns.
       playerCombatants: [
         CombatSystem.createCombatantFromPlayer(
           'Hero',
