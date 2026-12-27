@@ -846,10 +846,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Get current combatant
-    const aliveTurnOrder = this.battle.turnOrder.filter((c) => c.stats.currentHp > 0)
-    if (aliveTurnOrder.length === 0) return
-
-    const current = aliveTurnOrder[this.currentTurnIndex % aliveTurnOrder.length]
+    const current = this.battle.turnOrder[this.currentTurnIndex]
     if (!current) return
 
     // Process status effects at start of turn
@@ -876,16 +873,14 @@ export class BattleScene extends Phaser.Scene {
     const updatedCurrent = this.findCurrentCombatant(current.combatantId)
     if (updatedCurrent && isSleeping(updatedCurrent)) {
       this.hud.showMessage(`${updatedCurrent.name} is asleep!`).then(() => {
-        this.currentTurnIndex++
-        this.startNextTurn()
+        this.advanceToNextTurn()
       })
       return
     }
 
     // Skip dead combatants
     if (updatedCurrent && updatedCurrent.stats.currentHp <= 0) {
-      this.currentTurnIndex++
-      this.startNextTurn()
+      this.advanceToNextTurn()
       return
     }
 
@@ -928,8 +923,7 @@ export class BattleScene extends Phaser.Scene {
   private handlePlayerCommand(choice: CommandChoice, targetId?: string, abilityId?: string): void {
     if (this.phase !== 'player_input' && this.phase !== 'targeting') return
 
-    const aliveTurnOrder = this.battle.turnOrder.filter((c) => c.stats.currentHp > 0)
-    const current = aliveTurnOrder[this.currentTurnIndex % aliveTurnOrder.length]
+    const current = this.battle.turnOrder[this.currentTurnIndex]
     if (!current) return
 
     const now = Date.now()
@@ -1255,16 +1249,7 @@ export class BattleScene extends Phaser.Scene {
       this.hud.showMessage(result.message).then(() => {
         this.hud.updatePlayerStats(this.battle.playerSquad)
         this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
-
-        this.currentTurnIndex++
-        const aliveCount = [...this.battle.playerSquad, ...this.battle.enemySquad].filter(
-          (c) => c.stats.currentHp > 0,
-        ).length
-        if (this.currentTurnIndex >= aliveCount) {
-          this.currentTurnIndex = 0
-          this.battle = { ...this.battle, turnCount: this.battle.turnCount + 1 }
-        }
-        this.startNextTurn()
+        this.advanceToNextTurn()
       })
     } catch {
       this.phase = 'player_input'
@@ -1404,14 +1389,11 @@ export class BattleScene extends Phaser.Scene {
           EventBus.emit(GAME_EVENTS.SPECIES_DISCOVERED, { speciesId, speciesName: species.name })
         }
 
-        // Remove target from battle
+        // Remove target from battle. Its place in turnOrder stays: see advanceToNextTurn.
         this.battle = {
           ...this.battle,
           enemySquad: this.battle.enemySquad.filter(
             (e) => e.combatantId !== target.combatantId,
-          ),
-          turnOrder: this.battle.turnOrder.filter(
-            (c) => c.combatantId !== target.combatantId,
           ),
         }
 
@@ -1445,15 +1427,21 @@ export class BattleScene extends Phaser.Scene {
     }
   }
 
+  /**
+   * currentTurnIndex is a place in the round's whole turnOrder, where anyone caught or knocked out
+   * keeps their place until the next round. Counting only those left would move everyone behind a
+   * leaver up one, and the next in line would lose their turn.
+   */
   private advanceToNextTurn(): void {
-    this.currentTurnIndex++
-
-    const aliveCount = [...this.battle.playerSquad, ...this.battle.enemySquad].filter(
-      (c) => c.stats.currentHp > 0,
-    ).length
-    if (this.currentTurnIndex >= aliveCount) {
+    const next = this.battle.turnOrder.findIndex(({ combatantId }, place) => {
+      const combatant = this.findCurrentCombatant(combatantId)
+      return place > this.currentTurnIndex && combatant && combatant.stats.currentHp > 0
+    })
+    if (next === -1) {
       this.currentTurnIndex = 0
       this.battle = { ...this.battle, turnCount: this.battle.turnCount + 1 }
+    } else {
+      this.currentTurnIndex = next
     }
     this.startNextTurn()
   }
@@ -1507,18 +1495,7 @@ export class BattleScene extends Phaser.Scene {
         return
       }
 
-      this.currentTurnIndex++
-
-      // Reset turn index after all combatants have acted
-      const aliveCount = [...this.battle.playerSquad, ...this.battle.enemySquad].filter(
-        (c) => c.stats.currentHp > 0,
-      ).length
-      if (this.currentTurnIndex >= aliveCount) {
-        this.currentTurnIndex = 0
-        this.battle = { ...this.battle, turnCount: this.battle.turnCount + 1 }
-      }
-
-      this.startNextTurn()
+      this.advanceToNextTurn()
     })
   }
 

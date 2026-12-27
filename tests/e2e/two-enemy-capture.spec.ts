@@ -16,6 +16,10 @@ import {
  * Intent: a caught monster's picture goes, and the other one keeps its own picture,
  * name, health bar and place, with capsules, hits and target marks landing on it.
  * Source: a bug where the caught monster's picture stayed and was used for the other.
+ *
+ * Intent: when a monster is caught or knocked out, everyone still in the fight keeps
+ * their turn that round.
+ * Source: a bug where the next in line was skipped when the one who left had already acted.
  */
 
 interface Enemy {
@@ -23,6 +27,7 @@ interface Enemy {
   readonly level: number
   /** Share of full health the monster starts the fight with. */
   readonly health: number
+  readonly poisoned?: boolean
 }
 
 const ENEMY_SPRITES = [
@@ -57,17 +62,21 @@ async function startFight(page: Page, enemies: ReadonlyArray<Enemy>): Promise<vo
           MonsterSystem.getAbility('tackle')!,
         ]),
       ],
-      enemyCombatants: enemies.map(({ speciesId, level, health }) => {
+      enemyCombatants: enemies.map(({ speciesId, level, health, poisoned }) => {
         const species = MonsterSystem.getSpecies(speciesId)!
         const stats = MonsterSystem.calculateMonsterStats(species, level)
-        return CombatSystem.createCombatantFromEnemy(
-          `${species.name} Lv.${level}`,
-          { ...stats, currentHp: Math.max(1, Math.round(stats.maxHp * health)) },
-          species.element,
-          MonsterSystem.getLearnedAbilitiesAtLevel(species, level),
-          true,
-          speciesId,
-        )
+        const poison = MonsterSystem.getAbility('poison-sting')!.statusEffect!
+        return {
+          ...CombatSystem.createCombatantFromEnemy(
+            `${species.name} Lv.${level}`,
+            { ...stats, currentHp: Math.max(1, Math.round(stats.maxHp * health)) },
+            species.element,
+            MonsterSystem.getLearnedAbilitiesAtLevel(species, level),
+            true,
+            speciesId,
+          ),
+          statusEffects: poisoned ? [{ effect: poison, turnsRemaining: poison.duration }] : [],
+        }
       }),
       enemySpeciesIds: enemies.map((e) => e.speciesId),
       areaId: 'sunlit-village',
@@ -252,5 +261,44 @@ test.describe('After the first of two monsters is caught', () => {
     expect(await throwCapsule(page, 0)).toContain('Caught Pebblit Lv.8!')
     expect.soft(await (await capsule).evaluate((o) => Math.round(o.x))).toBe(SECOND.x)
     expect(await drawnEnemies(page)).toEqual({ pictures: [], labels: [] })
+  })
+})
+
+test.describe('After the fastest fighter leaves, the others keep their turns', () => {
+  // The hero is at level 10, faster than the Pebblit and slower than the Fire Imp.
+  const FASTEST = { speciesId: 'fireimp', level: 6, health: 0.01 }
+  const SLOWEST = { speciesId: 'pebblit', level: 5, health: 1 }
+
+  /** The last thing the message box said when the hero's turn comes. */
+  const saidBeforeHeroTurn = async (page: Page): Promise<string> => {
+    await waitForPlayerTurn(page)
+    return page.evaluate(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      () => (window as any).game.scene.getScene('BattleScene').hud.messageText.text,
+    )
+  }
+
+  test.slow()
+
+  test('the slowest monster acts after the hero catches the fastest', async ({ page }) => {
+    await startFight(page, [FASTEST, SLOWEST])
+    expect(await saidBeforeHeroTurn(page)).toMatch(/^Fire Imp Lv\.6 (attacks|used) /)
+
+    expect(await throwCapsule(page, 0)).toContain('Caught Fire Imp Lv.6!')
+    expect(await saidBeforeHeroTurn(page)).toMatch(/^Pebblit Lv\.5 (attacks|used) /)
+  })
+
+  test('the slowest monster acts after the hero knocks out the fastest', async ({ page }) => {
+    await startFight(page, [FASTEST, SLOWEST])
+    expect(await saidBeforeHeroTurn(page)).toMatch(/^Fire Imp Lv\.6 (attacks|used) /)
+
+    await knockOutFirstEnemy(page)
+    expect(await saidBeforeHeroTurn(page)).toMatch(/^Pebblit Lv\.5 (attacks|used) /)
+  })
+
+  test('the hero acts first after poison knocks out the fastest', async ({ page }) => {
+    await startFight(page, [{ ...FASTEST, poisoned: true }, SLOWEST])
+
+    expect(await saidBeforeHeroTurn(page)).toBe('A wild monster appeared!')
   })
 })
