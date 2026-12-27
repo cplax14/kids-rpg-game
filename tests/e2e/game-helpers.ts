@@ -338,7 +338,12 @@ export const overlaps = (a: Box, b: Box): boolean =>
 export async function openMenuWith(page: Page, speciesId: string, level: number) {
   await page.goto('/')
   await waitForGameLoad(page)
-  await waitForScene(page, 'TitleScene')
+  // The title screen follows the pictures' load, which can outlast waitForScene's 15 seconds
+  // on a busy machine. The test's own limit applies here, as in startNewGame.
+  await page.waitForFunction(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    () => (window as any).game?.scene?.isActive('TitleScene') === true,
+  )
   await waitForTestExports(page)
   const monster = await page.evaluate(
     async ({ speciesId, level }) => {
