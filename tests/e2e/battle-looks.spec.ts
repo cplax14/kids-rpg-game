@@ -128,7 +128,7 @@ async function play(page: Page, attack: Attack) {
     scene.cameras.main.off('cameraflashstart', onFlash)
 
     /** Which targets, by position in their side, something appeared on. */
-     
+
     const on = (matches: (seen: (typeof added)[number]) => boolean) =>
       targets.flatMap((t: { x: number; y: number }, i: number) =>
         added.some((a) => matches(a) && Math.abs(a.x - t.x) < 2 && Math.abs(a.y - t.y) < 200)
