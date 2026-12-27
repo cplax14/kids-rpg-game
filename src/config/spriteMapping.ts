@@ -2,12 +2,12 @@
  * Sprite frame mappings for creature and character sprites
  * Maps game entity IDs to frame indices in sprite sheets
  *
- * 32x32 Monster Icons: Individual files (Icon1.png - Icon50.png)
+ * 32x32 Monster Icons: Individual files (IconN.png)
  * Characters-32 sheet: 12 cols × 21 rows, each character has 12 frames
  */
 
 // Monster species ID to 32x32 icon number (monster-icon-X)
-// Maps our monsters to the 50 available 32x32 monster portraits
+// Maps our monsters to their 32x32 portraits
 export const MONSTER_ICON_NUMBERS: Readonly<Record<string, number>> = {
   // Fire element monsters
   flamepup: 1,      // Red/orange puppy creature
@@ -69,6 +69,13 @@ export const MONSTER_ICON_NUMBERS: Readonly<Record<string, number>> = {
   leafblower: 62,       // Wind creature blowing leaves
   aquafang: 63,         // Water tiger with fangs
   toughchunkice: 64,    // Tough chunky ice creature (Ice stage 1)
+  'plant-grower': 65,
+  'dirt-duster': 66,
+  'fireflamer': 67,
+  'lightning-electric': 68,
+  'thunder-wave': 69,
+  'glue-globber': 70,
+  'dark-dragon': 71,
 }
 
 // Legacy: Monster species ID to creature sheet frame index (16x16)
@@ -208,6 +215,7 @@ export const BATTLE_SPRITE_ICONS: ReadonlySet<number> = new Set([
   29,  // dragonrockking (boss)
   51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63,  // hand-drawn originals
   64,  // toughchunkice (hand-drawn)
+  65, 66, 67, 68, 69, 70, 71,  // drawings moved in from the Monster Lab
 ])
 
 /**

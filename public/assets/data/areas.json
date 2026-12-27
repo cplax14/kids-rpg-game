@@ -71,7 +71,8 @@
       { "speciesId": "fireimp", "weight": 25, "minLevel": 3, "maxLevel": 5 },
       { "speciesId": "plantosaur", "weight": 15, "minLevel": 5, "maxLevel": 8 },
       { "speciesId": "blazecheetah", "weight": 20, "minLevel": 4, "maxLevel": 7 },
-      { "speciesId": "glowmoth", "weight": 8, "minLevel": 5, "maxLevel": 7 }
+      { "speciesId": "glowmoth", "weight": 8, "minLevel": 5, "maxLevel": 7 },
+      { "speciesId": "plant-grower", "weight": 20, "minLevel": 4, "maxLevel": 7 }
     ],
     "transitions": [
       {
@@ -153,7 +154,8 @@
       { "speciesId": "toughchunkice", "weight": 28, "minLevel": 7, "maxLevel": 9 },
       { "speciesId": "frostfist", "weight": 25, "minLevel": 7, "maxLevel": 10 },
       { "speciesId": "iceboxer", "weight": 20, "minLevel": 9, "maxLevel": 12 },
-      { "speciesId": "steampup", "weight": 6, "minLevel": 9, "maxLevel": 11 }
+      { "speciesId": "steampup", "weight": 6, "minLevel": 9, "maxLevel": 11 },
+      { "speciesId": "dirt-duster", "weight": 22, "minLevel": 7, "maxLevel": 10 }
     ],
     "transitions": [
       {
@@ -249,7 +251,9 @@
       { "speciesId": "chimeradrake", "weight": 20, "minLevel": 13, "maxLevel": 16 },
       { "speciesId": "emberwing", "weight": 25, "minLevel": 12, "maxLevel": 14 },
       { "speciesId": "blazecheetah", "weight": 22, "minLevel": 12, "maxLevel": 15 },
-      { "speciesId": "magmawyrm", "weight": 3, "minLevel": 14, "maxLevel": 16 }
+      { "speciesId": "magmawyrm", "weight": 3, "minLevel": 14, "maxLevel": 16 },
+      { "speciesId": "fireflamer", "weight": 22, "minLevel": 12, "maxLevel": 15 },
+      { "speciesId": "lightning-electric", "weight": 8, "minLevel": 14, "maxLevel": 16 }
     ],
     "transitions": [
       {
@@ -364,7 +368,8 @@
       { "speciesId": "glowjelly", "weight": 6, "minLevel": 16, "maxLevel": 18 },
       { "speciesId": "aquafang", "weight": 25, "minLevel": 15, "maxLevel": 18 },
       { "speciesId": "iceboxer", "weight": 22, "minLevel": 16, "maxLevel": 19 },
-      { "speciesId": "shellwhisper", "weight": 12, "minLevel": 15, "maxLevel": 18 }
+      { "speciesId": "shellwhisper", "weight": 12, "minLevel": 15, "maxLevel": 18 },
+      { "speciesId": "thunder-wave", "weight": 22, "minLevel": 15, "maxLevel": 18 }
     ],
     "transitions": [
       {
@@ -494,7 +499,8 @@
       { "speciesId": "chimeradrake", "weight": 20, "minLevel": 19, "maxLevel": 22 },
       { "speciesId": "shellwhisper", "weight": 22, "minLevel": 19, "maxLevel": 22 },
       { "speciesId": "plantosaur", "weight": 18, "minLevel": 18, "maxLevel": 21 },
-      { "speciesId": "gloomtoad", "weight": 8, "minLevel": 19, "maxLevel": 22 }
+      { "speciesId": "gloomtoad", "weight": 8, "minLevel": 19, "maxLevel": 22 },
+      { "speciesId": "glue-globber", "weight": 22, "minLevel": 18, "maxLevel": 21 }
     ],
     "transitions": [
       {
@@ -595,9 +601,19 @@
         "isOneTime": false,
         "waypointType": "return",
         "targetAreaId": "sunlit-village"
+      },
+      {
+        "objectId": "marsh-sign-dark-dragon",
+        "type": "sign",
+        "position": { "x": 416, "y": 736 },
+        "isOneTime": false,
+        "message": [
+          "WARNING! Dark Dragon is nearby!",
+          "Adventurers beware!"
+        ]
       }
     ],
-    "bossIds": ["umbralsovereign"],
+    "bossIds": ["dark-dragon", "umbralsovereign"],
     "ambientColor": 3355443
   }
 ]

@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import type { MonsterSpecies } from '../../models/types'
 import { COLORS, TEXT_STYLES, DEPTH } from '../../config'
 import { getGameState } from '../../systems/GameStateManager'
-import { getAllSpecies, getSpecies } from '../../systems/MonsterSystem'
+import { getAbility, getAllSpecies, getSpecies } from '../../systems/MonsterSystem'
 import {
   isSpeciesDiscovered,
   getDiscoveryProgress,
@@ -264,7 +264,7 @@ export class BestiaryPanel {
     this.detailContainer.add(abilitiesLabel)
 
     species.abilities.slice(0, 5).forEach((learnableAbility, i) => {
-      const abilityText = this.scene.add.text(15, abilitiesY + 22 + i * 18, `Lv.${learnableAbility.learnAtLevel}: ${learnableAbility.abilityId}`, {
+      const abilityText = this.scene.add.text(15, abilitiesY + 22 + i * 18, `Lv.${learnableAbility.learnAtLevel}: ${getAbility(learnableAbility.abilityId)?.name ?? learnableAbility.abilityId}`, {
         ...TEXT_STYLES.SMALL,
         fontSize: '12px',
       })

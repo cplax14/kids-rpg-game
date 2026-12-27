@@ -12,7 +12,8 @@ npm run lab
 Add a drawing, name the monster, share out its stat points, pick or build its attacks, then press
 **Fight!** to try it in the real battle screen. Practice fights never touch a saved game.
 
-- The seven starter monsters live in `lab/starters/`. Their pictures are temporary.
+- Starter monsters, when there are any, live in `lab/starters/`. The first seven are now in the
+  game.
 - Monsters you save go to `lab/drafts/`, which git ignores. Changing a starter saves your own copy.
 - If the game's numbers change, a saved monster that no longer fits stays listed with what to fix.
 - Drafts are not in the game, and the lab is left out of the production build.

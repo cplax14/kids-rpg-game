@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
-const STARTER = path.resolve('lab/starters/fireflamer')
+const SAVED = path.resolve('tests/e2e/fixtures/lab-draft')
 const DRAWING = path.resolve('art-evaluation/our_drawings/fire_imp.png')
-const starterDraft = JSON.parse(readFileSync(path.join(STARTER, 'draft.json'), 'utf8'))
+const savedDraft = JSON.parse(readFileSync(path.join(SAVED, 'draft.json'), 'utf8'))
 
 const entry = (draft: unknown) => ({
   draft,
@@ -18,8 +18,8 @@ const entry = (draft: unknown) => ({
 async function openLab(page: Page, list: { entries: unknown[]; unreadable: unknown[] }) {
   await page.route('**/api/lab/drafts**', (route) => route.fulfill({ json: list }))
   for (const [name, file] of [
-    ['battle', path.join(STARTER, 'battle.png')],
-    ['icon', path.join(STARTER, 'icon.png')],
+    ['battle', path.join(SAVED, 'battle.png')],
+    ['icon', path.join(SAVED, 'icon.png')],
     ['source', DRAWING],
   ]) {
     await page.route(`**/api/lab/drafts/*/${name}?*`, (route) => route.fulfill({ path: file }))
@@ -31,7 +31,7 @@ async function openLab(page: Page, list: { entries: unknown[]; unreadable: unkno
 test('reopening a drawing changes nothing until something is edited, and can be cancelled', async ({
   page,
 }) => {
-  await openLab(page, { entries: [entry(starterDraft)], unreadable: [] })
+  await openLab(page, { entries: [entry(savedDraft)], unreadable: [] })
   const portrait = page.locator('.portrait img')
   const save = page.locator('#save')
   const reopen = page.getByRole('button', { name: 'Clean up the drawing again' })
@@ -72,9 +72,9 @@ test('reopening a drawing changes nothing until something is edited, and can be 
 })
 
 test('shows what no longer fits and which drafts cannot be opened', async ({ page }) => {
-  const { species } = starterDraft
+  const { species } = savedDraft
   const outside = {
-    ...starterDraft,
+    ...savedDraft,
     species: { ...species, baseStats: { ...species.baseStats, attack: 999 } },
   }
   await openLab(page, {
@@ -117,10 +117,10 @@ test('naming a monster after building an attack keeps the attack editable', asyn
 })
 
 test('the panels show the real numbers and change only what is edited', async ({ page }) => {
-  const { species, customAbilities } = starterDraft
+  const { species, customAbilities } = savedDraft
   const [first, ...others] = customAbilities
   const draft = {
-    ...starterDraft,
+    ...savedDraft,
     species: {
       ...species,
       baseStats: { ...species.baseStats, maxHp: 400, currentHp: 400 },
