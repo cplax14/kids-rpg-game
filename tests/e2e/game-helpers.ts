@@ -33,7 +33,6 @@ export async function waitForScene(page: Page, sceneName: string): Promise<void>
       return game?.scene?.isActive?.(name) === true
     },
     sceneName,
-    { timeout: 15000 },
   )
 }
 
@@ -116,12 +115,7 @@ export async function isTutorialComplete(page: Page, tutorialId: string): Promis
 /** Starts a new game from a fresh page and waits for the village. */
 export async function startNewGame(page: Page): Promise<void> {
   await page.goto('/')
-  // Every test loads all the game's pictures afresh, which can outlast
-  // waitForScene's 15 seconds on a busy machine. The test's own limit applies here.
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game?.scene?.isActive('TitleScene') === true,
-  )
+  await waitForScene(page, 'TitleScene')
   await clickCanvas(page, 640, 300) // New Game
   await waitForScene(page, 'WorldScene')
 }
@@ -338,12 +332,7 @@ export const overlaps = (a: Box, b: Box): boolean =>
 export async function openMenuWith(page: Page, speciesId: string, level: number) {
   await page.goto('/')
   await waitForGameLoad(page)
-  // The title screen follows the pictures' load, which can outlast waitForScene's 15 seconds
-  // on a busy machine. The test's own limit applies here, as in startNewGame.
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game?.scene?.isActive('TitleScene') === true,
-  )
+  await waitForScene(page, 'TitleScene')
   await waitForTestExports(page)
   const monster = await page.evaluate(
     async ({ speciesId, level }) => {

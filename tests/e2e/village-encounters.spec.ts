@@ -21,7 +21,7 @@ const inSquare = (p: { x: number; y: number }): boolean =>
 
 async function openTitle(page: Page): Promise<void> {
   await page.goto('/')
-  // The first load fetches every asset, which outlasts waitForScene's 15 s on a busy machine
+  // The first load fetches every asset, which can take a long while on a busy machine
   await page.waitForFunction(() => (window as any).game?.scene?.isActive('TitleScene') === true, undefined, {
     timeout: 40_000,
   })

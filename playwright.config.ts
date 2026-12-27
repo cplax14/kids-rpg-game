@@ -1,25 +1,8 @@
-import { createServer, type AddressInfo } from 'node:net'
 import { defineConfig, devices } from '@playwright/test'
 
 // Vite defaults to port 3000 in this project, falling back to 3001, 3002, etc. if in use
 const PORT = process.env.PORT || '3000'
 const BASE_URL = `http://localhost:${PORT}`
-
-/** A port nothing holds right now, so the lab tests never open another copy's lab. */
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer()
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as AddressInfo
-      server.close(() => resolve(port))
-    })
-  })
-}
-
-// Set once by the main process: the workers inherit it, so every test reads the same port.
-process.env.LAB_PORT ??= String(await freePort())
-const LAB_PORT = process.env.LAB_PORT
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -49,10 +32,12 @@ export default defineConfig({
       timeout: 60 * 1000,
     },
     {
-      command: `pnpm exec vite --config vite.lab.config.ts --port ${LAB_PORT} --strictPort`,
-      url: `http://127.0.0.1:${LAB_PORT}/lab.html`,
-      env: { BROWSER: 'none' },
-      reuseExistingServer: false,
+      // Vite moves past a port already in use, so this copy's lab server always starts. Its
+      // address is read from the server's own output and kept in LAB_PORT for the tests. Colour
+      // codes would sit inside the port number, so NO_COLOR turns them off.
+      command: 'pnpm run lab',
+      env: { BROWSER: 'none', NO_COLOR: '1' },
+      wait: { stdout: /127\.0\.0\.1:(?<lab_port>\d+)\// },
       timeout: 60 * 1000,
     },
   ],
