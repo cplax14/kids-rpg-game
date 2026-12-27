@@ -2,8 +2,8 @@
   "formatVersion": 1,
   "status": "draft",
   "species": {
-    "speciesId": "fireflamer",
-    "name": "Fireflamer",
+    "speciesId": "fireflamer-copy",
+    "name": "Fireflamer copy",
     "description": "Flames burst from his shoulders and belt. His fangs and eyes glow an icy blue.",
     "element": "fire",
     "rarity": "uncommon",
@@ -34,26 +34,26 @@
         "learnAtLevel": 1
       },
       {
-        "abilityId": "fireflamer-fire-wave",
+        "abilityId": "fireflamer-copy-fire-wave",
         "learnAtLevel": 3
       },
       {
-        "abilityId": "fireflamer-lava-crush",
+        "abilityId": "fireflamer-copy-lava-crush",
         "learnAtLevel": 8
       },
       {
-        "abilityId": "fireflamer-lava-beam",
+        "abilityId": "fireflamer-copy-lava-beam",
         "learnAtLevel": 16
       }
     ],
     "captureBaseDifficulty": 0.45,
-    "spriteKey": "fireflamer",
+    "spriteKey": "fireflamer-copy",
     "evolutionChainId": null,
     "obtainableVia": "wild"
   },
   "customAbilities": [
     {
-      "abilityId": "fireflamer-fire-wave",
+      "abilityId": "fireflamer-copy-fire-wave",
       "name": "Fire Wave",
       "description": "A magical fire attack made in the Monster Lab.",
       "element": "fire",
@@ -67,7 +67,7 @@
       "cooldownTurns": 1
     },
     {
-      "abilityId": "fireflamer-lava-crush",
+      "abilityId": "fireflamer-copy-lava-crush",
       "name": "Lava Crush",
       "description": "A physical fire attack made in the Monster Lab.",
       "element": "fire",
@@ -81,7 +81,7 @@
       "cooldownTurns": 1
     },
     {
-      "abilityId": "fireflamer-lava-beam",
+      "abilityId": "fireflamer-copy-lava-beam",
       "name": "Lava Beam",
       "description": "A magical fire attack made in the Monster Lab.",
       "element": "fire",

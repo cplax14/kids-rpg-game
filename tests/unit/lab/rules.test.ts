@@ -1,11 +1,9 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { AbilitySchema, MonsterSpeciesSchema } from '../../../src/models/schemas'
 import {
   animationFor,
   attackNumbers,
   buildAttack,
+  createAttackRules,
   POWER_STEP,
 } from '../../../lab/shared/attackRules'
 import {
@@ -34,7 +32,7 @@ import {
   totalNotches,
   valueToNotch,
 } from '../../../lab/shared/statRules'
-import { gameData, PROJECT_ROOT, rules } from './fixtures'
+import { gameData, rules } from './fixtures'
 
 const { species } = gameData
 const { stats, attacks } = rules
@@ -129,6 +127,20 @@ describe('attack limits', () => {
       expect(mpCost).toBeLessThanOrEqual(Math.max(...attacks.reference.map((a) => a.mpCost)))
       previous = mpCost
     }
+  })
+
+  // Intent: attacks moved in from the lab must not move the lab's own limits.
+  it('works its limits out without the attacks moved in from the lab', () => {
+    const own = gameData.abilities.filter((a) => ['tackle', 'bite'].includes(a.abilityId))
+    expect(own).toHaveLength(2)
+    const moved = buildAttack(attacks, {
+      abilityId: 'fireflamer-lava-crush',
+      name: 'Lava Crush',
+      element: 'fire',
+      type: 'physical',
+      power: 60,
+    })
+    expect(createAttackRules([...own, moved]).reference).toEqual(own)
   })
 
   it('names the animation the battle will really play', () => {
@@ -286,37 +298,5 @@ describe('draft checks', () => {
     expect(problems(named)).toBe('')
     const edited = withAttacks(rules, named, draftAttacks(rules, named))
     expect(edited.customAbilities.map((a) => a.power)).toEqual([40, 60])
-  })
-})
-
-describe('starter drafts', () => {
-  const dir = path.join(PROJECT_ROOT, 'lab/starters')
-  const expected: Record<string, string[]> = {
-    'dark-dragon': ['Power Ball', 'Spikes', 'Giant Claw'],
-    'dirt-duster': ['Dust Cloud', 'Dirt Trail', 'Dirt Dustquake'],
-    fireflamer: ['Lava Beam', 'Fire Wave', 'Lava Crush'],
-    'glue-globber': ['Toxic Spray', 'Slime Ball', 'Goo Beam'],
-    'lightning-electric': ['Lightning Sword', 'Lightning X', 'Lightning Quake', 'Energy Beam'],
-    'plant-grower': ['Plant', 'Vine Blast', 'Plant Ball'],
-    'thunder-wave': ['Lightning Chasm', 'Lightning Wave', 'Lightning Ball'],
-  }
-
-  it('has all seven', () => {
-    expect(readdirSync(dir).sort()).toEqual(Object.keys(expected))
-  })
-
-  it.each(Object.entries(expected))('%s passes every check', (id, attackNames) => {
-    const raw = JSON.parse(readFileSync(path.join(dir, id, 'draft.json'), 'utf8'))
-    const result = checkDraft(rules, raw)
-    if (!result.ok) throw new Error(result.problems.join('; '))
-    const { draft } = result
-    expect(draft.species.speciesId).toBe(id)
-    expect(draft.temporaryArt).toBe(true)
-    expect(draft.customAbilities.map((a) => a.name).sort()).toEqual([...attackNames].sort())
-    // The game's own schemas take the pieces as they are.
-    expect(MonsterSpeciesSchema.parse(draft.species)).toEqual(draft.species)
-    expect(() => draft.customAbilities.map((a) => AbilitySchema.parse(a))).not.toThrow()
-    expect(Object.keys(draft.species).sort()).toEqual(Object.keys(species[0]).sort())
-    expect(statsToNotches(stats.ranges, draft.species.baseStats)).toBeDefined()
   })
 })

@@ -1,6 +1,6 @@
 import Phaser from 'phaser'
 import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, COLORS, TEXT_STYLES } from '../config'
-import { BATTLE_SPRITE_ICONS } from '../config/spriteMapping'
+import { BATTLE_SPRITE_ICONS, MONSTER_ICON_NUMBERS } from '../config/spriteMapping'
 import { preloadBattleFx, createBattleFxAnims } from '../ui/animations/BattleEffects'
 
 export class PreloaderScene extends Phaser.Scene {
@@ -289,7 +289,7 @@ export class PreloaderScene extends Phaser.Scene {
     })
 
     // Load monster portrait icons (32x32, transparent)
-    for (let i = 1; i <= 64; i++) {
+    for (let i = 1; i <= Math.max(...Object.values(MONSTER_ICON_NUMBERS)); i++) {
       this.load.image(`monster-icon-${i}`, `assets/sprites/monsters/Icon${i}.png`)
     }
 

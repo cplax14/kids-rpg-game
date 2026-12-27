@@ -3,8 +3,10 @@ import { selectBattleEffect, type HitEffect } from '../../src/ui/animations/batt
 
 /**
  * Limits for attacks built in the lab, worked out from the game's own plain
- * single-target attacks. Power is the only dial: cost, accuracy and rest turns
- * follow from it, so a stronger attack always costs more.
+ * single-target attacks. Attacks already moved in from the lab are left out:
+ * counting them would shift the limits they were built to. Power is the only
+ * dial: cost, accuracy and rest turns follow from it, so a stronger attack
+ * always costs more.
  */
 
 export const POWER_STEP = 5
@@ -29,12 +31,16 @@ export interface AttackNumbers {
 
 export type BuiltAttackType = 'physical' | 'magical'
 
+/** Ends every built attack's description. It is how one moved into the game is still told apart. */
+const LAB_MADE = 'made in the Monster Lab.'
+
 export function createAttackRules(abilities: ReadonlyArray<Ability>): AttackRules {
   const reference = abilities.filter(
     (a) =>
       (a.type === 'physical' || a.type === 'magical') &&
       a.targetType === 'single_enemy' &&
-      a.statusEffect === null,
+      a.statusEffect === null &&
+      !a.description.endsWith(LAB_MADE),
   )
   if (reference.length < 2) {
     throw new Error('Monster Lab needs at least two plain attacks to work out attack limits')
@@ -106,7 +112,7 @@ export function buildAttack(
   return {
     abilityId: input.abilityId,
     name: input.name,
-    description: `A ${input.type} ${input.element} attack made in the Monster Lab.`,
+    description: `A ${input.type} ${input.element} attack ${LAB_MADE}`,
     element: input.element,
     type: input.type,
     ...attackNumbers(rules, input.power),

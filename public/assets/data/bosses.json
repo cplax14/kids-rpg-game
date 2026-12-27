@@ -191,6 +191,30 @@
     }
   },
   {
+    "bossId": "dark-dragon",
+    "speciesId": "dark-dragon",
+    "name": "Dark Dragon",
+    "title": "Seen near here",
+    "level": 20,
+    "areaId": "shadow-marsh",
+    "position": { "x": 320, "y": 800 },
+    "introDialog": [
+      "A huge shadow crosses the moon...",
+      "DARK DRAGON IS HERE!"
+    ],
+    "defeatDialog": [
+      "Dark Dragon spreads his wings and flies away."
+    ],
+    "rewards": {
+      "experience": 4000,
+      "gold": 2400,
+      "stardust": 160,
+      "guaranteedItems": [
+        { "itemId": "potion-large", "quantity": 4 }
+      ]
+    }
+  },
+  {
     "bossId": "umbralsovereign",
     "speciesId": "umbralsovereign",
     "name": "Umbral Sovereign",
