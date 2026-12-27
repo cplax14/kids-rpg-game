@@ -32,10 +32,12 @@ export default defineConfig({
       timeout: 60 * 1000,
     },
     {
+      // Vite moves past a port already in use, so this copy's lab server always starts. Its
+      // address is read from the server's own output and kept in LAB_PORT for the tests. Colour
+      // codes would sit inside the port number, so NO_COLOR turns them off.
       command: 'pnpm run lab',
-      url: 'http://127.0.0.1:3100/lab.html',
-      env: { BROWSER: 'none' },
-      reuseExistingServer: !process.env.CI,
+      env: { BROWSER: 'none', NO_COLOR: '1' },
+      wait: { stdout: /127\.0\.0\.1:(?<lab_port>\d+)\// },
       timeout: 60 * 1000,
     },
   ],

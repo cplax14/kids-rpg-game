@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
+// The port this copy's lab server started on, which playwright.config.ts reads from its output.
+const LAB_URL = `http://127.0.0.1:${process.env.LAB_PORT}/lab.html`
 const SAVED = path.resolve('tests/e2e/fixtures/lab-draft')
 const DRAWING = path.resolve('art-evaluation/our_drawings/fire_imp.png')
 const savedDraft = JSON.parse(readFileSync(path.join(SAVED, 'draft.json'), 'utf8'))
@@ -24,7 +26,7 @@ async function openLab(page: Page, list: { entries: unknown[]; unreadable: unkno
   ]) {
     await page.route(`**/api/lab/drafts/*/${name}?*`, (route) => route.fulfill({ path: file }))
   }
-  await page.goto('http://127.0.0.1:3100/lab.html')
+  await page.goto(LAB_URL)
   await expect(page.getByRole('heading', { name: 'Monster Lab' })).toBeVisible()
 }
 

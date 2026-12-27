@@ -56,7 +56,7 @@ const COMMAND_GRID = [
   ['Defend', 'Flee'],
 ]
 
-// As long as waitForScene allows, since popups too are slow to load on a busy machine
+// Popups are slow to load on a busy machine, so each popup check waits 15 seconds
 const eventually = expect.configure({ timeout: 15_000 })
 
 /** Every text a scene is showing, inside its panels too. */
