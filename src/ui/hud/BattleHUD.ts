@@ -450,6 +450,8 @@ export class BattleHUD {
   }
 
   showMessage(text: string): Promise<void> {
+    // Another command can end a target choice without a pick, and its prompt stands in this place.
+    this.targetSelector.hide()
     this.elements.messageBox.setVisible(true)
     this.messageText.setText(text)
 
@@ -503,7 +505,12 @@ export class BattleHUD {
   ): void {
     // Keep command menu visible so user can click Attack/Ability again for quick targeting
     this.hideAbilityMenu()
-    this.targetSelector.show(validTargets, targetPositions, onSelect, onCancel)
+    // The prompt naming the target stands in the message's place at the top of the screen.
+    this.hideMessage()
+    this.targetSelector.show(validTargets, targetPositions, onSelect, () => {
+      this.elements.messageBox.setVisible(true)
+      onCancel()
+    })
   }
 
   hideTargetSelection(): void {
@@ -666,21 +673,22 @@ export class BattleHUD {
   }
 
   private createMessageBox(): Phaser.GameObjects.Container {
-    // Position just below the Battle Spirit container in upper right
-    const container = this.scene.add.container(GAME_WIDTH - 620, 90)
+    // Lower down it would cover the turn tags of the top row, which start at y 124 on two lines, and
+    // further left the damage numbers that rise over a second wild monster.
+    const container = this.scene.add.container(520, 20)
     container.setDepth(DEPTH.UI + 10)
 
     const bg = this.scene.add.graphics()
     bg.fillStyle(0x16213e, 0.95)
-    bg.fillRoundedRect(0, 0, 600, 60, 12)
+    bg.fillRoundedRect(0, 0, 530, 60, 12)
     bg.lineStyle(2, COLORS.PRIMARY)
-    bg.strokeRoundedRect(0, 0, 600, 60, 12)
+    bg.strokeRoundedRect(0, 0, 530, 60, 12)
     container.add(bg)
 
-    this.messageText = this.scene.add.text(300, 30, '', {
+    this.messageText = this.scene.add.text(265, 30, '', {
       ...TEXT_STYLES.BODY,
       fontSize: '18px',
-      wordWrap: { width: 580 },
+      wordWrap: { width: 516 },
     })
     this.messageText.setOrigin(0.5)
     container.add(this.messageText)
