@@ -93,31 +93,23 @@ export async function waitForTestExports(page: Page): Promise<void> {
   )
 }
 
-/**
- * The game's record of dismissed tutorials, in the browser storage it uses.
- * It reads the record as the world loads, so a change shows after enterWorld.
- */
 export async function resetTutorials(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const { Storage, TutorialSystem } = window.__TEST_EXPORTS__!
-    Storage.removeFromStorage(TutorialSystem.TUTORIAL_STORAGE_KEY)
-  })
+  await page.evaluate(() => window.__TEST_EXPORTS__!.TutorialSystem.resetAllTutorials())
 }
 
+export async function markTutorialComplete(page: Page, tutorialId: string): Promise<void> {
+  await page.evaluate(
+    (id) => window.__TEST_EXPORTS__!.TutorialSystem.markTutorialComplete(id),
+    tutorialId,
+  )
+}
+
+/** Reads the stored record: the game also keeps one in memory, which a reload loses. */
 export async function isTutorialComplete(page: Page, tutorialId: string): Promise<boolean> {
   return await page.evaluate((id) => {
     const { Storage, TutorialSystem } = window.__TEST_EXPORTS__!
     const completed = Storage.loadFromStorage<string[]>(TutorialSystem.TUTORIAL_STORAGE_KEY)
     return completed?.includes(id) ?? false
-  }, tutorialId)
-}
-
-export async function markTutorialComplete(page: Page, tutorialId: string): Promise<void> {
-  await page.evaluate((id) => {
-    const { Storage, TutorialSystem } = window.__TEST_EXPORTS__!
-    const key = TutorialSystem.TUTORIAL_STORAGE_KEY
-    const completed = Storage.loadFromStorage<string[]>(key) ?? []
-    Storage.saveToStorage(key, [...new Set([...completed, id])])
   }, tutorialId)
 }
 
