@@ -200,7 +200,8 @@ interface BagEntry {
  * Starts a fight with the hero and four monsters, the most a player can bring, and answers what is
  * in the bag: every kind of capsule and the first kinds of usable item, in the game's own data.
  * Unless a test brings its own team, the longest name in the game is at the bottom left, nearest the
- * lists. Everyone lasts, and the fight runs fast, since each use holds it for a message.
+ * lists. Everyone lasts, but for a monster brought in knocked out, and the fight runs fast, since
+ * each use holds it for a message.
  */
 export async function startFullTeamFight(
   page: Page,
@@ -208,12 +209,13 @@ export async function startFullTeamFight(
   {
     monsters = ['magmawyrm', 'thunder-wave', longestNamedMonster().speciesId, 'plant-grower'],
     wild = ['pebblit'],
-  } = {},
+    knockedOut,
+  }: { monsters?: string[]; wild?: string[]; knockedOut?: string } = {},
 ): Promise<{ usable: BagEntry[]; capsules: BagEntry[] }> {
   await startNewGame(page)
   // The tip for a first battle dims the screen until a click.
   await markTutorialComplete(page, 'tutorial-first-battle')
-  const bag = await page.evaluate(({ usableKinds, monsters, wild }) => {
+  const bag = await page.evaluate(({ usableKinds, monsters, wild, knockedOut }) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { scene, cache } = (window as any).game
     const { CharacterSystem, CombatSystem, GameStateManager, MonsterSystem, SquadSystem } =
@@ -250,7 +252,14 @@ export async function startFullTeamFight(
         ...SquadSystem.createSquadCombatants(
           monsters.map((speciesId) => MonsterSystem.createMonsterInstance(speciesId, 20)!),
         ),
-      ].map((fighter) => ({ ...fighter, stats: { ...fighter.stats, ...lasting } })),
+      ].map((fighter) => ({
+        ...fighter,
+        stats: {
+          ...fighter.stats,
+          ...lasting,
+          ...(knockedOut && fighter.speciesId === knockedOut ? { currentHp: 0 } : {}),
+        },
+      })),
       enemyCombatants: wild.map((speciesId) => {
         const species = MonsterSystem.getSpecies(speciesId)!
         return CombatSystem.createCombatantFromEnemy(
@@ -267,7 +276,7 @@ export async function startFullTeamFight(
     })
     const entries = (list: typeof items) => list.map(({ itemId, name }) => ({ id: itemId, name }))
     return { usable: entries(usable), capsules: entries(capsules) }
-  }, { usableKinds, monsters, wild })
+  }, { usableKinds, monsters, wild, knockedOut })
   await waitForScene(page, 'BattleScene')
   await setFightSpeed(page, QUICK_FIGHT)
   await waitForPlayerTurn(page)
