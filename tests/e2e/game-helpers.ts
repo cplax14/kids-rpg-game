@@ -121,20 +121,26 @@ export async function startNewGame(page: Page): Promise<void> {
   await waitForScene(page, 'WorldScene')
 }
 
-/** Loads the village again, the way the game does after a fight. */
-export async function enterWorld(page: Page): Promise<void> {
+/** Loads an area, the way the game does after a fight or a walk out of another area. */
+export async function enterArea(page: Page, areaId: string): Promise<void> {
   await page.evaluate(
-    () =>
+    (areaId) =>
       new Promise<void>((resolve) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const scenes = (window as any).game.scene
         scenes.getScene('WorldScene').events.once('create', () => resolve())
         scenes.getScenes(true)[0].scene.start('WorldScene', {
           newGame: false,
-          areaId: 'sunlit-village',
+          areaId,
         })
       }),
+    areaId,
   )
+}
+
+/** Loads the village again, the way the game does after a fight. */
+export async function enterWorld(page: Page): Promise<void> {
+  await enterArea(page, 'sunlit-village')
 }
 
 /**
