@@ -40,6 +40,9 @@ const ACCOUNT_Y = 365
 const FOOTER_Y = CLOUD_SAVE_ENABLED ? 452 : 385
 const PANEL_HEIGHT = FOOTER_Y + 53
 
+// The sliders draw over everything else on the page, so the lists of saves open just below them.
+const SAVE_LIST_Y = AUDIO_Y + 114
+
 export class SettingsPanel {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
@@ -461,7 +464,7 @@ export class SettingsPanel {
     }
 
     // Create slot selection overlay
-    const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, 150)
+    const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, SAVE_LIST_Y)
     overlay.setDepth(DEPTH.OVERLAY + 10)
     this.container.add(overlay)
 
@@ -546,7 +549,7 @@ export class SettingsPanel {
     const slots = getAllSaveSlotInfo()
 
     // Create slot selection overlay
-    const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, 120)
+    const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, SAVE_LIST_Y)
     overlay.setDepth(DEPTH.OVERLAY + 10)
     this.container.add(overlay)
 
