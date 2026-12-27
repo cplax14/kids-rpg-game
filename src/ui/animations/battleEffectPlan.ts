@@ -6,31 +6,41 @@ import type { ActionResult } from '../../systems/CombatSystem'
  * can be unit tested; BattleEffects.ts plays whatever plan this returns.
  */
 
+/** Looks an attack asks for by name, in the `animation` field of its data. */
+export const ATTACK_LOOKS = ['fire', 'leaf', 'lightning'] as const
+
+export type AttackLook = (typeof ATTACK_LOOKS)[number]
+
 /** The hit animation played on the target of a damaging action. */
-export type HitEffect = 'bonk' | 'tidal-tiger-splash'
+export type HitEffect = 'bonk' | 'tidal-tiger-splash' | AttackLook
 
 export interface BattleEffectPlan {
   readonly hit: HitEffect
   /** Adds the CRITICAL HIT!! treatment (freeze-zoom, gold number, stamp, big shake). */
   readonly critical: boolean
-  /** Shows the "SUPER EFFECTIVE!" pop (element spells only). */
+  /** Shows the "SUPER EFFECTIVE!" pop (not on Bonk). */
   readonly superEffective: boolean
   /** Plays Knocked Out! after the hit because the target reached 0 HP. */
   readonly knockedOut: boolean
 }
 
-type AbilityLike = Pick<Ability, 'element' | 'type'>
+type AbilityLike = Pick<Ability, 'element' | 'type'> & Partial<Pick<Ability, 'animation'>>
 type ResultLike = Pick<ActionResult, 'damage' | 'isCritical' | 'isEffective'>
 
 function isDamagingAbility(ability: AbilityLike): boolean {
   return ability.type === 'physical' || ability.type === 'magical'
 }
 
+export function isAttackLook(animation: string | undefined): animation is AttackLook {
+  return ATTACK_LOOKS.some((look) => look === animation)
+}
+
+// A look is never guessed from the element: earth also covers rock and slime,
+// and wind also covers gusts.
 function selectHit(ability: AbilityLike | null): HitEffect {
-  if (ability && isDamagingAbility(ability) && ability.element === 'water') {
-    return 'tidal-tiger-splash'
-  }
-  return 'bonk'
+  if (!ability || !isDamagingAbility(ability)) return 'bonk'
+  if (isAttackLook(ability.animation)) return ability.animation
+  return ability.element === 'water' ? 'tidal-tiger-splash' : 'bonk'
 }
 
 /**
@@ -52,7 +62,7 @@ export function selectBattleEffect(
   return {
     hit,
     critical: result.isCritical,
-    superEffective: hit === 'tidal-tiger-splash' && result.isEffective === 'super',
+    superEffective: hit !== 'bonk' && result.isEffective === 'super',
     knockedOut: targetHpAfter <= 0,
   }
 }

@@ -143,10 +143,19 @@ describe('attack limits', () => {
     expect(createAttackRules([...own, moved]).reference).toEqual(own)
   })
 
+  // Intent: the builder offers the battle's own looks, and says which one will play.
   it('names the animation the battle will really play', () => {
     expect(animationFor('water', 'magical')).toBe('tidal-tiger-splash')
     expect(animationFor('fire', 'physical')).toBe('bonk')
     expect(animationFor('light', 'healing')).toBeNull()
+    expect(animationFor('earth', 'physical', 'leaf')).toBe('leaf')
+    const built = { abilityId: 'x-zap', name: 'Zap', type: 'magical', power: 50 } as const
+    expect(buildAttack(attacks, { ...built, element: 'wind', look: 'lightning' }).animation).toBe(
+      'lightning',
+    )
+    expect(buildAttack(attacks, { ...built, element: 'water' }).animation).toBe(
+      'tidal-tiger-splash',
+    )
   })
 })
 

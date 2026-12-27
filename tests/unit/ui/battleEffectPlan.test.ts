@@ -1,8 +1,19 @@
+import { readFileSync } from 'node:fs'
 import { describe, it, expect } from 'vitest'
 import { selectBattleEffect } from '../../../src/ui/animations/battleEffectPlan'
 import type { Ability } from '../../../src/models/types'
 
-type AbilityLike = Pick<Ability, 'element' | 'type'>
+/**
+ * Intent: every attack that does damage plays a look. Bonk, Critical, Knocked Out
+ * and Tidal Tiger Splash came with the first battle animations. Fire, leaf and
+ * lightning are asked for by name, attack by attack, never by element.
+ */
+
+type AbilityLike = Pick<Ability, 'element' | 'type'> & Partial<Pick<Ability, 'animation'>>
+
+const shipped: ReadonlyArray<Ability> = JSON.parse(
+  readFileSync('public/assets/data/abilities.json', 'utf8'),
+)
 
 const tackle: AbilityLike = { element: 'neutral', type: 'physical' }
 const ember: AbilityLike = { element: 'fire', type: 'magical' }
@@ -34,7 +45,7 @@ describe('selectBattleEffect', () => {
     })
   })
 
-  it('plays Bonk for non-water damaging abilities', () => {
+  it('plays Bonk for non-water damaging abilities that name no look', () => {
     expect(selectBattleEffect(tackle, hit(), 50)?.hit).toBe('bonk')
     expect(selectBattleEffect(ember, hit(), 50)?.hit).toBe('bonk')
   })
@@ -61,7 +72,7 @@ describe('selectBattleEffect', () => {
     })
   })
 
-  it('shows the super effective pop only on the water spell', () => {
+  it('shows the super effective pop on any look but Bonk', () => {
     expect(selectBattleEffect(waterSplash, hit({ isEffective: 'super' }), 50)?.superEffective).toBe(
       true,
     )
@@ -69,6 +80,51 @@ describe('selectBattleEffect', () => {
       false,
     )
     expect(selectBattleEffect(ember, hit({ isEffective: 'super' }), 50)?.superEffective).toBe(false)
+    const namedFire: AbilityLike = { ...ember, animation: 'fire' }
+    expect(selectBattleEffect(namedFire, hit({ isEffective: 'super' }), 50)?.superEffective).toBe(
+      true,
+    )
+  })
+
+  it('takes a named look over the element, only for attacks that do damage', () => {
+    const named = { element: 'water', type: 'magical', animation: 'lightning' } as const
+    expect(selectBattleEffect(named, hit(), 50)?.hit).toBe('lightning')
+    expect(selectBattleEffect({ ...named, type: 'status' }, hit(), 50)?.hit).toBe('bonk')
+  })
+
+  it('gives the 8 fire, 5 leaf and 8 lightning attacks their look and no others', () => {
+    const named: Record<string, string[]> = { fire: [], leaf: [], lightning: [] }
+    for (const attack of shipped) {
+      const look = selectBattleEffect(attack, hit(), 50)?.hit
+      if (look && look !== 'bonk' && look !== 'tidal-tiger-splash') named[look].push(attack.name)
+    }
+    expect(named.fire.sort()).toEqual([
+      'Ember',
+      'Fire Wave',
+      'Fireball',
+      'Flame Burst',
+      'Flame Sweep',
+      'Inferno',
+      'Lava Beam',
+      'Lava Crush',
+    ])
+    expect(named.leaf.sort()).toEqual([
+      'Plant',
+      'Plant Ball',
+      'Tornado',
+      'Vine Blast',
+      'Vine Whip',
+    ])
+    expect(named.lightning.sort()).toEqual([
+      'Chain Lightning',
+      'Energy Beam',
+      'Lightning Ball',
+      'Lightning Chasm',
+      'Lightning Quake',
+      'Lightning Sword',
+      'Lightning Wave',
+      'Lightning X',
+    ])
   })
 
   it('plays Knocked Out when the target reaches 0 HP', () => {

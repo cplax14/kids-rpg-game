@@ -39,7 +39,7 @@ import { incrementStat } from '../systems/AchievementSystem'
 import { trackDefeat, trackBossDefeat } from '../systems/QuestSystem'
 import { useItem, getConsumableItems, getCaptureDevices, getItem } from '../systems/InventorySystem'
 import { useItemOnCombatant } from '../systems/ItemEffectSystem'
-import { getSpecies } from '../systems/MonsterSystem'
+import { getAbility, getSpecies } from '../systems/MonsterSystem'
 import {
   attemptCapture,
   calculateShakeCount,
@@ -1496,11 +1496,11 @@ export class BattleScene extends Phaser.Scene {
 
     // Animate attack
     let attackAnimation: Promise<void> = Promise.resolve()
-    if (result.damage > 0 && action.targetId) {
-      attackAnimation = this.animateAttack(action, action.targetId, result)
+    if (result.damage > 0) {
+      attackAnimation = this.animateAttack(action, result)
 
       // Check if we should show capture hint (first battle only)
-      this.checkAndShowCaptureHint(action.targetId)
+      if (action.targetId) this.checkAndShowCaptureHint(action.targetId)
     }
 
     // Show message; the next turn waits for both the message and the animation
@@ -1572,32 +1572,26 @@ export class BattleScene extends Phaser.Scene {
     })
   }
 
-  private animateAttack(
-    action: BattleAction,
-    targetId: string,
-    result: ActionResult,
-  ): Promise<void> {
-    const targetSprite = this.findSprite(targetId)
-    const target = this.findCurrentCombatant(targetId)
-    if (!targetSprite || !target) return Promise.resolve()
-
+  private animateAttack(action: BattleAction, result: ActionResult): Promise<void> {
     const attacker = this.findCurrentCombatant(action.actorId)
-    const ability = action.abilityId
+    const known = action.abilityId
       ? (attacker?.abilities.find((a) => a.abilityId === action.abilityId) ?? null)
       : null
+    // Saved monsters carry their own copy of each attack, which can be older
+    // than the game's data, so the look is read from the data.
+    const ability = known && (getAbility(known.abilityId) ?? known)
 
-    const hit = result.targetResults.find((r) => r.targetId === targetId) ?? result
-    const plan = selectBattleEffect(ability, hit, target.stats.currentHp)
-    if (!plan) return Promise.resolve()
+    const hits = result.targetResults.flatMap((hit) => {
+      const sprite = this.findSprite(hit.targetId)
+      const target = this.findCurrentCombatant(hit.targetId)
+      if (!sprite || !target) return []
+      const plan = selectBattleEffect(ability, hit, target.stats.currentHp)
+      return plan ? [{ target: sprite, damage: hit.damage, plan }] : []
+    })
 
     return playBattleEffect(
-      {
-        scene: this,
-        attacker: this.findSprite(action.actorId),
-        target: targetSprite,
-        damage: hit.damage,
-      },
-      plan,
+      { scene: this, attacker: this.findSprite(action.actorId) },
+      hits,
     )
   }
 
