@@ -512,7 +512,7 @@ export async function clickText(page: Page, label: string): Promise<void> {
   })
 }
 
-/** Every text in the open battle list, attacks or items, or nothing while it is closed. */
+/** Every text in the open battle list, attacks, items or capsules, or nothing while it is closed. */
 export async function battleListTexts(page: Page): Promise<Box[]> {
   return page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -547,7 +547,7 @@ export function expectAllReadable(texts: Box[]): void {
   }
 }
 
-/** The attack or item the last click picked. Opening the list clears the one before. */
+/** The attack, item or capsule the last click picked. Opening the list clears the one before. */
 export async function pickedFromBattleList(page: Page): Promise<string> {
   const picked = await page.waitForFunction(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -41,23 +41,30 @@ async function nameAndBarPlaces(page: Page): Promise<Box[]> {
   })
 }
 
-/** Pictures of the two strips of screen that hold the team's names and health bars. */
-async function pictureTeam(page: Page): Promise<Record<string, Buffer>> {
+/**
+ * Pictures of each teammate's name and health bar, cut from one frame the game drew. A browser
+ * screenshot of each takes several times as long, which ran this test out of time on a busy computer.
+ */
+async function pictureTeam(page: Page): Promise<Record<string, string>> {
   const places = await nameAndBarPlaces(page)
-  const pictures: Record<string, Buffer> = {}
-  for (const top of new Set(places.map((place) => place.top))) {
-    const strip = places.filter((place) => place.top === top)
-    const x = Math.min(...strip.map(({ left }) => left))
-    pictures[strip.map(({ text }) => text).join(', ')] = await page.screenshot({
-      clip: {
-        x,
-        y: top,
-        width: Math.max(...strip.map(({ right }) => right)) - x,
-        height: Math.max(...strip.map(({ bottom }) => bottom)) - top,
-      },
-    })
-  }
-  return pictures
+  return page.evaluate(
+    (places) =>
+      new Promise((resolve) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { renderer } = (window as any).game
+        renderer.snapshot((frame: HTMLImageElement) => {
+          const canvas = document.createElement('canvas')
+          const pictures = places.map(({ text, left, right, top, bottom }) => {
+            canvas.width = Math.ceil(right - left)
+            canvas.height = Math.ceil(bottom - top)
+            canvas.getContext('2d')!.drawImage(frame, -Math.floor(left), -Math.floor(top))
+            return [text, canvas.toDataURL()]
+          })
+          resolve(Object.fromEntries(pictures))
+        })
+      }),
+    places,
+  )
 }
 
 /** The click areas of the open list's rows. */
@@ -74,15 +81,11 @@ async function battleListRows(page: Page): Promise<Box[]> {
   })
 }
 
-async function whoseTurn(page: Page): Promise<string> {
-  return page.evaluate(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game.scene.getScene('BattleScene').hud.getActiveCombatantId(),
-  )
-}
-
-/** Opens a list, checks what it lies over, and goes back. */
-async function expectClearOfTeam(page: Page, list: 'ability' | 'item' | 'capture'): Promise<void> {
+/** Opens a list, checks what it lies over, goes back, and answers how many rows it had. */
+async function expectClearOfTeam(
+  page: Page,
+  list: 'ability' | 'item' | 'capture',
+): Promise<number> {
   const before = await pictureTeam(page)
   await clickBattleCommand(page, list)
   const rows = await battleListRows(page)
@@ -94,30 +97,35 @@ async function expectClearOfTeam(page: Page, list: 'ability' | 'item' | 'capture
   ).toEqual([])
 
   const withList = await pictureTeam(page)
-  for (const [names, picture] of Object.entries(before)) {
-    expect(withList[names].equals(picture), `the ${list} list leaves ${names} in view`).toBe(true)
-  }
+  expect(
+    Object.keys(before).filter((name) => withList[name] !== before[name]),
+    `teammates under the ${list} list`,
+  ).toEqual([])
   await clickBattleListText(page, '< Back')
+  return rows.length
 }
 
 test.describe("With a full team, no name or health bar is under a battle list's panel", () => {
   // These fights are drawn without a graphics card.
   test.slow()
 
-  test('attacks on every turn, four kinds of item, and every capsule', async ({ page }) => {
+  test('four kinds of item, and every capsule', async ({ page }) => {
     await startFullTeamFight(page, 4)
     expect(await nameAndBarPlaces(page)).toHaveLength(5)
-
     await expectClearOfTeam(page, 'item')
     await expectClearOfTeam(page, 'capture')
-    // Everyone knows different attacks, and how many there are shapes the list.
-    const seen = new Set<string>()
-    while (seen.size < 5) {
-      seen.add(await whoseTurn(page))
-      await expectClearOfTeam(page, 'ability')
+  })
+
+  test('few attacks, more, and the most', async ({ page }) => {
+    await startFullTeamFight(page, 1)
+    // How many attacks a fighter knows shapes the list, and this team knows four, six or ten.
+    const sizes = new Set<number>()
+    for (let turn = 1; turn <= 5 && sizes.size < 3; turn++) {
+      sizes.add(await expectClearOfTeam(page, 'ability'))
       await clickBattleCommand(page, 'defend')
       await waitForPlayerTurn(page)
     }
+    expect(sizes.size, 'different numbers of attacks in this team').toBe(3)
   })
 
   test('every kind of item', async ({ page }) => {
