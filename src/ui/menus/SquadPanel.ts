@@ -28,6 +28,10 @@ const DETAIL_COLUMN_WIDTH = 170
 const ABILITY_ROWS = 4
 const STORAGE_PANEL_WIDTH = 400
 
+// Phaser's plain wrap lets one long word run past the width, and leaves a trailing space on each
+// line that pulls centered text off center.
+const wrapWithin = (width: number) => ({ width, useAdvancedWrap: true })
+
 export class SquadPanel {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
@@ -65,7 +69,6 @@ export class SquadPanel {
     const squadHeader = this.scene.add.text(0, 0, 'Squad', {
       ...TEXT_STYLES.BODY,
       fontSize: '16px',
-      color: COLORS.PRIMARY.toString(16).padStart(6, '0'),
     })
     squadHeader.setTint(COLORS.PRIMARY)
     this.container.add(squadHeader)
@@ -117,11 +120,16 @@ export class SquadPanel {
         const name = this.scene.add.text(10, y + 8, displayName, {
           ...TEXT_STYLES.BODY,
           fontSize: '14px',
+          wordWrap: wrapWithin(SQUAD_SLOT_WIDTH - 40),
         })
         this.container.add(name)
+        // Two lines of name, the level and the health bar only fit the slot if the name starts higher.
+        const isWrapped = name.getWrappedText().length > 1
+        if (isWrapped) name.setY(y + 3)
+        const belowNameY = isWrapped ? y + 9 : y
 
         // Level
-        const level = this.scene.add.text(10, y + 28, `Lv. ${monster.level}`, {
+        const level = this.scene.add.text(10, belowNameY + 28, `Lv. ${monster.level}`, {
           ...TEXT_STYLES.SMALL,
           fontSize: '12px',
           color: '#b0bec5',
@@ -141,12 +149,12 @@ export class SquadPanel {
 
         const hpBg = this.scene.add.graphics()
         hpBg.fillStyle(0x333333, 1)
-        hpBg.fillRoundedRect(10, y + 48, 140, 8, 3)
+        hpBg.fillRoundedRect(10, belowNameY + 48, 140, 8, 3)
         this.container.add(hpBg)
 
         const hpFill = this.scene.add.graphics()
         hpFill.fillStyle(hpColor, 1)
-        hpFill.fillRoundedRect(10, y + 48, 140 * hpRatio, 8, 3)
+        hpFill.fillRoundedRect(10, belowNameY + 48, 140 * hpRatio, 8, 3)
         this.container.add(hpFill)
 
         // Bond heart indicator
@@ -572,11 +580,13 @@ export class SquadPanel {
 
     // Monster name
     const displayName = monster.nickname ?? species?.name ?? 'Unknown'
-    const nameText = this.scene.add.text(showcaseWidth / 2, showcaseHeight - 45, displayName, {
+    const nameText = this.scene.add.text(showcaseWidth / 2, showcaseHeight - 35, displayName, {
       ...TEXT_STYLES.BODY,
       fontSize: '16px',
+      align: 'center',
+      wordWrap: wrapWithin(showcaseWidth - 16),
     })
-    nameText.setOrigin(0.5)
+    nameText.setOrigin(0.5, 1)
     this.spriteShowcaseContainer.add(nameText)
 
     // Element label
