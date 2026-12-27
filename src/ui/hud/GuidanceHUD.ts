@@ -79,7 +79,6 @@ export class GuidanceHUD {
     this.headerIcon = this.scene.add.text(HUD_PADDING, HUD_PADDING, '📋', {
       fontSize: '18px',
     })
-    this.headerIcon.setResolution(2)
     container.add(this.headerIcon)
 
     // Header text
@@ -94,7 +93,6 @@ export class GuidanceHUD {
         fontStyle: 'bold',
       },
     )
-    this.headerText.setResolution(2)
     container.add(this.headerText)
 
     // Collapse/expand button
@@ -108,7 +106,6 @@ export class GuidanceHUD {
         color: '#90caf9',
       },
     )
-    this.collapseButton.setResolution(2)
     container.add(this.collapseButton)
 
     // Use scene-level input to handle clicks on the collapse button.
@@ -228,7 +225,6 @@ export class GuidanceHUD {
         fontSize: '14px',
         color: '#666666',
       })
-      icon.setResolution(2)
       this.container.add(icon)
       this.stepIcons.push(icon)
 
@@ -245,7 +241,6 @@ export class GuidanceHUD {
           color: '#666666',
         },
       )
-      text.setResolution(2)
       this.container.add(text)
       this.stepTexts.push(text)
 
@@ -379,7 +374,6 @@ export class GuidanceHUD {
       },
     )
     celebrationText.setOrigin(0.5)
-    celebrationText.setResolution(2)
     this.container.add(celebrationText)
 
     this.scene.tweens.add({

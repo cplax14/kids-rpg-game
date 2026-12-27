@@ -45,7 +45,6 @@ export class AutoSaveIndicator {
     const icon = this.scene.add.text(12, 8, '💾', {
       fontSize: '20px',
     })
-    icon.setResolution(2)
     container.add(icon)
 
     // "Saved!" text
@@ -55,7 +54,6 @@ export class AutoSaveIndicator {
       color: '#66bb6a',
       fontStyle: 'bold',
     })
-    text.setResolution(2)
     container.add(text)
 
     // Listen for resize events
@@ -114,7 +112,6 @@ export class AutoSaveIndicator {
       fontSize: '18px',
       color: '#66bb6a',
     })
-    checkPulse.setResolution(2)
     this.container.add(checkPulse)
 
     this.scene.tweens.add({
