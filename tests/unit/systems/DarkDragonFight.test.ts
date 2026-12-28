@@ -239,6 +239,7 @@ describe("Dark Dragon's fight", () => {
     expect(canStrikeHazards(null)).toBe(true)
     expect(canStrikeHazards(getAbility('flame-burst')!)).toBe(false)
     expect(canStrikeHazards(getAbility('dark-dragon-power-ball')!)).toBe(true)
+    expect(canStrikeHazards(getAbility('heal')!)).toBe(false)
   })
 
   it('gives him more health than his kind has, and no other boss', () => {
