@@ -30,7 +30,18 @@ import {
 } from '../../systems/AuthSystem'
 
 const PANEL_WIDTH = 560
-const PANEL_HEIGHT = 600
+
+// The menu places this page 175 down, in a frame that ends at 690. With its Account section the page
+// is 505 tall, 10 short of that frame.
+const AUDIO_Y = 48
+const GAMEPLAY_Y = 172
+const SAVE_DATA_Y = 278
+const ACCOUNT_Y = 365
+const FOOTER_Y = CLOUD_SAVE_ENABLED ? 452 : 385
+const PANEL_HEIGHT = FOOTER_Y + 53
+
+// The sliders draw over everything else on the page, so the lists of saves open just below them.
+const SAVE_LIST_Y = AUDIO_Y + 114
 
 export class SettingsPanel {
   private scene: Phaser.Scene
@@ -67,7 +78,7 @@ export class SettingsPanel {
     bg.strokeRoundedRect(0, 0, PANEL_WIDTH, PANEL_HEIGHT, 12)
     this.container.add(bg)
 
-    const title = this.scene.add.text(PANEL_WIDTH / 2, 20, 'Settings', {
+    const title = this.scene.add.text(PANEL_WIDTH / 2, 12, 'Settings', {
       ...TEXT_STYLES.HEADING,
       fontSize: '22px',
     })
@@ -92,17 +103,17 @@ export class SettingsPanel {
   }
 
   private createAudioSection(): void {
-    this.createSectionHeader(55, '🔊 Audio')
+    this.createSectionHeader(AUDIO_Y, '🔊 Audio')
 
     // Music Volume with icon
-    const musicIcon = this.scene.add.text(25, 100, '🎵', {
+    const musicIcon = this.scene.add.text(25, AUDIO_Y + 48, '🎵', {
       fontSize: '18px',
     })
     this.container.add(musicIcon)
 
     this.musicSlider = new Slider(this.scene, {
       x: this.container.x + 50,
-      y: this.container.y + 100,
+      y: this.container.y + AUDIO_Y + 54,
       width: 220,
       value: this.settings.musicVolume,
       label: 'Music Volume',
@@ -113,14 +124,14 @@ export class SettingsPanel {
     })
 
     // SFX Volume with icon
-    const sfxIcon = this.scene.add.text(25, 160, '🔔', {
+    const sfxIcon = this.scene.add.text(25, AUDIO_Y + 90, '🔔', {
       fontSize: '18px',
     })
     this.container.add(sfxIcon)
 
     this.sfxSlider = new Slider(this.scene, {
       x: this.container.x + 50,
-      y: this.container.y + 160,
+      y: this.container.y + AUDIO_Y + 96,
       width: 220,
       value: this.settings.sfxVolume,
       label: 'Sound Effects',
@@ -133,10 +144,10 @@ export class SettingsPanel {
   }
 
   private createGameplaySection(): void {
-    this.createSectionHeader(210, '🎮 Gameplay')
+    this.createSectionHeader(GAMEPLAY_Y, '🎮 Gameplay')
 
     // Text Speed
-    const textLabel = this.scene.add.text(25, 250, 'Text Speed', {
+    const textLabel = this.scene.add.text(25, GAMEPLAY_Y + 36, 'Text Speed', {
       ...TEXT_STYLES.BODY,
       fontSize: '14px',
     })
@@ -151,7 +162,7 @@ export class SettingsPanel {
     this.textSpeedButtons = []
     speeds.forEach((speed, index) => {
       const x = 25 + index * 95
-      const y = 275
+      const y = GAMEPLAY_Y + 58
 
       const btnContainer = this.scene.add.container(x, y)
       this.container.add(btnContainer)
@@ -197,13 +208,13 @@ export class SettingsPanel {
     })
 
     // Screen Shake Toggle
-    const shakeLabel = this.scene.add.text(25, 330, 'Screen Shake', {
+    const shakeLabel = this.scene.add.text(340, GAMEPLAY_Y + 36, 'Screen Shake', {
       ...TEXT_STYLES.BODY,
       fontSize: '14px',
     })
     this.container.add(shakeLabel)
 
-    this.toggleContainer = this.scene.add.container(25, 355)
+    this.toggleContainer = this.scene.add.container(340, GAMEPLAY_Y + 63)
     this.container.add(this.toggleContainer)
 
     const toggleBg = this.scene.add.graphics()
@@ -234,11 +245,11 @@ export class SettingsPanel {
   }
 
   private createDataSection(): void {
-    this.createSectionHeader(400, '💾 Save Data')
+    this.createSectionHeader(SAVE_DATA_Y, '💾 Save Data')
 
     // Export Save button
     const exportBtnX = 25
-    const exportBtnY = 440
+    const exportBtnY = SAVE_DATA_Y + 37
 
     const exportBg = this.scene.add.graphics()
     exportBg.fillStyle(COLORS.PRIMARY, 0.4)
@@ -271,7 +282,7 @@ export class SettingsPanel {
 
     // Import Save button
     const importBtnX = 200
-    const importBtnY = 440
+    const importBtnY = SAVE_DATA_Y + 37
 
     const importBg = this.scene.add.graphics()
     importBg.fillStyle(COLORS.SECONDARY, 0.4)
@@ -307,14 +318,14 @@ export class SettingsPanel {
   }
 
   private createAccountSection(): void {
-    this.createSectionHeader(490, '👤 Account')
+    this.createSectionHeader(ACCOUNT_Y, '👤 Account')
 
     if (isAuthenticated()) {
       const user = getUser()
       const displayName = getUserDisplayName()
 
       // User info
-      const userText = this.scene.add.text(25, 530, `Signed in as: ${displayName}`, {
+      const userText = this.scene.add.text(25, ACCOUNT_Y + 37, `Signed in as: ${displayName}`, {
         ...TEXT_STYLES.BODY,
         fontSize: '14px',
         color: '#66bb6a',
@@ -323,7 +334,7 @@ export class SettingsPanel {
 
       // Email (if available)
       if (user?.email) {
-        const emailText = this.scene.add.text(25, 550, user.email, {
+        const emailText = this.scene.add.text(25, ACCOUNT_Y + 57, user.email, {
           ...TEXT_STYLES.SMALL,
           fontSize: '12px',
           color: '#888888',
@@ -333,7 +344,7 @@ export class SettingsPanel {
 
       // Sign out button
       const signOutBtnX = PANEL_WIDTH - 130
-      const signOutBtnY = 530
+      const signOutBtnY = ACCOUNT_Y + 37
 
       const signOutBg = this.scene.add.graphics()
       signOutBg.fillStyle(COLORS.DANGER, 0.5)
@@ -370,18 +381,23 @@ export class SettingsPanel {
       this.container.add(signOutHitArea)
     } else {
       // Not signed in message
-      const guestText = this.scene.add.text(25, 530, 'Playing as guest', {
+      const guestText = this.scene.add.text(25, ACCOUNT_Y + 37, 'Playing as guest', {
         ...TEXT_STYLES.BODY,
         fontSize: '14px',
         color: '#888888',
       })
       this.container.add(guestText)
 
-      const hintText = this.scene.add.text(25, 550, 'Sign in from the title screen to enable cloud saves', {
-        ...TEXT_STYLES.SMALL,
-        fontSize: '12px',
-        color: '#666666',
-      })
+      const hintText = this.scene.add.text(
+        25,
+        ACCOUNT_Y + 57,
+        'Sign in from the title screen to enable cloud saves',
+        {
+          ...TEXT_STYLES.SMALL,
+          fontSize: '12px',
+          color: '#666666',
+        },
+      )
       this.container.add(hintText)
     }
   }
@@ -448,7 +464,7 @@ export class SettingsPanel {
     }
 
     // Create slot selection overlay
-    const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, 150)
+    const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, SAVE_LIST_Y)
     overlay.setDepth(DEPTH.OVERLAY + 10)
     this.container.add(overlay)
 
@@ -459,6 +475,9 @@ export class SettingsPanel {
     bg.lineStyle(2, COLORS.PRIMARY)
     bg.strokeRoundedRect(0, 0, 300, 200, 12)
     overlay.add(bg)
+
+    // Without it, a press beside a row reaches the button hidden under the list
+    overlay.add(this.scene.add.rectangle(150, 100, 300, 200).setInteractive())
 
     // Title
     const title = this.scene.add.text(150, 20, 'Export Save', {
@@ -533,7 +552,7 @@ export class SettingsPanel {
     const slots = getAllSaveSlotInfo()
 
     // Create slot selection overlay
-    const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, 120)
+    const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, SAVE_LIST_Y)
     overlay.setDepth(DEPTH.OVERLAY + 10)
     this.container.add(overlay)
 
@@ -544,6 +563,9 @@ export class SettingsPanel {
     bg.lineStyle(2, COLORS.SECONDARY)
     bg.strokeRoundedRect(0, 0, 300, 260, 12)
     overlay.add(bg)
+
+    // Without it, a press beside a row reaches the button hidden under the list
+    overlay.add(this.scene.add.rectangle(150, 130, 300, 260).setInteractive())
 
     // Title
     const title = this.scene.add.text(150, 20, 'Import to Slot', {
@@ -680,7 +702,7 @@ export class SettingsPanel {
   private createFooter(): void {
     // Reset to Defaults button
     const resetBtnX = 25
-    const resetBtnY = PANEL_HEIGHT - 50
+    const resetBtnY = FOOTER_Y
 
     const resetBg = this.scene.add.graphics()
     resetBg.fillStyle(COLORS.WARNING, 0.3)
@@ -714,7 +736,7 @@ export class SettingsPanel {
 
     // Save button
     const saveBtnX = PANEL_WIDTH - 125
-    const saveBtnY = PANEL_HEIGHT - 50
+    const saveBtnY = FOOTER_Y
 
     const saveBg = this.scene.add.graphics()
     saveBg.fillStyle(COLORS.SUCCESS, 0.8)
@@ -776,10 +798,14 @@ export class SettingsPanel {
   }
 
   private showNotification(message: string, color: string): void {
-    const text = this.scene.add.text(PANEL_WIDTH / 2, PANEL_HEIGHT - 70, message, {
+    // The last section ends just above the two buttons, so a message shows between them. A failed
+    // import's can be longer than that gap, so it wraps.
+    const text = this.scene.add.text(295, FOOTER_Y + 18, message, {
       ...TEXT_STYLES.BODY,
       fontSize: '15px',
       color,
+      align: 'center',
+      wordWrap: { width: 260 },
     })
     text.setOrigin(0.5)
     this.container.add(text)
