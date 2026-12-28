@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test'
-import sharp from 'sharp'
 import {
   type Area,
   clickText,
+  contrastIn,
   longestNamedMonster,
   menuBoxes,
   openMenuWith,
@@ -58,16 +58,9 @@ test('keeps the longest monster name inside its squad slot and its picture box',
   }
 })
 
-/** WCAG relative luminance of an sRGB color. */
-const luminance = (color: readonly number[]): number => {
-  const [r, g, b] = color.map((value) => {
-    const part = value / 255
-    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b
-}
-
 test('draws the Squad heading so it stands out from the panel', async ({ page }) => {
+  // This page is drawn without a graphics card, and loading the game takes most of the time.
+  test.slow()
   await openMenuWith(page, 'toughchunkice', 5)
   await clickText(page, 'Squad')
   const headings = async () =>
@@ -90,13 +83,5 @@ test('draws the Squad heading so it stands out from the panel', async ({ page })
       height: (heading.bottom - heading.top) * scale,
     },
   })
-  const pixels = await sharp(picture).removeAlpha().raw().toBuffer()
-  const lights = Array.from({ length: pixels.length / 3 }, (_, i) =>
-    luminance([...pixels.subarray(i * 3, i * 3 + 3)]),
-  )
-  const [panel] = lights
-  const contrast = Math.max(
-    ...lights.map((light) => (Math.max(light, panel) + 0.05) / (Math.min(light, panel) + 0.05)),
-  )
-  expect(contrast).toBeGreaterThan(4.5)
+  expect(await contrastIn(picture)).toBeGreaterThan(4.5)
 })
