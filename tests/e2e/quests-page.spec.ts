@@ -30,8 +30,8 @@ const READY = {
 }
 const FINISHED = 'fire-and-water'
 
-/** The row as it is drawn, in the game's own 1280 by 720 units. Its name starts at 122. */
-const ROW = { left: 70, right: 610, height: 52 }
+/** Where a row is drawn from and to, in the game's own 1280 by 720 units. */
+const ROW = { left: 70, right: 610 }
 
 const quest = (id: string) => questData().find(({ questId }) => questId === id)!
 
@@ -43,7 +43,7 @@ function rewardLines(id: string): string[] {
   )
 }
 
-/** The middle of the text of a row, which for a ring's percent is the middle of the ring. */
+/** The middle of a text on the page, which for a ring's percent is the middle of the ring. */
 async function middleOf(page: Page, text: string): Promise<{ x: number; y: number }> {
   const box = (await menuBoxes(page)).find((shown) => shown.text === text)
   if (!box) throw new Error(`The page does not show ${text}`)
