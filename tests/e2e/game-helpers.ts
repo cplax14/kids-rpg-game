@@ -515,9 +515,14 @@ export async function openMenuWith(page: Page, speciesId: string, level: number)
 
 /**
  * Signs a player in, with `answer` standing in for the cloud service. Call it before the page opens.
- * Cloud saves are set up when the server starts, and the tests' server starts without them.
+ * Cloud saves are set up when the server starts, and the tests' server starts without them. A player
+ * without a name is shown by email address.
  */
-export async function signIn(page: Page, answer: (route: Route) => Promise<void>): Promise<void> {
+export async function signIn(
+  page: Page,
+  answer: (route: Route) => Promise<void>,
+  name?: string,
+): Promise<void> {
   await page.route('**/src/config.ts*', async (route) => {
     const response = await route.fetch()
     const body = (await response.text()).replace(
@@ -527,17 +532,19 @@ export async function signIn(page: Page, answer: (route: Route) => Promise<void>
     await route.fulfill({ response, body })
   })
   await page.route('http://cloud.test/**', answer)
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      'kids-rpg-auth',
-      JSON.stringify({
-        access_token: 'access',
-        refresh_token: 'refresh',
-        token_type: 'bearer',
-        expires_at: Date.now() / 1000 + 3600,
-        user: { id: 'player', email: 'player@example.com', app_metadata: {}, user_metadata: {} },
-      }),
-    ),
+  await page.addInitScript(
+    (user_metadata) =>
+      localStorage.setItem(
+        'kids-rpg-auth',
+        JSON.stringify({
+          access_token: 'access',
+          refresh_token: 'refresh',
+          token_type: 'bearer',
+          expires_at: Date.now() / 1000 + 3600,
+          user: { id: 'player', email: 'player@example.com', app_metadata: {}, user_metadata },
+        }),
+      ),
+    name ? { full_name: name } : {},
   )
 }
 
