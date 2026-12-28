@@ -4,6 +4,7 @@ import {
   getDialogTree,
   getStartNode,
   getDialogNode,
+  getNextNode,
   isEndNode,
   type DialogNode,
   type DialogTree,
@@ -20,6 +21,8 @@ import {
 import { fullHeal, updatePlayerGold, addExperience } from '../systems/CharacterSystem'
 import {
   getQuest,
+  getAllQuests,
+  getQuestsForNpc,
   acceptQuest,
   completeQuest,
   trackNpcTalk,
@@ -250,12 +253,19 @@ export class DialogScene extends Phaser.Scene {
   /**
    * Filter dialog choices to only show quests the player can actually interact with.
    * - complete_quest actions: Only show if quest is ready to turn in (status === 'completed')
-   * - accept_quest actions: Only show if quest hasn't been accepted or completed yet
-   * - Choices leading to quest offer nodes: Only show if that quest is available
+   * - Choices offering quests: Only show if one of those quests is available from this villager
    */
   private filterQuestChoices(choices: ReadonlyArray<DialogChoice>): ReadonlyArray<DialogChoice> {
     try {
       const state = getGameState(this)
+
+      // The marker over the villager's head reads the same list, so the two always agree
+      const { available } = getQuestsForNpc(
+        this.npcId,
+        state.completedQuestIds,
+        state.activeQuests,
+        state.player.level,
+      )
 
       // Filter choices based on quest status
       const filtered = choices.filter((choice) => {
@@ -268,47 +278,14 @@ export class DialogScene extends Phaser.Scene {
           return progress?.status === 'completed'
         }
 
-        if (choice.action === 'accept_quest') {
-          const questId = choice.actionData
-          if (!questId) return false
-          // Only show if quest hasn't been accepted or completed (unless repeatable)
-          const quest = getQuest(questId)
-          const isActive = state.activeQuests.some((q) => q.questId === questId)
-          const isCompleted = state.completedQuestIds.includes(questId)
-          // Allow if not active, and either not completed or is repeatable
-          return !isActive && (!isCompleted || (quest?.isRepeatable ?? false))
-        }
-
-        // Check if this choice leads to a quest offer node
-        if (choice.nextNodeId) {
-          const nextNode = getDialogNode(this.dialogTree, choice.nextNodeId)
-          if (nextNode) {
-            // Look for accept_quest action in the next node's choices
-            const acceptChoice = nextNode.choices.find((c) => c.action === 'accept_quest')
-            if (acceptChoice?.actionData) {
-              const questId = acceptChoice.actionData
-              const quest = getQuest(questId)
-              const isActive = state.activeQuests.some((q) => q.questId === questId)
-              const isCompleted = state.completedQuestIds.includes(questId)
-              // Filter out if quest is active or completed (unless repeatable)
-              if (isActive || (isCompleted && !(quest?.isRepeatable ?? false))) {
-                return false
-              }
-            }
-          }
-        }
-
-        return true
+        const offered = this.questsOfferedBy(choice)
+        return offered.length === 0 || available.some((q) => offered.includes(q.questId))
       })
 
       // Check if this is a quest-related node
       const hasCompleteQuestChoices = choices.some((c) => c.action === 'complete_quest')
       const hasAcceptQuestChoices = choices.some((c) => c.action === 'accept_quest')
-      const hasQuestOfferLinks = choices.some((c) => {
-        if (!c.nextNodeId) return false
-        const nextNode = getDialogNode(this.dialogTree, c.nextNodeId)
-        return nextNode?.choices.some((nc) => nc.action === 'accept_quest') ?? false
-      })
+      const hasQuestOfferLinks = choices.some((c) => this.questsOfferedBy(c).length > 0)
 
       // Handle empty quest turn-in list
       if (hasCompleteQuestChoices) {
@@ -337,16 +314,9 @@ export class DialogScene extends Phaser.Scene {
         }
       }
 
-      // Handle empty quest selection list (all quests completed)
+      // Handle empty quest selection list
       if (hasQuestOfferLinks && !hasAcceptQuestChoices && !hasCompleteQuestChoices) {
-        // Count how many quest offer choices remain
-        const questOfferChoices = filtered.filter((c) => {
-          if (!c.nextNodeId) return false
-          const nextNode = getDialogNode(this.dialogTree, c.nextNodeId)
-          return nextNode?.choices.some((nc) => nc.action === 'accept_quest') ?? false
-        })
-
-        if (questOfferChoices.length === 0) {
+        if (!filtered.some((c) => this.questsOfferedBy(c).length > 0)) {
           // Find the "back" choice
           const backChoice = filtered.find((c) =>
             c.text.toLowerCase().includes('back') ||
@@ -355,21 +325,23 @@ export class DialogScene extends Phaser.Scene {
             c.nextNodeId === 'quest-hub'
           )
 
-          // Return message plus back option
-          const nonQuestChoices = filtered.filter((c) => {
-            if (!c.nextNodeId) return true
-            const nextNode = getDialogNode(this.dialogTree, c.nextNodeId)
-            return !(nextNode?.choices.some((nc) => nc.action === 'accept_quest') ?? false)
-          })
+          const allCompleted = getAllQuests()
+            .filter((q) => q.giverNpcId === this.npcId)
+            .every(
+              ({ questId }) =>
+                state.completedQuestIds.includes(questId) &&
+                !state.activeQuests.some((q) => q.questId === questId),
+            )
 
+          // Return message plus back option
           return [
             {
-              text: 'All quests completed!',
+              text: allCompleted ? 'All quests completed!' : 'No new quests right now',
               nextNodeId: backChoice?.nextNodeId ?? null,
               action: undefined,
               actionData: undefined,
             },
-            ...nonQuestChoices.filter((c) => c !== backChoice),
+            ...filtered.filter((c) => c !== backChoice),
             ...(backChoice ? [backChoice] : []),
           ]
         }
@@ -380,6 +352,21 @@ export class DialogScene extends Phaser.Scene {
       // No game state, return original choices
       return choices
     }
+  }
+
+  /** The quests a choice accepts, or that the page it opens offers. */
+  private questsOfferedBy(choice: DialogChoice): ReadonlyArray<string> {
+    if (choice.action === 'accept_quest') return choice.actionData ? [choice.actionData] : []
+
+    const nextNode = getNextNode(this.dialogTree, choice)
+    if (!nextNode) return []
+
+    // Links to a page that lists offers are marked in the data, because "Back" leads to such a page
+    // too and has to stay when nothing on it is available.
+    const listsOffers = choice.action === 'more_quests'
+    return nextNode.choices.flatMap((c) =>
+      listsOffers || c.action === 'accept_quest' ? this.questsOfferedBy(c) : [],
+    )
   }
 
   private showChoices(choices: ReadonlyArray<DialogChoice>): void {
