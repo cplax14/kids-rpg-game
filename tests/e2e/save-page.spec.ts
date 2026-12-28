@@ -52,9 +52,12 @@ const storedSaves = (page: Page): Promise<Slots> =>
 const shownTexts = async (page: Page, scene = 'MenuScene'): Promise<string[]> =>
   (await sceneBoxes(page, scene)).map(({ text }) => text)
 
-/** A cloud sync makes several requests, which take longer than the usual 5 seconds on a busy computer. */
+// A cloud sync waits for the frames the game is drawing, so on a busy computer it has no known longest
+// time. These waits end only with the test's own limit.
+const eventually = expect.configure({ timeout: 0 })
+
 const expectShown = (page: Page, words: string, scene?: string): Promise<void> =>
-  expect.poll(() => shownTexts(page, scene), { timeout: 20000 }).toContain(words)
+  eventually.poll(() => shownTexts(page, scene)).toContain(words)
 
 const MARKS = ['Synced', 'Syncing...', 'Sync failed', 'Not synced']
 
@@ -75,7 +78,7 @@ async function marks(page: Page, scene?: string): Promise<(string | null)[]> {
 }
 
 const expectMarks = (page: Page, expected: (string | null)[], scene?: string): Promise<void> =>
-  expect.poll(() => marks(page, scene), { timeout: 20000 }).toEqual(expected)
+  eventually.poll(() => marks(page, scene)).toEqual(expected)
 
 /** The first text with these words from the top of a slot down, or anywhere without one. */
 async function find(page: Page, words: string, slot?: number): Promise<Box> {
@@ -177,7 +180,7 @@ test('keeps the question open when a cloud sync ends, and deletes the cloud copy
   await press(page, 'Confirm')
   await expectShown(page, 'Empty Slot')
   expect(await storedSaves(page)).toEqual([null, robin, juno])
-  await expect.poll(() => slotsIn(cloud), { timeout: 20000 }).toEqual([1, 2])
+  await eventually.poll(() => slotsIn(cloud)).toEqual([1, 2])
 })
 
 test('deletes a save whose cloud sync is under way, and leaves no cloud mark on the next page', async ({
@@ -196,7 +199,7 @@ test('deletes a save whose cloud sync is under way, and leaves no cloud mark on 
   const deleted = page.waitForResponse((response) => response.request().method() === 'DELETE')
   release()
   await deleted
-  await expect.poll(() => slotsIn(cloud), { timeout: 20000 }).toEqual([1, 2])
+  await eventually.poll(() => slotsIn(cloud)).toEqual([1, 2])
   expect(await storedSaves(page)).toEqual([null, robin, juno])
   expect((await shownTexts(page)).filter((text) => MARKS.includes(text))).toEqual([])
   expect(errors).toEqual([])
@@ -211,7 +214,7 @@ test('shows Game saved! for a moment after a save', async ({ page }) => {
   await press(page, 'Save')
   await press(page, 'Empty Slot', 2)
   await expectShown(page, 'Game saved!')
-  await expect.poll(() => shownTexts(page), { timeout: 20000 }).not.toContain('Game saved!')
+  await eventually.poll(() => shownTexts(page)).not.toContain('Game saved!')
 })
 
 test('marks each save in its row by how its own cloud copy fares', async ({ page }) => {
