@@ -209,7 +209,9 @@ export class MenuScene extends Phaser.Scene {
     this.destroyPanels()
 
     if (tab === 'inventory') {
-      this.inventoryPanel = new InventoryPanel(this, 70, PANEL_START_Y)
+      this.inventoryPanel = new InventoryPanel(this, 70, PANEL_START_Y, () =>
+        this.playerHeader?.refresh(),
+      )
     } else if (tab === 'equipment') {
       this.equipmentPanel = new EquipmentPanel(this, 70, PANEL_START_Y)
     } else if (tab === 'squad') {

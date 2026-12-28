@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { describe, it, expect, vi } from 'vitest'
+import { createNewPlayer } from '../../../src/systems/CharacterSystem'
 import {
+  describeItemEffect,
   useItemOnCombatant,
   useItemOnPlayer,
 } from '../../../src/systems/ItemEffectSystem'
@@ -9,25 +13,29 @@ import type {
   PlayerCharacter,
   CharacterStats,
   ActiveStatusEffect,
-  Ability,
 } from '../../../src/models/types'
+
+// Intent: items heal, cure and boost in battle and heal the hero in the menu.
+// Source: the item phase of docs/PLAN.md.
+// Intent: an item's details name what it restores, and an item that would do nothing in the menu says
+// why and is kept.
+// Source: a bug where every potion read +0 HP, battle items did nothing without a word, and a potion
+// at full HP was spent for nothing.
+
+vi.mock('../../../src/events/EventBus', () => ({ EventBus: { emit: vi.fn() } }))
+
+const ITEMS: Item[] = JSON.parse(
+  readFileSync(path.resolve(__dirname, '../../../public/assets/data/items.json'), 'utf8'),
+)
 
 // ── Helpers ──
 
-function makeStats(overrides?: Partial<CharacterStats>): CharacterStats {
-  return {
-    maxHp: 100,
-    currentHp: 100,
-    maxMp: 50,
-    currentMp: 50,
-    attack: 20,
-    defense: 15,
-    magicAttack: 18,
-    magicDefense: 12,
-    speed: 14,
-    luck: 5,
-    ...overrides,
-  }
+const item = (itemId: string): Item => ITEMS.find((entry) => entry.itemId === itemId)!
+
+/** A new hero, who has 120 HP and 40 MP at most. */
+function makePlayer(stats?: Partial<CharacterStats>): PlayerCharacter {
+  const player = createNewPlayer('Hero')
+  return { ...player, stats: { ...player.stats, ...stats } }
 }
 
 function makeCombatant(overrides?: Partial<BattleCombatant>): BattleCombatant {
@@ -36,47 +44,10 @@ function makeCombatant(overrides?: Partial<BattleCombatant>): BattleCombatant {
     name: 'Hero',
     isPlayer: true,
     isMonster: false,
-    stats: makeStats(),
+    stats: makePlayer().stats,
     abilities: [],
     statusEffects: [],
     capturable: false,
-    ...overrides,
-  }
-}
-
-function makePlayer(overrides?: Partial<PlayerCharacter>): PlayerCharacter {
-  return {
-    id: 'player-1',
-    name: 'Adventurer',
-    level: 5,
-    experience: 100,
-    experienceToNextLevel: 200,
-    stats: makeStats(),
-    equipment: {
-      weapon: null,
-      armor: null,
-      helmet: null,
-      accessory: null,
-    },
-    position: { x: 0, y: 0 },
-    currentAreaId: 'village',
-    gold: 500,
-    ...overrides,
-  }
-}
-
-function makeItem(overrides?: Partial<Item>): Item {
-  return {
-    itemId: 'potion-small',
-    name: 'Small Potion',
-    description: 'Heals a small amount of HP.',
-    category: 'consumable',
-    iconKey: 'potion',
-    stackable: true,
-    maxStack: 99,
-    useEffect: null,
-    buyPrice: 50,
-    sellPrice: 25,
     ...overrides,
   }
 }
@@ -86,27 +57,17 @@ function makeItem(overrides?: Partial<Item>): Item {
 describe('useItemOnCombatant', () => {
   describe('no effect', () => {
     it('should return failure when item has no useEffect', () => {
-      const item = makeItem({ useEffect: null })
       const target = makeCombatant()
 
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('monster-treat'), target)
 
       expect(result.success).toBe(false)
-      expect(result.message).toBe('Small Potion has no effect.')
+      expect(result.message).toBe('Monster Treat has no effect.')
       expect(combatant).toBe(target)
     })
 
     it('should return failure for an unknown effect type', () => {
-      const item = makeItem({
-        useEffect: {
-          type: 'capture_boost' as any,
-          magnitude: 10,
-          targetType: 'self',
-        },
-      })
-      const target = makeCombatant()
-
-      const { result } = useItemOnCombatant(item, target)
+      const { result } = useItemOnCombatant(item('capture-capsule'), makeCombatant())
 
       expect(result.success).toBe(false)
       expect(result.message).toContain('cannot be used in battle')
@@ -115,12 +76,9 @@ describe('useItemOnCombatant', () => {
 
   describe('heal_hp', () => {
     it('should heal the combatant HP up to max', () => {
-      const item = makeItem({
-        useEffect: { type: 'heal_hp', magnitude: 30, targetType: 'single_ally' },
-      })
-      const target = makeCombatant({ stats: makeStats({ currentHp: 60 }) })
+      const target = makeCombatant({ stats: makePlayer({ currentHp: 60 }).stats })
 
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('potion-small'), target)
 
       expect(result.success).toBe(true)
       expect(result.healAmount).toBe(30)
@@ -129,53 +87,41 @@ describe('useItemOnCombatant', () => {
     })
 
     it('should cap healing at maxHp', () => {
-      const item = makeItem({
-        useEffect: { type: 'heal_hp', magnitude: 50, targetType: 'single_ally' },
-      })
-      const target = makeCombatant({ stats: makeStats({ currentHp: 80, maxHp: 100 }) })
+      const target = makeCombatant({ stats: makePlayer({ currentHp: 100 }).stats })
 
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('potion-small'), target)
 
-      expect(combatant.stats.currentHp).toBe(100)
+      expect(combatant.stats.currentHp).toBe(120)
       expect(result.healAmount).toBe(20)
     })
 
     it('should not mutate the original combatant', () => {
-      const item = makeItem({
-        useEffect: { type: 'heal_hp', magnitude: 10, targetType: 'single_ally' },
-      })
-      const target = makeCombatant({ stats: makeStats({ currentHp: 50 }) })
+      const target = makeCombatant({ stats: makePlayer({ currentHp: 50 }).stats })
 
-      const { combatant } = useItemOnCombatant(item, target)
+      const { combatant } = useItemOnCombatant(item('potion-small'), target)
 
       expect(target.stats.currentHp).toBe(50)
-      expect(combatant.stats.currentHp).toBe(60)
+      expect(combatant.stats.currentHp).toBe(80)
     })
   })
 
   describe('heal_mp', () => {
     it('should heal the combatant MP up to max', () => {
-      const item = makeItem({
-        useEffect: { type: 'heal_mp', magnitude: 20, targetType: 'single_ally' },
-      })
-      const target = makeCombatant({ stats: makeStats({ currentMp: 10, maxMp: 50 }) })
+      const target = makeCombatant({ stats: makePlayer({ currentMp: 10 }).stats })
 
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('ether-small'), target)
 
       expect(result.success).toBe(true)
-      expect(result.healAmount).toBe(20)
-      expect(combatant.stats.currentMp).toBe(30)
+      expect(result.healAmount).toBe(15)
+      expect(combatant.stats.currentMp).toBe(25)
     })
 
     it('should cap MP healing at maxMp', () => {
-      const item = makeItem({
-        useEffect: { type: 'heal_mp', magnitude: 100, targetType: 'single_ally' },
-      })
-      const target = makeCombatant({ stats: makeStats({ currentMp: 40, maxMp: 50 }) })
+      const target = makeCombatant({ stats: makePlayer({ currentMp: 30 }).stats })
 
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('ether-small'), target)
 
-      expect(combatant.stats.currentMp).toBe(50)
+      expect(combatant.stats.currentMp).toBe(40)
       expect(result.healAmount).toBe(10)
     })
   })
@@ -194,24 +140,16 @@ describe('useItemOnCombatant', () => {
     }
 
     it('should return failure when combatant has no status effects', () => {
-      const item = makeItem({
-        useEffect: { type: 'cure_status', magnitude: 0, targetType: 'single_ally' },
-      })
-      const target = makeCombatant({ statusEffects: [] })
-
-      const { result } = useItemOnCombatant(item, target)
+      const { result } = useItemOnCombatant(item('antidote'), makeCombatant({ statusEffects: [] }))
 
       expect(result.success).toBe(false)
       expect(result.message).toContain('no status effects to cure')
     })
 
     it('should cure poison specifically with magnitude 0', () => {
-      const item = makeItem({
-        useEffect: { type: 'cure_status', magnitude: 0, targetType: 'single_ally' },
-      })
       const target = makeCombatant({ statusEffects: [poisonEffect, sleepEffect] })
 
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('antidote'), target)
 
       expect(result.success).toBe(true)
       expect(result.statusCured).toBe('Poison')
@@ -220,12 +158,9 @@ describe('useItemOnCombatant', () => {
     })
 
     it('should cure sleep specifically with magnitude 1', () => {
-      const item = makeItem({
-        useEffect: { type: 'cure_status', magnitude: 1, targetType: 'single_ally' },
-      })
       const target = makeCombatant({ statusEffects: [poisonEffect, sleepEffect] })
 
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('wake-herb'), target)
 
       expect(result.success).toBe(true)
       expect(result.statusCured).toBe('Sleep')
@@ -234,12 +169,9 @@ describe('useItemOnCombatant', () => {
     })
 
     it('should cure all status effects with magnitude >= 99', () => {
-      const item = makeItem({
-        useEffect: { type: 'cure_status', magnitude: 99, targetType: 'single_ally' },
-      })
       const target = makeCombatant({ statusEffects: [poisonEffect, sleepEffect] })
 
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('remedy'), target)
 
       expect(result.success).toBe(true)
       expect(result.statusCured).toBe('all status effects')
@@ -249,14 +181,7 @@ describe('useItemOnCombatant', () => {
 
   describe('buff', () => {
     it('should apply attack_up buff by default', () => {
-      const item = makeItem({
-        itemId: 'power-seed',
-        name: 'Power Seed',
-        useEffect: { type: 'buff', magnitude: 10, targetType: 'single_ally' },
-      })
-      const target = makeCombatant()
-
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('power-seed'), makeCombatant())
 
       expect(result.success).toBe(true)
       expect(result.buffApplied).toBe('Attack Up')
@@ -266,14 +191,7 @@ describe('useItemOnCombatant', () => {
     })
 
     it('should apply defense_up buff for shield/defense items', () => {
-      const item = makeItem({
-        itemId: 'shield-potion',
-        name: 'Shield Potion',
-        useEffect: { type: 'buff', magnitude: 10, targetType: 'single_ally' },
-      })
-      const target = makeCombatant()
-
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('shield-seed'), makeCombatant())
 
       expect(result.success).toBe(true)
       expect(result.buffApplied).toBe('Defense Up')
@@ -281,14 +199,7 @@ describe('useItemOnCombatant', () => {
     })
 
     it('should apply haste buff for speed/haste items', () => {
-      const item = makeItem({
-        itemId: 'speed-berry',
-        name: 'Speed Berry',
-        useEffect: { type: 'buff', magnitude: 5, targetType: 'single_ally' },
-      })
-      const target = makeCombatant()
-
-      const { combatant, result } = useItemOnCombatant(item, target)
+      const { combatant, result } = useItemOnCombatant(item('speed-berry'), makeCombatant())
 
       expect(result.success).toBe(true)
       expect(result.buffApplied).toBe('Haste')
@@ -296,18 +207,32 @@ describe('useItemOnCombatant', () => {
     })
 
     it('should not mutate existing status effects array', () => {
-      const item = makeItem({
-        itemId: 'power-seed',
-        name: 'Power Seed',
-        useEffect: { type: 'buff', magnitude: 10, targetType: 'single_ally' },
-      })
       const target = makeCombatant({ statusEffects: [] })
 
-      const { combatant } = useItemOnCombatant(item, target)
+      const { combatant } = useItemOnCombatant(item('power-seed'), target)
 
       expect(target.statusEffects).toHaveLength(0)
       expect(combatant.statusEffects).toHaveLength(1)
     })
+  })
+})
+
+// ── describeItemEffect ──
+
+describe('describeItemEffect', () => {
+  it.each([
+    ['potion-small', '+30 HP'],
+    ['potion-medium', '+80 HP'],
+    ['potion-large', '+200 HP'],
+    ['potion-full', 'Full HP'],
+    ['elixir', '+100 HP'],
+    ['ether-small', '+15 MP'],
+    ['ether-medium', '+40 MP'],
+    ['ether-large', '+80 MP'],
+    ['antidote', 'Cures status in battle'],
+    ['power-seed', 'Boost in battle'],
+  ])('should say what %s does', (itemId, effect) => {
+    expect(describeItemEffect(item(itemId).useEffect!)).toBe(effect)
   })
 })
 
@@ -316,91 +241,78 @@ describe('useItemOnCombatant', () => {
 describe('useItemOnPlayer', () => {
   describe('no effect', () => {
     it('should return failure when item has no useEffect', () => {
-      const item = makeItem({ useEffect: null })
       const player = makePlayer()
 
-      const { player: updatedPlayer, result } = useItemOnPlayer(item, player)
+      const { player: updatedPlayer, result } = useItemOnPlayer(item('monster-treat'), player)
 
       expect(result.success).toBe(false)
-      expect(result.message).toBe('Small Potion has no effect.')
+      expect(result.message).toBe('Monster Treat has no effect.')
       expect(updatedPlayer).toBe(player)
     })
   })
 
   describe('non-applicable effect', () => {
     it('should return failure for buff effect type outside battle', () => {
-      const item = makeItem({
-        useEffect: { type: 'buff', magnitude: 10, targetType: 'self' },
-      })
-      const player = makePlayer()
-
-      const { result } = useItemOnPlayer(item, player)
+      const { result } = useItemOnPlayer(item('power-seed'), makePlayer())
 
       expect(result.success).toBe(false)
-      expect(result.message).toContain('cannot be used here')
+      expect(result.message).toBe('Power Seed works only in battle.')
     })
 
     it('should return failure for cure_status effect type outside battle', () => {
-      const item = makeItem({
-        useEffect: { type: 'cure_status', magnitude: 0, targetType: 'self' },
-      })
-      const player = makePlayer()
-
-      const { result } = useItemOnPlayer(item, player)
+      const { result } = useItemOnPlayer(item('antidote'), makePlayer())
 
       expect(result.success).toBe(false)
-      expect(result.message).toContain('cannot be used here')
+      expect(result.message).toBe('Antidote works only in battle.')
     })
   })
 
   describe('heal_hp', () => {
     it('should heal the player HP', () => {
-      const item = makeItem({
-        useEffect: { type: 'heal_hp', magnitude: 40, targetType: 'self' },
-      })
-      const player = makePlayer({ stats: makeStats({ currentHp: 50 }) })
-
-      const { player: updatedPlayer, result } = useItemOnPlayer(item, player)
+      const { player: updatedPlayer, result } = useItemOnPlayer(
+        item('potion-small'),
+        makePlayer({ currentHp: 50 }),
+      )
 
       expect(result.success).toBe(true)
-      expect(result.healAmount).toBe(40)
-      expect(updatedPlayer.stats.currentHp).toBe(90)
-      expect(result.message).toBe('Adventurer recovered 40 HP!')
+      expect(result.healAmount).toBe(30)
+      expect(updatedPlayer.stats.currentHp).toBe(80)
+      expect(result.message).toBe('Hero recovered 30 HP!')
     })
 
     it('should cap healing at maxHp', () => {
-      const item = makeItem({
-        useEffect: { type: 'heal_hp', magnitude: 200, targetType: 'self' },
-      })
-      const player = makePlayer({ stats: makeStats({ currentHp: 80, maxHp: 100 }) })
+      const { player: updatedPlayer, result } = useItemOnPlayer(
+        item('potion-large'),
+        makePlayer({ currentHp: 100 }),
+      )
 
-      const { player: updatedPlayer, result } = useItemOnPlayer(item, player)
-
-      expect(updatedPlayer.stats.currentHp).toBe(100)
+      expect(updatedPlayer.stats.currentHp).toBe(120)
       expect(result.healAmount).toBe(20)
     })
 
     it('should not mutate the original player', () => {
-      const item = makeItem({
-        useEffect: { type: 'heal_hp', magnitude: 10, targetType: 'self' },
-      })
-      const player = makePlayer({ stats: makeStats({ currentHp: 50 }) })
+      const player = makePlayer({ currentHp: 50 })
 
-      const { player: updatedPlayer } = useItemOnPlayer(item, player)
+      const { player: updatedPlayer } = useItemOnPlayer(item('potion-small'), player)
 
       expect(player.stats.currentHp).toBe(50)
-      expect(updatedPlayer.stats.currentHp).toBe(60)
+      expect(updatedPlayer.stats.currentHp).toBe(80)
+    })
+
+    it('should refuse at full HP, even with MP missing', () => {
+      const { result } = useItemOnPlayer(item('potion-small'), makePlayer({ currentMp: 10 }))
+
+      expect(result.success).toBe(false)
+      expect(result.message).toBe("Hero's HP is already full.")
     })
   })
 
   describe('heal_mp', () => {
     it('should heal the player MP', () => {
-      const item = makeItem({
-        useEffect: { type: 'heal_mp', magnitude: 15, targetType: 'self' },
-      })
-      const player = makePlayer({ stats: makeStats({ currentMp: 20, maxMp: 50 }) })
-
-      const { player: updatedPlayer, result } = useItemOnPlayer(item, player)
+      const { player: updatedPlayer, result } = useItemOnPlayer(
+        item('ether-small'),
+        makePlayer({ currentMp: 20 }),
+      )
 
       expect(result.success).toBe(true)
       expect(result.healAmount).toBe(15)
@@ -408,15 +320,20 @@ describe('useItemOnPlayer', () => {
     })
 
     it('should cap MP healing at maxMp', () => {
-      const item = makeItem({
-        useEffect: { type: 'heal_mp', magnitude: 100, targetType: 'self' },
-      })
-      const player = makePlayer({ stats: makeStats({ currentMp: 45, maxMp: 50 }) })
+      const { player: updatedPlayer, result } = useItemOnPlayer(
+        item('ether-large'),
+        makePlayer({ currentMp: 35 }),
+      )
 
-      const { player: updatedPlayer, result } = useItemOnPlayer(item, player)
-
-      expect(updatedPlayer.stats.currentMp).toBe(50)
+      expect(updatedPlayer.stats.currentMp).toBe(40)
       expect(result.healAmount).toBe(5)
+    })
+
+    it('should refuse at full MP, even with HP missing', () => {
+      const { result } = useItemOnPlayer(item('ether-small'), makePlayer({ currentHp: 10 }))
+
+      expect(result.success).toBe(false)
+      expect(result.message).toBe("Hero's MP is already full.")
     })
   })
 })

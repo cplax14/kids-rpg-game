@@ -61,6 +61,16 @@ async function openWithFullBag(page: Page, scene: 'ShopScene' | 'MenuScene') {
   return owned
 }
 
+const tireHero = (page: Page) =>
+  page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game } = window as any
+    const { GameStateManager } = window.__TEST_EXPORTS__!
+    const state = GameStateManager.getGameState(game)
+    const stats = { ...state.player.stats, currentHp: 1, currentMp: 1 }
+    GameStateManager.setGameState(game, { ...state, player: { ...state.player, stats } })
+  })
+
 async function bagAndWeapon(page: Page) {
   return page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -192,6 +202,8 @@ for (const half of ['first', 'second']) {
         ...(item.useEffect?.type.startsWith('heal') ? ['Use Item'] : []),
         ...(item.sellPrice > 0 ? ['Drop'] : []),
       ]
+      // An item that has nothing to restore is refused.
+      if (presses.includes('Use Item')) await tireHero(page)
       for (const press of presses) {
         await clickMiddle(page, details.find(({ text }) => text === press)!)
         left[index].quantity -= 1
