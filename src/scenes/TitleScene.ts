@@ -541,7 +541,7 @@ export class TitleScene extends Phaser.Scene {
     this.settingsPanel = new SettingsPanel(this, GAME_WIDTH / 2 - 300, GAME_HEIGHT / 2 - 200)
 
     // Close sits in the page's title row, its right edge in line with the section bars. It needs the
-    // page's own depth, since the backdrop would cover anything lower.
+    // page's own depth, since the page and its backdrop would cover anything lower.
     const closeBtnX = GAME_WIDTH / 2 + 165
     const closeBtnY = GAME_HEIGHT / 2 - 194
     const closeBtnWidth = 80
