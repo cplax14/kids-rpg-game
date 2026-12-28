@@ -59,6 +59,8 @@ test('keeps the longest monster name inside its squad slot and its picture box',
 })
 
 test('draws the Squad heading so it stands out from the panel', async ({ page }) => {
+  // This page is drawn without a graphics card, and loading the game takes most of the time.
+  test.slow()
   await openMenuWith(page, 'toughchunkice', 5)
   await clickText(page, 'Squad')
   const headings = async () =>
