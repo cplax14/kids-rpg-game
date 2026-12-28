@@ -92,11 +92,17 @@ async function becomeSeasoned(page: Page): Promise<void> {
 }
 
 /**
- * Waits until the map has faded in and shows a text that starts with each of these words, and in
- * full a panel with the title `beside` them. Reads the window from that drawn frame.
+ * Does `act`, then waits until the map has faded in and shows a text that starts with each of these
+ * words, and in full a panel with the title `beside` them. Reads the window from that drawn frame.
+ * Watches from before `act`: a message lasts 3 seconds, which a busy computer can take to answer.
  */
-async function readWindow(page: Page, words: string[], beside: string): Promise<Shown> {
-  return page.evaluate(
+async function readWindow(
+  page: Page,
+  words: string[],
+  beside: string,
+  act: () => Promise<unknown>,
+): Promise<Shown> {
+  const watch = await page.evaluateHandle(
     async ({ words, beside }) => {
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const modules = ['/src/ui/components/AutoSaveIndicator.ts', '/src/ui/hud/QuestTrackerHUD.ts']
@@ -188,8 +194,10 @@ async function readWindow(page: Page, words: string[], beside: string): Promise<
         ]
       }
 
-      return new Promise<Shown>((resolve) => {
+      const shown = new Promise<Shown>((resolve) => {
         const read = (): void => {
+          // Between two maps there is none
+          if (!world.autoSaveIndicator) return
           const badge = world.autoSaveIndicator.container
           const texts = world.children.list
             .filter(({ scrollFactorX }: any) => scrollFactorX === 0)
@@ -221,10 +229,14 @@ async function readWindow(page: Page, words: string[], beside: string): Promise<
         }
         game.events.on('postrender', read)
       })
+      // In an object, so that the watch is handed back before it has seen anything
+      return { shown }
       /* eslint-enable @typescript-eslint/no-explicit-any */
     },
     { words, beside },
   )
+  await act()
+  return watch.evaluate(({ shown }) => shown)
 }
 
 function expectClear({ messages, panels }: Shown): void {
@@ -249,9 +261,12 @@ test('a won fight shows what it gave and that it was saved, with the tip a first
 }) => {
   await startNewGame(page)
   // About what a level 1 Mossbun gives, too little for a new hero to level up
-  await returnFromFight(page, { experience: 36, gold: 20, stardust: 10 })
-  const shown = await readWindow(page, ['+36 XP  +20 Gold  +10 Stardust', 'Saved!'], 'Game Saved!')
-  expectClear(shown)
+  const rewards = { experience: 36, gold: 20, stardust: 10 }
+  expectClear(
+    await readWindow(page, ['+36 XP  +20 Gold  +10 Stardust', 'Saved!'], 'Game Saved!', () =>
+      returnFromFight(page, rewards),
+    ),
+  )
 })
 
 test('the largest boss reward shows clear of every panel, then goes', async ({ page }) => {
@@ -261,8 +276,11 @@ test('the largest boss reward shows clear of every panel, then goes', async ({ p
   const line = `+${rewards.experience} XP  +${rewards.gold} Gold  +${rewards.stardust} Stardust`
   await startNewGame(page)
   await becomeSeasoned(page)
-  await returnFromFight(page, rewards, bossId)
-  expectClear(await readWindow(page, [`Boss defeated! ${line}`, line, 'Saved!'], 'Fire and Water'))
+  expectClear(
+    await readWindow(page, [`Boss defeated! ${line}`, line, 'Saved!'], 'Fire and Water', () =>
+      returnFromFight(page, rewards, bossId),
+    ),
+  )
   await eventually
     .poll(async () => (await mapTexts(page)).filter((text) => /XP|Saved!/.test(text)))
     .toEqual([])
@@ -278,11 +296,19 @@ test('what a boss gave waits until every level up it brought is closed', async (
   const levelUps = async () => (await mapTexts(page)).filter((text) => text === 'LEVEL UP!').length
   await eventually.poll(levelUps).toBe(2)
   expect((await mapTexts(page)).filter((text) => /XP|Saved!/.test(text))).toEqual([])
-  await expect(async () => {
-    await page.keyboard.press('KeyQ')
-    expect(await levelUps()).toBe(0)
-  }).toPass()
-  expectClear(await readWindow(page, ['Boss defeated! +250 XP', '+250 XP', 'Saved!'], 'Your Quest'))
+  const closeLevelUps = () =>
+    expect(async () => {
+      await page.keyboard.press('KeyQ')
+      expect(await levelUps()).toBe(0)
+    }).toPass()
+  expectClear(
+    await readWindow(
+      page,
+      ['Boss defeated! +250 XP', '+250 XP', 'Saved!'],
+      'Your Quest',
+      closeLevelUps,
+    ),
+  )
 })
 
 test('a chest shows what it held, and then that it is empty', async ({ page }) => {
@@ -306,60 +332,67 @@ test('a chest shows what it held, and then that it is empty', async ({ page }) =
         game.events.once('poststep', () => game.events.once('poststep', () => resolve()))
       }),
   )
-  await page.keyboard.press('KeyE')
-  await page.keyboard.press('F5')
-  expectClear(await readWindow(page, ['Found: ', 'Saved!'], 'Fire and Water'))
+  expectClear(
+    await readWindow(page, ['Found: ', 'Saved!'], 'Fire and Water', () =>
+      Promise.all([page.keyboard.press('KeyE'), page.keyboard.press('F5')]),
+    ),
+  )
 
-  await page.keyboard.press('KeyE')
-  expectClear(await readWindow(page, ['This chest is empty.'], 'Fire and Water'))
+  expectClear(
+    await readWindow(page, ['This chest is empty.'], 'Fire and Water', () =>
+      page.keyboard.press('KeyE'),
+    ),
+  )
   expect((await mapTexts(page)).filter((text) => text.startsWith('Found: '))).toEqual([])
 })
 
 test('a save made on the way to another area shows once the player is there', async ({ page }) => {
   await startNewGame(page)
   await clearMonsters(page)
-  await page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { player, currentArea } = (window as any).game.scene.getScene('WorldScene')
-    const [{ x, y, width, height }] = currentArea.transitions.map(
-      ({ triggerBounds }: { triggerBounds: object }) => triggerBounds,
-    )
-    player.sprite.body.reset(x + width / 2, y + height / 2)
-  })
+  const walkOut = () =>
+    page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { player, currentArea } = (window as any).game.scene.getScene('WorldScene')
+      const [{ x, y, width, height }] = currentArea.transitions.map(
+        ({ triggerBounds }: { triggerBounds: object }) => triggerBounds,
+      )
+      player.sprite.body.reset(x + width / 2, y + height / 2)
+    })
   // The tip a first visit opens
-  expectClear(await readWindow(page, ['Saved!'], 'Exploring New Areas'))
+  expectClear(await readWindow(page, ['Saved!'], 'Exploring New Areas', walkOut))
 
   // What choosing a place at a travel stone does
-  await page.evaluate(async () => {
-    const [bus, names] = ['/src/events/EventBus.ts', '/src/events/GameEvents.ts']
-    const { EventBus } = await import(bus)
-    const { GAME_EVENTS } = await import(names)
-    EventBus.emit(GAME_EVENTS.FAST_TRAVEL_REQUESTED, { targetAreaId: 'sunlit-village' })
-  })
-  expectClear(await readWindow(page, ['Saved!'], 'Sunlit Village'))
+  const travelHome = () =>
+    page.evaluate(async () => {
+      const [bus, names] = ['/src/events/EventBus.ts', '/src/events/GameEvents.ts']
+      const { EventBus } = await import(bus)
+      const { GAME_EVENTS } = await import(names)
+      EventBus.emit(GAME_EVENTS.FAST_TRAVEL_REQUESTED, { targetAreaId: 'sunlit-village' })
+    })
+  expectClear(await readWindow(page, ['Saved!'], 'Sunlit Village', travelHome))
 })
 
 test('a save made while the last badge fades shows as long as any other', async ({ page }) => {
   await startNewGame(page)
-  await page.keyboard.press('F5')
   // The game stops in the middle of the fade until the key is in
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { game } = window as any
-        const badge = game.scene.getScene('WorldScene').autoSaveIndicator.container
-        let wasFull = false
-        const watch = (): void => {
-          wasFull ||= badge.visible && badge.alpha === 1
-          if (!wasFull || badge.alpha === 1) return
-          game.events.off('poststep', watch)
-          game.loop.sleep()
-          resolve()
-        }
-        game.events.on('poststep', watch)
-      }),
-  )
+  const midFade = await page.evaluateHandle(() => ({
+    reached: new Promise<void>((resolve) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { game } = window as any
+      const badge = game.scene.getScene('WorldScene').autoSaveIndicator.container
+      let wasFull = false
+      const watch = (): void => {
+        wasFull ||= badge.visible && badge.alpha === 1
+        if (!wasFull || badge.alpha === 1) return
+        game.events.off('poststep', watch)
+        game.loop.sleep()
+        resolve()
+      }
+      game.events.on('poststep', watch)
+    }),
+  }))
+  await page.keyboard.press('F5')
+  await midFade.evaluate(({ reached }) => reached)
   await page.keyboard.press('F5')
   const badge = await page.evaluate(
     () =>
