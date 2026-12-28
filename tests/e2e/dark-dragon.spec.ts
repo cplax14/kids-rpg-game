@@ -127,6 +127,18 @@ async function takeTurn(page: Page, press: () => Promise<void>): Promise<void> {
   await waitForPlayerTurn(page)
 }
 
+/**
+ * Moves the fight on to the plain hit before a later big attack. Playing through the earlier ones
+ * takes most of the test's time without a graphics card, and the rules tests own their order.
+ */
+async function skipTo(page: Page, turn: number): Promise<void> {
+  await page.evaluate((turn) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scene = (window as any).game.scene.getScene('BattleScene')
+    scene.dragonFight = { turn, warning: null }
+  }, turn)
+}
+
 /** Defends until a player's turn comes with this attack's warning on screen. */
 async function waitForWarning(page: Page, attack: string) {
   for (let turns = 0; turns < 40; turns++) {
@@ -203,6 +215,7 @@ test('the one the Power Ball is aimed at dodges it with Defend’s button', asyn
 
 test('hitting one group of spikes crashes them into him', async ({ page }) => {
   await startFight(page)
+  await skipTo(page, 2)
   const fight = await waitForWarning(page, 'SPIKES')
 
   await takeTurn(page, async () => {
@@ -220,6 +233,7 @@ test('hitting one group of spikes crashes them into him', async ({ page }) => {
 
 test('one hit on the giant claw stops it', async ({ page }) => {
   await startFight(page)
+  await skipTo(page, 4)
   const fight = await waitForWarning(page, 'GIANT CLAW')
 
   await takeTurn(page, async () => {
