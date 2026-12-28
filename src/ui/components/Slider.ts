@@ -12,14 +12,18 @@ export interface SliderOptions {
   readonly label: string
   readonly showValue?: boolean
   readonly onValueChange?: (value: number) => void
+  /** Called once per press, when the player lets go */
+  readonly onRelease?: () => void
 }
 
+const HANDLE_SIZE = 18
+
 export class Slider {
-  private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
   private track: Phaser.GameObjects.Graphics
   private fill: Phaser.GameObjects.Graphics
   private handle: Phaser.GameObjects.Ellipse
+  private pressArea: Phaser.GameObjects.Rectangle
   private valueText: Phaser.GameObjects.Text | null = null
   private labelText: Phaser.GameObjects.Text
 
@@ -28,17 +32,17 @@ export class Slider {
   private min: number
   private max: number
   private value: number
-  private isDragging = false
   private onValueChange?: (value: number) => void
+  private onRelease?: () => void
 
   constructor(scene: Phaser.Scene, options: SliderOptions) {
-    this.scene = scene
     this.width = options.width
     this.height = options.height ?? 8
     this.min = options.min ?? 0
     this.max = options.max ?? 1
     this.value = Math.max(this.min, Math.min(this.max, options.value))
     this.onValueChange = options.onValueChange
+    this.onRelease = options.onRelease
 
     this.container = scene.add.container(options.x, options.y)
     this.container.setDepth(DEPTH.OVERLAY + 3)
@@ -62,9 +66,14 @@ export class Slider {
 
     // Handle
     const handleX = this.valueToX(this.value)
-    this.handle = scene.add.ellipse(handleX, this.height / 2, 18, 18, COLORS.PRIMARY)
+    this.handle = scene.add.ellipse(
+      handleX,
+      this.height / 2,
+      HANDLE_SIZE,
+      HANDLE_SIZE,
+      COLORS.PRIMARY,
+    )
     this.handle.setStrokeStyle(2, 0xffffff)
-    this.handle.setInteractive({ useHandCursor: true, draggable: true })
     this.container.add(this.handle)
 
     // Value text
@@ -76,34 +85,31 @@ export class Slider {
       this.container.add(this.valueText)
     }
 
+    // Half the handle sticks out past either end of the track, and it can be pressed there too
+    this.pressArea = scene.add.rectangle(
+      this.width / 2,
+      this.height / 2,
+      this.width + HANDLE_SIZE,
+      24,
+    )
+    this.pressArea.setInteractive({ useHandCursor: true, draggable: true })
+    this.container.add(this.pressArea)
+
     this.updateFill()
     this.setupInput()
   }
 
   private setupInput(): void {
-    // Drag handle
-    this.handle.on('drag', (_pointer: Phaser.Input.Pointer, dragX: number) => {
-      const clampedX = Math.max(0, Math.min(this.width, dragX))
-      this.handle.setX(clampedX)
-      this.value = this.xToValue(clampedX)
-      this.updateFill()
-      this.updateValueText()
+    const follow = (pointer: Phaser.Input.Pointer): void => {
+      this.setValue(this.xToValue(pointer.x - this.container.x))
       this.onValueChange?.(this.value)
-    })
-
-    // Click on track to set value
-    const hitArea = this.scene.add.rectangle(this.width / 2, this.height / 2, this.width, 24)
-    hitArea.setInteractive({ useHandCursor: true })
-    this.container.add(hitArea)
-
-    hitArea.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      const localX = pointer.x - this.container.x
-      const clampedX = Math.max(0, Math.min(this.width, localX))
-      this.handle.setX(clampedX)
-      this.value = this.xToValue(clampedX)
-      this.updateFill()
-      this.updateValueText()
-      this.onValueChange?.(this.value)
+    }
+    this.pressArea.on('pointerdown', follow)
+    this.pressArea.on('drag', follow)
+    this.pressArea.on('dragend', (pointer: Phaser.Input.Pointer) => {
+      // Phaser hears no mouse moves outside the canvas, only where the button came up
+      follow(pointer)
+      this.onRelease?.()
     })
   }
 
@@ -148,7 +154,8 @@ export class Slider {
   }
 
   setEnabled(enabled: boolean): void {
-    this.handle.setInteractive(enabled ? { useHandCursor: true, draggable: true } : false)
+    if (enabled) this.pressArea.setInteractive()
+    else this.pressArea.disableInteractive()
     this.handle.setAlpha(enabled ? 1 : 0.5)
   }
 

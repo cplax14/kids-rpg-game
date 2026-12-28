@@ -25,6 +25,9 @@ const SETTINGS_PAGE: Area = { left: 340, right: 900, top: 160, bottom: 598 }
 const DEFAULTS = { musicVolume: 0.7, sfxVolume: 0.8, textSpeed: 'normal', screenShake: true }
 const CHANGED = { ...DEFAULTS, musicVolume: 0.25, textSpeed: 'fast', screenShake: false }
 
+// This page is drawn without a graphics card, and loading the game takes most of the time.
+test.slow()
+
 /** The lowest text with these words, since the menu also has a tab called Save. */
 const lowest = (boxes: Box[], words: string): Box => {
   const [found] = boxes.filter(({ text }) => text === words).sort((a, b) => b.top - a.top)
@@ -232,4 +235,59 @@ test('shows Close in full color inside the page on the title screen', async ({ p
 
   await press(page, 'TitleScene', 'Close')
   await expectShown(page, 'TitleScene', 'New Game')
+})
+
+// Intent: a player can press a volume slider's handle and drag it to change Music Volume or Sound
+// Effects, with a mouse or a finger.
+test.describe('with a mouse and a touch screen', () => {
+  test.use({ hasTouch: true })
+
+  test('drags the volume sliders', async ({ page }) => {
+    await openSettings(page, 'TitleScene')
+    const boxes = await sceneBoxes(page, 'TitleScene')
+    const shows = (words: string) => expectShown(page, 'TitleScene', words)
+    // A control can be pressed only from the game's next step after it appears.
+    await page.evaluate(() => {
+      const { game } = window as unknown as { game: Phaser.Game }
+      return new Promise<void>((resolve) => game.events.once('poststep', () => resolve()))
+    })
+
+    // Each handle goes past the low end of its bar, which is 220 long, then back up from there. The
+    // second press is on the half of the handle that sticks out past the end.
+    const music = lowest(boxes, 'Music Volume')
+    const drag = async (from: number, to: number) => {
+      await page.mouse.move(music.left + from, music.top + 24)
+      await page.mouse.down()
+      await page.mouse.move(music.left + to, music.top + 24)
+    }
+    await drag(154, -30)
+    await shows('0%')
+    await page.mouse.up()
+    await drag(-6, 55)
+    await shows('25%')
+    await page.mouse.up()
+    await page.mouse.move(music.right, music.top + 24)
+
+    const sound = lowest(boxes, 'Sound Effects')
+    const browser = await page.context().newCDPSession(page)
+    const slide = async (from: number, to: number) => {
+      const touch = (x: number) => [{ x: sound.left + x, y: sound.top + 24 }]
+      const send = browser.send.bind(browser, 'Input.dispatchTouchEvent')
+      await send({ type: 'touchStart', touchPoints: touch(from) })
+      await send({ type: 'touchMove', touchPoints: touch(to) })
+    }
+    const lift = () =>
+      browser.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await slide(176, -30)
+    await shows('0%')
+    await lift()
+    await slide(-6, 99)
+    await shows('45%')
+    await lift()
+
+    await press(page, 'TitleScene', 'Save')
+    await expect
+      .poll(() => savedSettings(page))
+      .toEqual({ ...DEFAULTS, musicVolume: 0.25, sfxVolume: 0.45 })
+  })
 })

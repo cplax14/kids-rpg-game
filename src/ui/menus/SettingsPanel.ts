@@ -138,8 +138,8 @@ export class SettingsPanel {
       onValueChange: (value) => {
         this.settings = updateSfxVolume(this.settings, value)
         applyAudioSettings(this.settings)
-        playSfx(SFX_KEYS.MENU_SELECT, 0.5)
       },
+      onRelease: () => playSfx(SFX_KEYS.MENU_SELECT, 0.5),
     })
   }
 

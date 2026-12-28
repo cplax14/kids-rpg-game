@@ -1,6 +1,7 @@
 import type { GameSettings } from '../models/types'
 import { saveToStorage, loadFromStorage } from '../utils/storage'
 import { logger } from '../utils/logger'
+import { setMusicVolume, setSfxVolume } from './AudioSystem'
 
 const SETTINGS_KEY = 'settings'
 
@@ -48,13 +49,8 @@ export function saveSettings(settings: GameSettings): boolean {
 }
 
 export function applyAudioSettings(settings: GameSettings): void {
-  // Dynamically import to avoid circular dependency and test issues
-  import('./AudioSystem').then(({ setMusicVolume, setSfxVolume }) => {
-    setMusicVolume(settings.musicVolume)
-    setSfxVolume(settings.sfxVolume)
-  }).catch(() => {
-    // Audio system may not be available in test environment
-  })
+  setMusicVolume(settings.musicVolume)
+  setSfxVolume(settings.sfxVolume)
 }
 
 export function updateMusicVolume(settings: GameSettings, volume: number): GameSettings {
