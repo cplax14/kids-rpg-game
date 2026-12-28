@@ -1,17 +1,22 @@
 import { test, expect, type Page } from '@playwright/test'
 import {
   clickMiddle,
+  edgesOf,
   expectAllReadable,
   menuBoxes,
+  offMiddle,
+  readFrame,
   waitForScene,
   waitForTestExports,
 } from './game-helpers'
 
 /**
  * Intent: on the menu's Inventory page, an item's details say how much HP or MP it restores, and Use
- * Item either works or says why it cannot.
+ * Item either works or says why it cannot. The word for the item's kind sits in the middle of its
+ * badge.
  * Source: a bug where every potion read +0 HP, Use Item did nothing for battle items without a word,
- * and a potion at full HP was spent for nothing.
+ * and a potion at full HP was spent for nothing. Another where the word Consumable sat against the
+ * top edge of its badge.
  */
 
 /** Opens the Inventory page with a new hero, who has 120 HP and 40 MP at most. */
@@ -106,4 +111,26 @@ test('Use Item says why an item cannot be used, and keeps it', async ({ page }) 
     await clickAndRead(page, 'Use Item', [reason])
     expect(await hpAndBag(page), `after ${name}`).toEqual({ hp: 120, bag })
   }
+})
+
+test("an item's details show its kind in the middle of the badge", async ({ page }) => {
+  await openBag(page, { 'Small Potion': 1 })
+  await clickAndRead(page, 'Small Potion', ['^Consumable$'])
+  const { left, right, top, bottom } = (await shownTexts(page)).find(
+    ({ text }) => text === 'Consumable',
+  )!
+
+  const colorAt = await readFrame(page)
+  // The badge is the only green this near the word.
+  const nearby = {
+    left: Math.floor(left) - 20,
+    right: Math.ceil(right) + 20,
+    top: Math.floor(top) - 20,
+    bottom: Math.ceil(bottom) + 20,
+  }
+  const badge = edgesOf(colorAt, nearby, ([red, green, blue]) => green > Math.max(red, blue) + 20)
+  const word = edgesOf(colorAt, badge, ([red]) => red > 160)
+  const off = offMiddle(word, badge)
+  expect(Math.abs(off.across), `Consumable is ${off.across} off the middle`).toBeLessThan(2)
+  expect(Math.abs(off.down), `Consumable is ${off.down} off the middle`).toBeLessThan(2)
 })
