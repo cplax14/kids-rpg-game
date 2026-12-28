@@ -6,7 +6,8 @@ import type { BattleEffectPlan } from './battleEffectPlan'
 /**
  * Battle attack animations: Bonk!, CRITICAL HIT!!, Tidal Tiger Splash, the
  * fire, leaf and lightning looks, and Knocked Out!. Built from the ninja-adventure fx strips (32x32 frames).
- * Which one plays is decided by selectBattleEffect() in battleEffectPlan.ts.
+ * For an attack, selectBattleEffect() in battleEffectPlan.ts decides which one plays.
+ * playKnockout() plays Knocked Out! alone.
  */
 
 export type EffectSprite = Phaser.GameObjects.Sprite | Phaser.GameObjects.Rectangle
