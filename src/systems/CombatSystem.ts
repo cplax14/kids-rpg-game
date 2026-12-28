@@ -10,12 +10,27 @@ import type {
   CharacterStats,
   ItemDrop,
   MonsterElement,
+  StatusEffectType,
   TargetType,
 } from '../models/types'
 import {
   resolveTargets,
   getMultiTargetDamageMultiplier,
 } from './TargetingSystem'
+import {
+  findPowerUp,
+  POWER_UPS,
+  isMatchingPet,
+  STRIKE_POWER,
+  MATCHING_STRIKE_POWER,
+  VINE_POWER,
+  GIANT_VINE_POWER,
+  GIANT_VINE_COUNT,
+  SPEED_TURNS,
+  STRENGTH_TURNS,
+  STRENGTH_MULTIPLIER,
+  type PowerUpId,
+} from './PowerUpSystem'
 import {
   calculateDamage,
   calculateFleeChance,
@@ -101,12 +116,23 @@ export function calculateTurnOrder(
   return [...combatants]
     .filter((c) => c.stats.currentHp > 0)
     .sort((a, b) => {
+      // A Speed power-up goes first however slow its pet is.
+      const first = Number(hasStatus(b, 'swift')) - Number(hasStatus(a, 'swift'))
+      if (first !== 0) return first
       const speedA = getEffectiveSpeed(a)
       const speedB = getEffectiveSpeed(b)
       if (speedB !== speedA) return speedB - speedA
       // Tiebreak with small randomness
       return Math.random() - 0.5
     })
+}
+
+function hasStatus(combatant: BattleCombatant, type: StatusEffectType): boolean {
+  return combatant.statusEffects.some((se) => se.effect.type === type)
+}
+
+function getStrengthMultiplier(attacker: BattleCombatant): number {
+  return hasStatus(attacker, 'strong') ? STRENGTH_MULTIPLIER : 1.0
 }
 
 function getEffectiveSpeed(combatant: BattleCombatant): number {
@@ -196,6 +222,8 @@ export function executeAction(
       return executeCaptureAction(battle, action)
     case 'item':
       return executeItemAction(battle, action)
+    case 'power_up':
+      return executePowerUp(battle, action, options)
     default:
       return {
         battle,
@@ -262,7 +290,7 @@ function executeBasicAttack(
 
   // Apply battle spirit damage bonus for player attacks
   const spiritMultiplier = attacker.isPlayer ? getBattleSpiritDamageMultiplier(battle) : 1.0
-  const damage = Math.floor(rawDamage * spiritMultiplier)
+  const damage = Math.floor(rawDamage * spiritMultiplier * getStrengthMultiplier(attacker))
 
   // Apply min HP protection for enemies (tutorial protection)
   const minHp = !target.isPlayer && options?.enemyMinHp ? options.enemyMinHp : 0
@@ -411,8 +439,10 @@ function executeDamageAbility(
     // Apply battle spirit damage bonus for player attacks
     const spiritMultiplier = attacker.isPlayer ? getBattleSpiritDamageMultiplier(battle) : 1.0
 
-    // Apply multi-target damage reduction and spirit bonus
-    const damage = Math.floor(rawDamage * damageMultiplier * spiritMultiplier)
+    // Apply multi-target damage reduction, spirit bonus and Strength
+    const damage = Math.floor(
+      rawDamage * damageMultiplier * spiritMultiplier * getStrengthMultiplier(attacker),
+    )
 
     const multiplier = getElementMultiplier(attackerElement, defenderElement)
     const effectiveness: 'super' | 'weak' | 'normal' =
@@ -633,6 +663,150 @@ function executeStatusAbility(
     message: `${attacker.name} used ${ability.name}! ${target.name} is now ${ability.statusEffect.name}!`,
     targetResults: [],
   }
+}
+
+// ── Power-ups ──
+
+/** Lightning counts as wind and a vine as earth: the game has no element for either. */
+const STRIKE_ELEMENTS = { fire: 'fire', lightning: 'wind', plant: 'earth' } as const
+
+// The bag is kept outside the battle, so whoever runs the action takes the power-up out of it.
+function executePowerUp(
+  battle: Battle,
+  action: BattleAction,
+  options?: ActionOptions,
+): ActionResult {
+  const actor = findCombatant(battle, action.actorId)
+  const used = findPowerUp(action.itemId ?? '')
+  if (!actor || !used) return createEmptyResult(battle, 'Invalid power-up.')
+
+  switch (used.id) {
+    case 'speed':
+      // Turn order is set as each round starts, so this counts the rounds that follow.
+      return {
+        ...createEmptyResult(
+          setStatus(battle, actor.combatantId, 'swift', 'Speed', SPEED_TURNS),
+          `${actor.name} is faster! It goes first for ${SPEED_TURNS} turns.`,
+        ),
+        statusApplied: 'Speed',
+      }
+    case 'strength':
+      // A status loses a turn as its owner's turn starts, before the attack, so one more is set.
+      return {
+        ...createEmptyResult(
+          setStatus(battle, actor.combatantId, 'strong', 'Strength', STRENGTH_TURNS + 1),
+          `${actor.name} is stronger! Its attacks hit 30% harder for ${STRENGTH_TURNS} turns.`,
+        ),
+        statusApplied: 'Strength',
+      }
+    default:
+      return executePowerUpStrike(battle, actor, used.id, action.targetId, options)
+  }
+}
+
+function executePowerUpStrike(
+  battle: Battle,
+  actor: BattleCombatant,
+  id: Exclude<PowerUpId, 'speed' | 'strength'>,
+  targetId: string | null,
+  options?: ActionOptions,
+): ActionResult {
+  const matching = isMatchingPet(actor, id)
+  const giant = id === 'plant' && matching
+  const power = giant
+    ? GIANT_VINE_POWER
+    : id === 'plant'
+      ? VINE_POWER
+      : matching
+        ? MATCHING_STRIKE_POWER
+        : STRIKE_POWER
+  const element = STRIKE_ELEMENTS[id]
+
+  let updatedBattle = battle
+  const targetResults: TargetResult[] = []
+
+  for (let strike = 0; strike < (giant ? GIANT_VINE_COUNT : 1); strike++) {
+    const opponents = (actor.isPlayer ? updatedBattle.enemySquad : updatedBattle.playerSquad)
+      .filter((c) => c.stats.currentHp > 0)
+    const target = giant
+      ? opponents[randomInt(0, opponents.length - 1)]
+      : opponents.find((c) => c.combatantId === targetId)
+    if (!target) break
+
+    const defenderElement = guessElement(target)
+    const { damage: rawDamage, isCritical } = calculateDamage(
+      actor.stats.magicAttack,
+      power,
+      getEffectiveMagicDefense(target),
+      element,
+      defenderElement,
+      actor.stats.luck,
+    )
+    const spiritMultiplier = actor.isPlayer ? getBattleSpiritDamageMultiplier(battle) : 1.0
+    const damage = Math.floor(rawDamage * spiritMultiplier * getStrengthMultiplier(actor))
+    const multiplier = getElementMultiplier(element, defenderElement)
+    const minHp = !target.isPlayer && options?.enemyMinHp ? options.enemyMinHp : 0
+    updatedBattle = applyCombatantDamage(updatedBattle, target.combatantId, damage, minHp)
+
+    targetResults.push({
+      targetId: target.combatantId,
+      damage,
+      isCritical,
+      isEffective: multiplier > 1.5 ? 'super' : multiplier < 0.75 ? 'weak' : 'normal',
+    })
+  }
+
+  if (targetResults.length === 0) return createEmptyResult(battle, 'No valid targets.')
+
+  const totalDamage = targetResults.reduce((sum, r) => sum + r.damage, 0)
+  const isCritical = targetResults.some((r) => r.isCritical)
+  const isEffective = targetResults.some((r) => r.isEffective === 'super')
+    ? 'super'
+    : targetResults.some((r) => r.isEffective === 'weak')
+      ? 'weak'
+      : 'normal'
+  const what = giant ? 'raised three giant vines' : `used the ${POWER_UPS[id].name} power-up`
+  const effectMsg =
+    isEffective === 'super'
+      ? " It's super effective!"
+      : isEffective === 'weak'
+        ? " It's not very effective..."
+        : ''
+
+  return {
+    battle: updatedBattle,
+    damage: totalDamage,
+    isCritical,
+    isEffective,
+    statusApplied: null,
+    message: `${actor.name} ${what}! ${totalDamage} damage!${isCritical ? ' Critical hit!' : ''}${effectMsg}`,
+    targetResults,
+  }
+}
+
+/** Sets a status for a number of turns, starting it over if it is already there. */
+function setStatus(
+  battle: Battle,
+  combatantId: string,
+  type: StatusEffectType,
+  name: string,
+  turns: number,
+): Battle {
+  const clear = (c: BattleCombatant): BattleCombatant =>
+    c.combatantId === combatantId
+      ? { ...c, statusEffects: c.statusEffects.filter((se) => se.effect.type !== type) }
+      : c
+  const cleared = {
+    ...battle,
+    playerSquad: battle.playerSquad.map(clear),
+    enemySquad: battle.enemySquad.map(clear),
+    turnOrder: battle.turnOrder.map(clear),
+  }
+  return applyStatusEffect(cleared, combatantId, {
+    effect: { id: type, name, type, duration: turns, magnitude: 0 },
+    turnsRemaining: turns,
+    appliedBy: combatantId,
+  })
 }
 
 function executeDefend(battle: Battle, action: BattleAction): ActionResult {

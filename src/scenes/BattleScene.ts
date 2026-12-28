@@ -54,7 +54,15 @@ import { discoverSpecies, discoverMultipleSpecies } from '../systems/BestiarySys
 import { getSquadMonsterAction } from '../systems/SquadAI'
 import { playCaptureAnimation } from '../ui/animations/CaptureAnimation'
 import { playBattleEffect, playKnockout } from '../ui/animations/BattleEffects'
-import { selectBattleEffect } from '../ui/animations/battleEffectPlan'
+import { selectBattleEffect, selectPowerUpEffects } from '../ui/animations/battleEffectPlan'
+import {
+  POWER_UPS,
+  findPowerUp,
+  getPowerUpCount,
+  isMatchingPet,
+  powerUpNeedsTarget,
+  type PowerUpId,
+} from '../systems/PowerUpSystem'
 import { requiresTargetSelection, getValidTargets } from '../systems/TargetingSystem'
 import type { TargetArea, TargetPosition } from '../ui/hud/TargetSelector'
 import {
@@ -914,11 +922,13 @@ export class BattleScene extends Phaser.Scene {
     if (current.isPlayer && !current.isMonster) {
       // Human player's turn
       this.phase = 'player_input'
+      this.hud.setPowerUpsAllowed(false)
       this.hud.showCommandMenu()
       this.showActiveTurnIndicatorFor(current)
     } else if (current.isPlayer && current.isMonster) {
       // Squad monster's turn - player controls (no more AI)
       this.phase = 'player_input'
+      this.hud.setPowerUpsAllowed(true)
       this.hud.showCommandMenu()
       this.showActiveTurnIndicatorFor(current)
     } else {
@@ -970,6 +980,11 @@ export class BattleScene extends Phaser.Scene {
 
     const current = this.battle.turnOrder[this.currentTurnIndex]
     if (!current) return
+
+    if (choice === 'power_up') {
+      this.handlePowerUpCommand(current, targetId, abilityId)
+      return
+    }
 
     const now = Date.now()
 
@@ -1205,6 +1220,52 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.executeActionAndAnimate(action)
+  }
+
+  /**
+   * The Power-ups button opens the tray. A pick from it comes back with the power-up's item, and
+   * with a target too once one has been chosen.
+   */
+  private handlePowerUpCommand(actor: BattleCombatant, targetId?: string, itemId?: string): void {
+    const inventory = getGameState(this).inventory
+
+    if (!itemId) {
+      // Opening the tray drops any target still being chosen.
+      this.hud.hideTargetSelection()
+      this.phase = 'player_input'
+      this.pendingAction = null
+      this.lastCommandChoice = null
+      const counts = Object.fromEntries(
+        Object.values(POWER_UPS).map(({ id }) => [id, getPowerUpCount(inventory, id)]),
+      ) as Record<PowerUpId, number>
+      this.hud.showCommandMenu()
+      this.hud.showPowerUpTray(counts, actor.name)
+      return
+    }
+
+    const used = findPowerUp(itemId)
+    if (!used || getPowerUpCount(inventory, used.id) <= 0) return
+
+    const enemies = this.battle.enemySquad.filter((e) => e.stats.currentHp > 0)
+    const needsTarget = powerUpNeedsTarget(actor, used.id)
+    if (needsTarget && !targetId && enemies.length > 1) {
+      this.enterTargetingPhase('power_up', itemId, actor)
+      return
+    }
+
+    this.phase = 'executing'
+    this.pendingAction = null
+    this.hud.hideTargetSelection()
+    this.hud.hideCommandMenu()
+    this.hud.hideActiveTurnIndicator()
+    this.executeActionAndAnimate({
+      type: 'power_up',
+      actorId: actor.combatantId,
+      targetId: needsTarget ? (targetId ?? enemies[0]?.combatantId ?? null) : null,
+      targetIds: [],
+      abilityId: null,
+      itemId,
+    })
   }
 
   private enterTargetingPhase(choice: CommandChoice, abilityId: string | null, actor: BattleCombatant): void {
@@ -1645,11 +1706,17 @@ export class BattleScene extends Phaser.Scene {
     const enemyMinHp = getFirstCaptureEnemyMinHp(getGameState(this), this.isBossBattle)
     const options: ActionOptions | undefined = enemyMinHp ? { enemyMinHp } : undefined
 
+    if (action.type === 'power_up' && action.itemId) {
+      const state = getGameState(this)
+      const inventory = useItem(state.inventory, action.itemId)
+      if (inventory) setGameState(this, updateInventory(state, inventory))
+    }
+
     const result = executeAction(this.battle, action, options)
     this.battle = result.battle
 
     // Track last targeted enemy for default target selection
-    if (action.targetId && (action.type === 'attack' || action.type === 'ability')) {
+    if (action.targetId && action.type !== 'defend' && action.type !== 'flee') {
       const target = this.battle.enemySquad.find((e) => e.combatantId === action.targetId)
       if (target) {
         this.lastTargetedEnemyId = action.targetId
@@ -1659,7 +1726,10 @@ export class BattleScene extends Phaser.Scene {
     // Animate attack
     let attackAnimation: Promise<void> = Promise.resolve()
     if (result.damage > 0) {
-      attackAnimation = this.animateAttack(action, result)
+      attackAnimation =
+        action.type === 'power_up'
+          ? this.animatePowerUp(action, result)
+          : this.animateAttack(action, result)
 
       // Check if we should show capture hint (first battle only)
       if (action.targetId) this.checkAndShowCaptureHint(action.targetId)
@@ -1749,6 +1819,30 @@ export class BattleScene extends Phaser.Scene {
       if (!sprite || !target) return []
       const plan = selectBattleEffect(ability, hit, target.stats.currentHp)
       return plan ? [{ target: sprite, damage: hit.damage, plan }] : []
+    })
+
+    return playBattleEffect(
+      { scene: this, attacker: this.findSprite(action.actorId) },
+      hits,
+    )
+  }
+
+  private animatePowerUp(action: BattleAction, result: ActionResult): Promise<void> {
+    const attacker = this.findCurrentCombatant(action.actorId)
+    const used = findPowerUp(action.itemId ?? '')
+    if (!attacker || !used || used.id === 'speed' || used.id === 'strength') {
+      return Promise.resolve()
+    }
+    const look =
+      used.id !== 'plant' ? used.id : isMatchingPet(attacker, used.id) ? 'giant-vine' : 'vine'
+    const plans = selectPowerUpEffects(
+      look,
+      result.targetResults,
+      (targetId) => this.findCurrentCombatant(targetId)?.stats.currentHp ?? 0,
+    )
+    const hits = result.targetResults.flatMap((hit, i) => {
+      const sprite = this.findSprite(hit.targetId)
+      return sprite ? [{ target: sprite, damage: hit.damage, plan: plans[i] }] : []
     })
 
     return playBattleEffect(

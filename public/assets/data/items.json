@@ -358,5 +358,65 @@
     "useEffect": null,
     "buyPrice": 0,
     "sellPrice": 0
+  },
+  {
+    "itemId": "power-up-fire",
+    "name": "Fire Power-up",
+    "description": "A pet throws a fireball. Stronger on a fire pet. Use it with Power-ups in battle.",
+    "category": "power_up",
+    "iconKey": "power-up-fire",
+    "stackable": true,
+    "maxStack": 10,
+    "useEffect": null,
+    "buyPrice": 150,
+    "sellPrice": 75
+  },
+  {
+    "itemId": "power-up-lightning",
+    "name": "Lightning Power-up",
+    "description": "A pet calls down lightning. Stronger on a lightning pet. Use it with Power-ups in battle.",
+    "category": "power_up",
+    "iconKey": "power-up-lightning",
+    "stackable": true,
+    "maxStack": 10,
+    "useEffect": null,
+    "buyPrice": 150,
+    "sellPrice": 75
+  },
+  {
+    "itemId": "power-up-plant",
+    "name": "Plant Power-up",
+    "description": "A pet raises a vine from the ground. A plant pet raises three giant ones. Use it with Power-ups in battle.",
+    "category": "power_up",
+    "iconKey": "power-up-plant",
+    "stackable": true,
+    "maxStack": 10,
+    "useEffect": null,
+    "buyPrice": 150,
+    "sellPrice": 75
+  },
+  {
+    "itemId": "power-up-speed",
+    "name": "Speed Power-up",
+    "description": "A pet goes first for 3 turns. Use it with Power-ups in battle.",
+    "category": "power_up",
+    "iconKey": "power-up-speed",
+    "stackable": true,
+    "maxStack": 10,
+    "useEffect": null,
+    "buyPrice": 120,
+    "sellPrice": 60
+  },
+  {
+    "itemId": "power-up-strength",
+    "name": "Strength Power-up",
+    "description": "A pet hits 30% harder for 3 turns. Use it with Power-ups in battle.",
+    "category": "power_up",
+    "iconKey": "power-up-strength",
+    "stackable": true,
+    "maxStack": 10,
+    "useEffect": null,
+    "buyPrice": 120,
+    "sellPrice": 60
   }
 ]

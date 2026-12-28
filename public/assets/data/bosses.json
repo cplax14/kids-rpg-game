@@ -22,7 +22,9 @@
       "gold": 200,
       "stardust": 15,
       "guaranteedItems": [
-        { "itemId": "potion-medium", "quantity": 2 }
+        { "itemId": "potion-medium", "quantity": 2 },
+        { "itemId": "power-up-plant", "quantity": 1 },
+        { "itemId": "power-up-speed", "quantity": 1 }
       ]
     }
   },
@@ -52,7 +54,9 @@
       "stardust": 30,
       "guaranteedItems": [
         { "itemId": "potion-large", "quantity": 2 },
-        { "itemId": "super-capsule", "quantity": 1 }
+        { "itemId": "super-capsule", "quantity": 1 },
+        { "itemId": "power-up-plant", "quantity": 2 },
+        { "itemId": "power-up-strength", "quantity": 1 }
       ],
       "unlocksArea": "crystal-caves"
     }
@@ -84,7 +88,9 @@
       "stardust": 40,
       "guaranteedItems": [
         { "itemId": "potion-large", "quantity": 2 },
-        { "itemId": "super-capsule", "quantity": 1 }
+        { "itemId": "super-capsule", "quantity": 1 },
+        { "itemId": "power-up-strength", "quantity": 2 },
+        { "itemId": "power-up-fire", "quantity": 1 }
       ]
     }
   },
@@ -117,7 +123,9 @@
       "guaranteedItems": [
         { "itemId": "potion-large", "quantity": 3 },
         { "itemId": "ultra-capsule", "quantity": 2 },
-        { "itemId": "ether-medium", "quantity": 2 }
+        { "itemId": "ether-medium", "quantity": 2 },
+        { "itemId": "power-up-lightning", "quantity": 2 },
+        { "itemId": "power-up-speed", "quantity": 1 }
       ],
       "unlocksArea": "volcanic-peak"
     }
@@ -151,7 +159,9 @@
       "guaranteedItems": [
         { "itemId": "potion-large", "quantity": 4 },
         { "itemId": "ultra-capsule", "quantity": 2 },
-        { "itemId": "ether-large", "quantity": 2 }
+        { "itemId": "ether-large", "quantity": 2 },
+        { "itemId": "power-up-fire", "quantity": 2 },
+        { "itemId": "power-up-strength", "quantity": 1 }
       ],
       "unlocksArea": "seaside-grotto"
     }
@@ -185,7 +195,9 @@
       "guaranteedItems": [
         { "itemId": "potion-large", "quantity": 5 },
         { "itemId": "ultra-capsule", "quantity": 3 },
-        { "itemId": "ether-large", "quantity": 3 }
+        { "itemId": "ether-large", "quantity": 3 },
+        { "itemId": "power-up-lightning", "quantity": 2 },
+        { "itemId": "power-up-speed", "quantity": 2 }
       ],
       "unlocksArea": "shadow-marsh"
     }
@@ -211,7 +223,9 @@
       "gold": 2400,
       "stardust": 160,
       "guaranteedItems": [
-        { "itemId": "potion-large", "quantity": 4 }
+        { "itemId": "potion-large", "quantity": 4 },
+        { "itemId": "power-up-fire", "quantity": 2 },
+        { "itemId": "power-up-lightning", "quantity": 2 }
       ]
     }
   },
@@ -249,7 +263,9 @@
         { "itemId": "potion-large", "quantity": 5 },
         { "itemId": "ultra-capsule", "quantity": 5 },
         { "itemId": "ether-large", "quantity": 5 },
-        { "itemId": "master-capsule", "quantity": 1 }
+        { "itemId": "master-capsule", "quantity": 1 },
+        { "itemId": "power-up-strength", "quantity": 3 },
+        { "itemId": "power-up-speed", "quantity": 3 }
       ]
     }
   }

@@ -5,9 +5,17 @@ import { atTextSpeed } from '../../systems/SettingsManager'
 import { GAME_WIDTH, GAME_HEIGHT, COLORS, TEXT_STYLES, DEPTH } from '../../config'
 import { drawElementIndicator, ELEMENT_INDICATORS } from '../../utils/accessibility'
 import { wrapWithin } from '../../utils/text'
+import { POWER_UPS, TRAY_ROWS, type PowerUpId } from '../../systems/PowerUpSystem'
 import { TargetSelector, type TargetArea, type TargetPosition, type TargetChoice } from './TargetSelector'
 
-export type CommandChoice = 'attack' | 'ability' | 'defend' | 'item' | 'capture' | 'flee'
+export type CommandChoice =
+  | 'attack'
+  | 'ability'
+  | 'defend'
+  | 'item'
+  | 'capture'
+  | 'flee'
+  | 'power_up'
 
 interface HudElements {
   readonly commandMenu: Phaser.GameObjects.Container
@@ -51,6 +59,13 @@ interface ListLayout {
 // pick a row, and the label of the bottom left monster of a full team, which starts at x 787.
 const LIST_X = 300
 
+// The tray ends short of the turn tag of the bottom left monster of a full team, which can start at
+// x 751, and begins past the Power-ups button, where a double click would pick from it.
+const TRAY_X = 318
+const TRAY_CELL = 104
+const TRAY_WIDTH = TRAY_CELL * 4 + 12
+const TRAY_HEIGHT = TRAY_CELL * 2 + 44
+
 export class BattleHUD {
   private scene: Phaser.Scene
   private elements: HudElements
@@ -63,6 +78,11 @@ export class BattleHUD {
   private defendText: Phaser.GameObjects.Text | null = null
   private highlightGraphics: Phaser.GameObjects.Graphics | null = null
   private highlightTween: Phaser.Tweens.Tween | null = null
+  private powerUpButton!: Phaser.GameObjects.Container
+  private powerUpButtonBg!: Phaser.GameObjects.Graphics
+  /** Puts the message back as it was before the tray's prompt. Set while the tray is open. */
+  private closeTray: (() => void) | null = null
+  private powerUpsAllowed = false
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene
@@ -93,6 +113,12 @@ export class BattleHUD {
   showCommandMenu(): void {
     this.elements.commandMenu.setVisible(true)
     this.hideAbilityMenu()
+  }
+
+  /** Only a pet can use a power-up, so the button is there on a pet's turn alone. */
+  setPowerUpsAllowed(allowed: boolean): void {
+    this.powerUpsAllowed = allowed
+    this.powerUpButton.setVisible(allowed)
   }
 
   hideCommandMenu(): void {
@@ -139,7 +165,142 @@ export class BattleHUD {
     })
   }
 
+  /** Opens the tray of power-ups, with how many of each the bag holds. */
+  showPowerUpTray(counts: Readonly<Record<PowerUpId, number>>, actorName: string): void {
+    this.hideAbilityMenu()
+    const wasShown = this.elements.messageBox.visible
+    const before = this.messageText.text
+
+    const container = this.scene.add.container(TRAY_X, GAME_HEIGHT - 8 - TRAY_HEIGHT)
+    container.setDepth(DEPTH.UI + 1)
+    const bg = this.scene.add.graphics()
+    bg.fillStyle(0x16213e, 0.95)
+    bg.fillRoundedRect(0, 0, TRAY_WIDTH, TRAY_HEIGHT, 12)
+    bg.lineStyle(2, COLORS.PRIMARY)
+    bg.strokeRoundedRect(0, 0, TRAY_WIDTH, TRAY_HEIGHT, 12)
+    container.add(bg)
+
+    TRAY_ROWS.forEach((places, row) => {
+      // The shorter second row sits between the places of the first.
+      const left = 6 + ((4 - places.length) * TRAY_CELL) / 2
+      places.forEach((id, column) => {
+        if (!id) return
+        container.add(
+          this.createTrayEntry(left + column * TRAY_CELL, 6 + row * TRAY_CELL, id, counts[id]),
+        )
+      })
+    })
+
+    const backText = this.scene.add.text(TRAY_WIDTH / 2, TRAY_HEIGHT - 19, '< Back', {
+      ...TEXT_STYLES.BODY,
+      fontSize: '14px',
+      color: '#b0bec5',
+      padding: { x: 20, y: 5 },
+    })
+    backText.setOrigin(0.5)
+    backText.setInteractive({ useHandCursor: true })
+    backText.on('pointerdown', () => {
+      this.hideAbilityMenu()
+      this.showCommandMenu()
+    })
+    container.add(backText)
+
+    this.elements = { ...this.elements, abilityMenu: container }
+    this.drawPowerUpButton(true)
+    this.messageText.setText(
+      Object.values(counts).some((count) => count > 0)
+        ? `Pick a power-up for ${actorName}`
+        : 'No power-ups yet. Find them in chests and shops.',
+    )
+    this.elements.messageBox.setVisible(true)
+    this.closeTray = () => {
+      this.messageText.setText(before)
+      this.elements.messageBox.setVisible(wasShown)
+      this.drawPowerUpButton(false)
+    }
+  }
+
+  private createTrayEntry(
+    x: number,
+    y: number,
+    id: PowerUpId,
+    count: number,
+  ): Phaser.GameObjects.Container {
+    const entry = this.scene.add.container(x, y)
+    const highlight = this.scene.add.graphics()
+    const icon = this.scene.add.image(TRAY_CELL / 2, 40, POWER_UPS[id].itemId)
+    const name = this.scene.add.text(TRAY_CELL / 2, 86, POWER_UPS[id].name, {
+      ...TEXT_STYLES.BODY,
+      fontSize: '16px',
+    })
+    name.setOrigin(0.5)
+    const badge = this.scene.add.graphics()
+    badge.fillStyle(0x0b1020, 1)
+    badge.fillCircle(TRAY_CELL - 18, 16, 14)
+    badge.lineStyle(2, 0xffffff, count > 0 ? 0.9 : 0.4)
+    badge.strokeCircle(TRAY_CELL - 18, 16, 14)
+    const amount = this.scene.add.text(TRAY_CELL - 18, 16, `x${count}`, {
+      ...TEXT_STYLES.SMALL,
+      color: count > 0 ? '#ffffff' : '#ef5350',
+    })
+    amount.setOrigin(0.5)
+    entry.add([highlight, icon, name, badge, amount])
+
+    if (count <= 0) {
+      icon.setAlpha(0.35)
+      name.setAlpha(0.4)
+      return entry
+    }
+
+    const hitArea = this.scene.add.rectangle(TRAY_CELL / 2, TRAY_CELL / 2, TRAY_CELL, TRAY_CELL)
+    hitArea.setInteractive({ useHandCursor: true })
+    hitArea.on('pointerover', () => {
+      highlight.fillStyle(COLORS.SECONDARY, 0.6).fillRoundedRect(2, 0, TRAY_CELL - 4, 100, 10)
+      highlight.lineStyle(3, COLORS.GOLD).strokeRoundedRect(2, 0, TRAY_CELL - 4, 100, 10)
+    })
+    hitArea.on('pointerout', () => highlight.clear())
+    hitArea.on('pointerdown', () => {
+      this.hideAbilityMenu()
+      this.onCommand?.('power_up', undefined, POWER_UPS[id].itemId)
+    })
+    entry.add(hitArea)
+    return entry
+  }
+
+  private drawPowerUpButton(isOpen: boolean, isHovered = false): void {
+    this.powerUpButtonBg.clear()
+    this.powerUpButtonBg.fillStyle(0x16213e, 0.95).fillRoundedRect(0, 207, 290, 46, 12)
+    this.powerUpButtonBg
+      .fillStyle(COLORS.SECONDARY, isOpen || isHovered ? 0.9 : 0.6)
+      .fillRoundedRect(0, 207, 290, 46, 12)
+    this.powerUpButtonBg
+      .lineStyle(isOpen ? 4 : 2, isOpen ? COLORS.GOLD : COLORS.PRIMARY)
+      .strokeRoundedRect(0, 207, 290, 46, 12)
+  }
+
+  private createPowerUpButton(): Phaser.GameObjects.Container {
+    const button = this.scene.add.container(0, 0)
+    this.powerUpButtonBg = this.scene.add.graphics()
+    this.drawPowerUpButton(false)
+    const label = this.scene.add.text(145, 230, 'Power-ups', {
+      ...TEXT_STYLES.BUTTON,
+      fontSize: '20px',
+    })
+    label.setOrigin(0.5)
+    const hitArea = this.scene.add.rectangle(145, 230, 290, 46)
+    hitArea.setInteractive({ useHandCursor: true })
+    hitArea.on('pointerover', () => this.drawPowerUpButton(this.closeTray !== null, true))
+    hitArea.on('pointerout', () => this.drawPowerUpButton(this.closeTray !== null))
+    hitArea.on('pointerdown', () => this.onCommand?.('power_up'))
+    button.add([this.powerUpButtonBg, label, hitArea])
+    button.setVisible(false)
+    return button
+  }
+
   hideAbilityMenu(): void {
+    const closeTray = this.closeTray
+    this.closeTray = null
+    closeTray?.()
     if (this.elements.abilityMenu) {
       this.elements.abilityMenu.destroy()
       this.elements = { ...this.elements, abilityMenu: null }
@@ -515,14 +676,18 @@ export class BattleHUD {
     this.hideAbilityMenu()
     // The prompt naming the target stands in the message's place at the top of the screen.
     this.hideMessage()
+    // The target selector's Cancel button takes the Power-ups button's place.
+    this.powerUpButton.setVisible(false)
     this.targetSelector.show(validTargets, targetAreas, onSelect, () => {
       this.elements.messageBox.setVisible(true)
+      this.powerUpButton.setVisible(this.powerUpsAllowed)
       onCancel()
     })
   }
 
   hideTargetSelection(): void {
     this.targetSelector.hide()
+    this.powerUpButton.setVisible(this.powerUpsAllowed)
   }
 
   showActiveTurnIndicator(combatant: BattleCombatant, x: number, y: number): void {
@@ -660,11 +825,16 @@ export class BattleHUD {
         btnBg.fillRoundedRect(x, y, btnWidth, btnHeight, 8)
       })
       hitArea.on('pointerdown', () => {
+        // The tray opens beside these buttons, so one can be clicked while it is open.
+        if (this.closeTray) this.hideAbilityMenu()
         this.onCommand?.(cmd.command)
       })
 
       container.add(hitArea)
     })
+
+    this.powerUpButton = this.createPowerUpButton()
+    container.add(this.powerUpButton)
 
     return container
   }

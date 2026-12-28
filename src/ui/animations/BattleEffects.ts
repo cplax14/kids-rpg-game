@@ -5,7 +5,8 @@ import type { BattleEffectPlan } from './battleEffectPlan'
 
 /**
  * Battle attack animations: Bonk!, CRITICAL HIT!!, Tidal Tiger Splash, the
- * fire, leaf and lightning looks, and Knocked Out!. Built from the ninja-adventure fx strips (32x32 frames).
+ * fire, leaf and lightning looks, the Plant power-up's vines, and Knocked Out!. Built from the
+ * ninja-adventure fx strips (32x32 frames); the vines are drawn.
  * For an attack, selectBattleEffect() in battleEffectPlan.ts decides which one plays.
  * playKnockout() plays Knocked Out! alone.
  */
@@ -110,6 +111,8 @@ async function runEffect(ctx: BattleEffectContext, hits: Hits): Promise<void> {
     await playLeaf(ctx, hits)
   } else if (look === 'lightning') {
     await playLightning(ctx, hits)
+  } else if (look === 'vine' || look === 'giant-vine') {
+    await playVines(ctx, hits, look === 'giant-vine')
   } else if (hits.some((hit) => hit.plan.critical)) {
     await playCriticalHit(ctx, hits)
   } else {
@@ -331,6 +334,130 @@ async function playLightning(ctx: BattleEffectContext, hits: Hits): Promise<void
   await Promise.all(
     hits.map(({ target }) => knockback(scene, target, knockDirection(ctx, target), 0.1, 10, 420)),
   )
+}
+
+/**
+ * The Plant power-up: a vine grows out of the ground under each target and smashes it in a burst
+ * of leaves. A monster struck more than once gets its vines side by side. ~1.4s
+ */
+async function playVines(ctx: BattleEffectContext, hits: Hits, giant: boolean): Promise<void> {
+  const { scene, attacker } = ctx
+  if (attacker) roar(scene, attacker)
+
+  // One jolt per monster: a second knockback started before the first ends leaves it out of place
+  const byTarget = new Map<EffectSprite, BattleHit[]>()
+  for (const hit of hits) byTarget.set(hit.target, [...(byTarget.get(hit.target) ?? []), hit])
+  const struck = [...byTarget]
+
+  const vines = struck.flatMap(([target, strikes]) =>
+    strikes.map((_, i) => createVine(scene, target, giant, spread(i, strikes.length))),
+  )
+  await Promise.all(vines.map((vine) => vine.grow()))
+
+  playSfx(SFX_KEYS.ATTACK_HIT)
+  if (!hits.some((hit) => hit.plan.critical)) {
+    scene.cameras.main.shake(320, giant ? 0.014 : 0.008)
+  }
+  const knocks = struck.map(([target, strikes]) => {
+    const size = spriteSize(target)
+    swirlLeaves(scene, target, target)
+    playFx(scene, BATTLE_FX.IMPACT, target.x, target.y, size, 340)
+    hitFlash(scene, target, 2, 0xb9f36b)
+    const critical = strikes.find((hit) => hit.plan.critical)
+    strikes.forEach((hit, i) => {
+      if (hit === critical) return
+      const x = target.x + spread(i, strikes.length) * size * 0.55
+      popNumber(scene, `-${hit.damage}`, x, numberY(target), { size: 30 })
+    })
+    // Its gold number rises from the middle, so it follows the white ones
+    if (critical) scene.time.delayedCall(260, () => criticalImpact(ctx, critical, false))
+    if (strikes.some((hit) => hit.plan.superEffective)) {
+      superEffectivePop(scene, hits, target, 0x558b2f, critical ? 72 : 0)
+    }
+    return knockback(scene, target, knockDirection(ctx, target), 0.14, 14, 460)
+  })
+  await Promise.all(knocks)
+  await Promise.all(vines.map((vine) => vine.wither()))
+}
+
+/** Places of several things side by side, from -1 to 1, with a single one in the middle. */
+function spread(index: number, count: number): number {
+  return count < 2 ? 0 : (index / (count - 1)) * 2 - 1
+}
+
+/** A winding stem with leaves, drawn from the ground at a monster's feet up over its head. */
+function createVine(
+  scene: Phaser.Scene,
+  target: EffectSprite,
+  giant: boolean,
+  place: number,
+): { grow: () => Promise<void>; wither: () => Promise<void> } {
+  const size = spriteSize(target)
+  const baseX = target.x + place * size * 0.6
+  const baseY = target.y + target.displayHeight * 0.5
+  const height = Math.min(baseY - 10, size * (giant ? 1.5 : 1.05))
+  const width = giant ? 30 : 18
+  const lean = place === 0 ? 1 : -Math.sign(place)
+  const graphics = scene.add.graphics()
+  graphics.setDepth(DEPTH.ABOVE_PLAYER + 1)
+
+  const at = (t: number) =>
+    new Phaser.Math.Vector2(
+      baseX + lean * Math.sin(t * Math.PI * 2.2) * width * 1.4,
+      baseY - height * t,
+    )
+
+  const draw = (grown: number): void => {
+    graphics.clear()
+    graphics.fillStyle(0x5d4037, 1)
+    graphics.fillEllipse(baseX, baseY, width * 3.4, width * 1.1)
+    for (const [extra, color] of [
+      [8, 0x1b5e20],
+      [0, 0x4caf50],
+    ]) {
+      graphics.fillStyle(color, 1)
+      for (let t = 0; t <= grown; t += 0.02) {
+        const { x, y } = at(t)
+        graphics.fillCircle(x, y, (width * (1 - t * 0.6) + extra) / 2)
+      }
+    }
+    for (let i = 1; i <= 4; i++) {
+      const t = i * 0.22
+      if (t > grown) break
+      const { x, y } = at(t)
+      const side = i % 2 ? 1 : -1
+      graphics.fillStyle(0x8bd450, 1)
+      graphics.lineStyle(3, 0x1b5e20, 1)
+      const tip = new Phaser.Math.Vector2(x + side * width * 1.9, y - width * 0.5)
+      const leaf = [
+        new Phaser.Math.Vector2(x, y),
+        new Phaser.Math.Vector2(x + side * width, y - width * 0.8),
+        tip,
+        new Phaser.Math.Vector2(x + side * width, y + width * 0.3),
+      ]
+      graphics.fillPoints(leaf, true)
+      graphics.strokePoints(leaf, true)
+    }
+  }
+
+  return {
+    grow: () =>
+      new Promise((resolve) => {
+        scene.tweens.addCounter({
+          from: 0,
+          to: 1,
+          duration: 480,
+          ease: 'Back.easeOut',
+          onUpdate: (tw) => draw(Math.min(1, tw.getValue() ?? 0)),
+          onComplete: () => {
+            draw(1)
+            resolve()
+          },
+        })
+      }),
+    wither: () =>
+      tween(scene, { targets: graphics, alpha: 0, duration: 240 }).then(() => graphics.destroy()),
+  }
 }
 
 /** Knocked Out! Dizzy stars + wobble, tip over, smoke poof. ~1s */

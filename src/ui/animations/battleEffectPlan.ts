@@ -14,8 +14,11 @@ export type AttackLook = (typeof ATTACK_LOOKS)[number]
 /** The hit animation played on the target of a damaging action. */
 export type HitEffect = 'bonk' | 'tidal-tiger-splash' | AttackLook
 
+/** The Plant power-up's vine, which no attack can ask for. */
+export type VineEffect = 'vine' | 'giant-vine'
+
 export interface BattleEffectPlan {
-  readonly hit: HitEffect
+  readonly hit: HitEffect | VineEffect
   /** Adds the CRITICAL HIT!! treatment (gold number, stamp, big shake). Only Bonk and the
    * water splash also freeze-zoom. */
   readonly critical: boolean
@@ -24,6 +27,9 @@ export interface BattleEffectPlan {
   /** Plays Knocked Out! after the hit because the target reached 0 HP. */
   readonly knockedOut: boolean
 }
+
+/** The plan for an attack, which never plays a vine. */
+export type AttackEffectPlan = BattleEffectPlan & { readonly hit: HitEffect }
 
 type AbilityLike = Pick<Ability, 'element' | 'type'> & Partial<Pick<Ability, 'animation'>>
 type ResultLike = Pick<ActionResult, 'damage' | 'isCritical' | 'isEffective'>
@@ -56,7 +62,7 @@ export function selectBattleEffect(
   ability: AbilityLike | null,
   result: ResultLike,
   targetHpAfter: number,
-): BattleEffectPlan | null {
+): AttackEffectPlan | null {
   if (result.damage <= 0) return null
 
   const hit = selectHit(ability)
@@ -66,4 +72,25 @@ export function selectBattleEffect(
     superEffective: hit !== 'bonk' && result.isEffective === 'super',
     knockedOut: targetHpAfter <= 0,
   }
+}
+
+/**
+ * Plans for a Fire, Lightning or Plant power-up, one for each strike in order. Giant vines can
+ * strike a monster more than once, so only its last strike knocks it out.
+ *
+ * @param hpAfter each monster's HP after the whole action
+ */
+export function selectPowerUpEffects(
+  hit: 'fire' | 'lightning' | VineEffect,
+  results: ReadonlyArray<ResultLike & { readonly targetId: string }>,
+  hpAfter: (targetId: string) => number,
+): ReadonlyArray<BattleEffectPlan> {
+  return results.map((result, index) => ({
+    hit,
+    critical: result.isCritical,
+    superEffective: result.isEffective === 'super',
+    knockedOut:
+      hpAfter(result.targetId) <= 0 &&
+      !results.slice(index + 1).some((later) => later.targetId === result.targetId),
+  }))
 }
