@@ -155,48 +155,57 @@ test('the Equipment page shows and equips every weapon, however many there are',
   }
 })
 
-test('the Inventory page shows, uses and drops every kind of item in a full bag', async ({
-  page,
-}) => {
-  const { items, maxKinds } = await openWithFullBag(page, 'MenuScene')
-  expect(items).toHaveLength(maxKinds)
-  const fullPage = await shownTexts(page, 'MenuScene')
-  expectAllReadable(fullPage)
-  const boxes = items.map(({ item }) => {
-    // A long name is on two lines in its box.
-    const box = fullPage.find(({ text }) => text.replace('\n', ' ') === item.name)
-    if (!box) throw new Error(`The page does not show ${item.name}`)
-    return box
-  })
-  const boxesEnd = Math.max(...boxes.map(({ right }) => right))
+// In halves that run side by side, since every item together takes most of the time limit on a busy
+// computer.
+for (const half of ['first', 'second']) {
+  test(`the Inventory page shows, uses and drops every kind of item in a full bag, ${half} half`, async ({
+    page,
+  }) => {
+    const { items, maxKinds } = await openWithFullBag(page, 'MenuScene')
+    expect(items).toHaveLength(maxKinds)
+    const fullPage = await shownTexts(page, 'MenuScene')
+    expectAllReadable(fullPage)
+    const boxes = items.map(({ item }) => {
+      // A long name is on two lines in its box.
+      const box = fullPage.find(({ text }) => text.replace('\n', ' ') === item.name)
+      if (!box) throw new Error(`The page does not show ${item.name}`)
+      return box
+    })
+    const boxesEnd = Math.max(...boxes.map(({ right }) => right))
 
-  const left = items.map(({ item, quantity }) => ({ name: item.name, quantity }))
-  // From the last kind back, so that a kind that runs out moves none of the boxes still to click.
-  for (const [index, { item }] of [...items.entries()].reverse()) {
-    await clickMiddle(page, boxes[index])
-    let details: Box[] = []
-    await expect
-      .poll(async () => {
-        details = (await shownTexts(page, 'MenuScene')).filter((text) => text.left > boxesEnd)
-        return details.map(({ text }) => text)
-      }, `the details beside the boxes after a click on ${item.name}`)
-      .toContain(item.name)
-    expectAllReadable(details)
-
-    const presses = [
-      ...(item.useEffect?.type.startsWith('heal') ? ['Use Item'] : []),
-      ...(item.sellPrice > 0 ? ['Drop'] : []),
-    ]
-    for (const press of presses) {
-      await clickMiddle(page, details.find(({ text }) => text === press)!)
-      left[index].quantity -= 1
+    const left = items.map(({ item, quantity }) => ({ name: item.name, quantity }))
+    const middle = Math.ceil(items.length / 2)
+    const mine = [...items.entries()].filter(([index]) => index < middle === (half === 'first'))
+    // From the last kind back, so that a kind that runs out moves none of the boxes still to click.
+    for (const [index, { item }] of mine.reverse()) {
+      await clickMiddle(page, boxes[index])
+      let details: Box[] = []
       await expect
-        .poll(async () => (await bagAndWeapon(page)).bag, `the bag after ${press} on ${item.name}`)
-        .toEqual(
-          left
-            .filter(({ quantity }) => quantity > 0)
-            .map((kind) => `${kind.name} x${kind.quantity}`),
-        )
+        .poll(async () => {
+          details = (await shownTexts(page, 'MenuScene')).filter((text) => text.left > boxesEnd)
+          return details.map(({ text }) => text)
+        }, `the details beside the boxes after a click on ${item.name}`)
+        .toContain(item.name)
+      expectAllReadable(details)
+
+      const presses = [
+        ...(item.useEffect?.type.startsWith('heal') ? ['Use Item'] : []),
+        ...(item.sellPrice > 0 ? ['Drop'] : []),
+      ]
+      for (const press of presses) {
+        await clickMiddle(page, details.find(({ text }) => text === press)!)
+        left[index].quantity -= 1
+        await expect
+          .poll(
+            async () => (await bagAndWeapon(page)).bag,
+            `the bag after ${press} on ${item.name}`,
+          )
+          .toEqual(
+            left
+              .filter(({ quantity }) => quantity > 0)
+              .map((kind) => `${kind.name} x${kind.quantity}`),
+          )
+      }
     }
-  }
-})
+  })
+}
