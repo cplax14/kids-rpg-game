@@ -289,6 +289,9 @@ test('draws a finished quest over the map with whole letters as it grows', async
     expect
       .poll(async () => (await sceneBoxes(page, 'DialogScene')).map(({ text }) => text))
       .toContain(label)
+  await waitForText('Healer')
+  // Shows the greeting at once, which is otherwise typed out letter by letter
+  await page.keyboard.press('Space')
   for (const choice of ['Any quests?', 'Turn in a quest', 'Complete Herbal Helper']) {
     await waitForText(choice)
     await clickText(page, choice, 'DialogScene')
