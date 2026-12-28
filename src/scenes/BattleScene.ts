@@ -51,7 +51,7 @@ import { addToSquad, applyPostBattleBond, isSquadFull } from '../systems/SquadSy
 import { discoverSpecies, discoverMultipleSpecies } from '../systems/BestiarySystem'
 import { getSquadMonsterAction } from '../systems/SquadAI'
 import { playCaptureAnimation } from '../ui/animations/CaptureAnimation'
-import { playBattleEffect } from '../ui/animations/BattleEffects'
+import { playBattleEffect, playKnockout } from '../ui/animations/BattleEffects'
 import { selectBattleEffect } from '../ui/animations/battleEffectPlan'
 import { requiresTargetSelection, getValidTargets } from '../systems/TargetingSystem'
 import type { TargetArea, TargetPosition } from '../ui/hud/TargetSelector'
@@ -855,32 +855,20 @@ export class BattleScene extends Phaser.Scene {
     // Tick cooldowns for this combatant (reduce by 1 turn)
     this.battle = tickCombatantCooldowns(this.battle, current.combatantId)
 
+    const updatedCurrent = this.findCurrentCombatant(current.combatantId)
+    if (updatedCurrent && updatedCurrent.stats.currentHp <= 0) {
+      this.knockOutByPoison(updatedCurrent.combatantId)
+      return
+    }
+
     this.hud.updatePlayerStats(this.battle.playerSquad)
     this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
-    // Recheck after status effects (poison could KO)
-    const postStatusEnd = checkBattleEnd(this.battle)
-    if (postStatusEnd === 'victory') {
-      this.handleVictory()
-      return
-    }
-    if (postStatusEnd === 'defeat') {
-      this.handleDefeat()
-      return
-    }
-
     // Check if sleeping
-    const updatedCurrent = this.findCurrentCombatant(current.combatantId)
     if (updatedCurrent && isSleeping(updatedCurrent)) {
       this.hud.showMessage(`${updatedCurrent.name} is asleep!`).then(() => {
         this.advanceToNextTurn()
       })
-      return
-    }
-
-    // Skip dead combatants
-    if (updatedCurrent && updatedCurrent.stats.currentHp <= 0) {
-      this.advanceToNextTurn()
       return
     }
 
@@ -900,6 +888,20 @@ export class BattleScene extends Phaser.Scene {
       this.hud.hideActiveTurnIndicator()
       this.executeEnemyTurn(current)
     }
+  }
+
+  /**
+   * The name and health bar wait for the picture to go, as after a hit. The next turn's start finds
+   * out whether this ended the fight.
+   */
+  private knockOutByPoison(combatantId: string): void {
+    const sprite = this.findSprite(combatantId)
+    const knockout = sprite ? playKnockout(this, sprite) : Promise.resolve()
+    knockout.then(() => {
+      this.hud.updatePlayerStats(this.battle.playerSquad)
+      this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
+      this.advanceToNextTurn()
+    })
   }
 
   private showActiveTurnIndicatorFor(combatant: BattleCombatant): void {
