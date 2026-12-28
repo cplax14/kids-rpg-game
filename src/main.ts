@@ -42,6 +42,10 @@ const config: Phaser.Types.Core.GameConfig = {
 
 const game = new Phaser.Game(config)
 
+// When a phone turns, Phaser fits the game to the screen's old size and only then measures the new
+// one. If no frame came in between, it finds nothing left to fit, so the game stays the wrong size.
+game.scale.on(Phaser.Scale.Events.ORIENTATION_CHANGE, () => game.scale.refresh())
+
 // Expose game to window for debugging
 ;(window as unknown as { game: Phaser.Game }).game = game
 
