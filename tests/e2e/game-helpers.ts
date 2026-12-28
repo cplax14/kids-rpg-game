@@ -563,9 +563,9 @@ export const menuBoxes = (page: Page): Promise<Box[]> => sceneBoxes(page, 'MenuS
 export const clickMiddle = (page: Page, { left, right, top, bottom }: Area): Promise<void> =>
   clickDrawnCanvas(page, (left + right) / 2, (top + bottom) / 2)
 
-export async function clickText(page: Page, label: string): Promise<void> {
-  const target = (await menuBoxes(page)).find(({ text }) => text === label)
-  if (!target) throw new Error(`The menu does not show ${label}`)
+export async function clickText(page: Page, label: string, scene = 'MenuScene'): Promise<void> {
+  const target = (await sceneBoxes(page, scene)).find(({ text }) => text === label)
+  if (!target) throw new Error(`${scene} does not show ${label}`)
   const canvas = page.locator('canvas')
   const box = (await canvas.boundingBox())!
   await canvas.click({

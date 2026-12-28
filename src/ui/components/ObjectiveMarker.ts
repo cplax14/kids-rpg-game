@@ -43,7 +43,6 @@ export class ObjectiveMarker {
       fontSize: '28px',
     })
     this.arrow.setOrigin(0.5)
-    this.arrow.setResolution(2)
     container.add(this.arrow)
 
     // Glow effect (optional ring)
@@ -96,7 +95,6 @@ export class ObjectiveMarker {
       { fontSize: '16px' },
     )
     sparkle.setOrigin(0.5)
-    sparkle.setResolution(2)
     sparkle.setDepth(DEPTH.UI - 4)
 
     this.scene.tweens.add({
