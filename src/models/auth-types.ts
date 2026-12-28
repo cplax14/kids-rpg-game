@@ -28,14 +28,10 @@ export interface CloudSaveInfo {
   readonly playerLevel: number
   readonly playTime: number
   readonly currentAreaId: string
+  /** When the player made the save, by their own device's clock. */
+  readonly savedAt: string
   readonly createdAt: string
   readonly updatedAt: string
-}
-
-export interface CloudSaveSlotInfo {
-  readonly slotNumber: number
-  readonly exists: boolean
-  readonly info: CloudSaveInfo | null
 }
 
 // ── Sync Types ──

@@ -1,5 +1,20 @@
+import { readFileSync } from 'node:fs'
 import { test, expect, type Page, type Route } from '@playwright/test'
-import { type Box, clickMiddle, menuBoxes, openMenuWith, signIn } from './game-helpers'
+import {
+  type Box,
+  clickMiddle,
+  clickText,
+  menuBoxes,
+  openMenuWith,
+  outside,
+  overlaps,
+  sceneBoxes,
+  signIn,
+  waitForScene,
+} from './game-helpers'
+
+// Starting the game can take over a minute on a busy computer without a graphics card.
+test.slow()
 
 // Intent: pressing Delete on a save in the menu's Save page asks whether to delete it, and Confirm
 // removes that save and leaves the others alone.
@@ -34,12 +49,33 @@ const storedSaves = (page: Page): Promise<Slots> =>
     }),
   )
 
-const shownTexts = async (page: Page): Promise<string[]> =>
-  (await menuBoxes(page)).map(({ text }) => text)
+const shownTexts = async (page: Page, scene = 'MenuScene'): Promise<string[]> =>
+  (await sceneBoxes(page, scene)).map(({ text }) => text)
 
 /** A cloud sync makes several requests, which take longer than the usual 5 seconds on a busy computer. */
-const expectShown = (page: Page, words: string): Promise<void> =>
-  expect.poll(() => shownTexts(page), { timeout: 20000 }).toContain(words)
+const expectShown = (page: Page, words: string, scene?: string): Promise<void> =>
+  expect.poll(() => shownTexts(page, scene), { timeout: 20000 }).toContain(words)
+
+const MARKS = ['Synced', 'Syncing...', 'Sync failed', 'Not synced']
+
+/** The cloud mark inside each slot's row and clear of the row's other texts, or null without one. */
+async function marks(page: Page, scene?: string): Promise<(string | null)[]> {
+  const boxes = await sceneBoxes(page, scene ?? 'MenuScene')
+  return [1, 2, 3].map((slot) => {
+    const label = boxes.find(({ text }) => text === `Slot ${slot}`)
+    const row = boxes.find((box) => box.text === 'click area' && label && !outside(label, box))
+    const texts = boxes.filter((box) => box.text !== 'click area' && row && !outside(box, row))
+    const own = texts.filter(
+      (mark) =>
+        MARKS.includes(mark.text) &&
+        !texts.some((other) => other !== mark && overlaps(mark, other)),
+    )
+    return own.map(({ text }) => text).join() || null
+  })
+}
+
+const expectMarks = (page: Page, expected: (string | null)[], scene?: string): Promise<void> =>
+  expect.poll(() => marks(page, scene), { timeout: 20000 }).toEqual(expected)
 
 /** The first text with these words from the top of a slot down, or anywhere without one. */
 async function find(page: Page, words: string, slot?: number): Promise<Box> {
@@ -92,9 +128,13 @@ test('keeps a press on an open question from the empty slots under it', async ({
   expect(await storedSaves(page)).toEqual([ada, null, null])
 })
 
-/** Signs in to a stand-in cloud, which holds back its answers about one slot until released. */
-async function signInToCloud(page: Page, heldSlot: number) {
+/**
+ * Signs in to a stand-in cloud, which holds back its answers about some slots until released, and
+ * refuses every upload to the slots in `refused`.
+ */
+async function signInToCloud(page: Page, heldSlots: number[] = []) {
   const cloud = new Map<number, unknown>()
+  const refused = new Set<number>()
   let release = () => {}
   const released = new Promise<void>((resolve) => (release = resolve))
   await signIn(page, async (route: Route) => {
@@ -103,7 +143,10 @@ async function signInToCloud(page: Page, heldSlot: number) {
     const row = method === 'POST' && request.postDataJSON()
     const filter = new URL(request.url()).searchParams.get('slot_number')
     const slot = row ? row.slot_number : Number(filter?.replace('eq.', ''))
-    if (slot === heldSlot) await released
+    if (heldSlots.includes(slot)) await released
+    if (method === 'POST' && refused.has(slot)) {
+      return route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
+    }
     if (method === 'POST') cloud.set(slot, row)
     else if (method === 'DELETE') cloud.delete(slot)
     else {
@@ -113,7 +156,7 @@ async function signInToCloud(page: Page, heldSlot: number) {
     }
     return route.fulfill({ status: 204 })
   })
-  return { cloud, release }
+  return { cloud, refused, release }
 }
 
 const slotsIn = (cloud: Map<number, unknown>): number[] => [...cloud.keys()].sort()
@@ -121,7 +164,7 @@ const slotsIn = (cloud: Map<number, unknown>): number[] => [...cloud.keys()].sor
 test('keeps the question open when a cloud sync ends, and deletes the cloud copy too', async ({
   page,
 }) => {
-  const { cloud, release } = await signInToCloud(page, 2)
+  const { cloud, release } = await signInToCloud(page, [2])
   const [, robin, juno] = await openMenuWithSaves(page, ['Ada', 'Robin', 'Juno'])
   // Juno's save is only in the cloud, so the page shows it once its sync has ended
   cloud.set(2, { slot_number: 2, save_data: JSON.parse(juno!) })
@@ -140,7 +183,9 @@ test('keeps the question open when a cloud sync ends, and deletes the cloud copy
 test('deletes a save whose cloud sync is under way, and leaves no cloud mark on the next page', async ({
   page,
 }) => {
-  const { cloud, release } = await signInToCloud(page, 0)
+  const errors: Error[] = []
+  page.on('pageerror', (error) => errors.push(error))
+  const { cloud, release } = await signInToCloud(page, [0, 1])
   const [, robin, juno] = await openMenuWithSaves(page, ['Ada', 'Robin', 'Juno'])
   await press(page, 'Save')
   await press(page, 'Delete', 1)
@@ -153,5 +198,49 @@ test('deletes a save whose cloud sync is under way, and leaves no cloud mark on 
   await deleted
   await expect.poll(() => slotsIn(cloud), { timeout: 20000 }).toEqual([1, 2])
   expect(await storedSaves(page)).toEqual([null, robin, juno])
-  expect(await shownTexts(page)).not.toContain('☁️')
+  expect((await shownTexts(page)).filter((text) => MARKS.includes(text))).toEqual([])
+  expect(errors).toEqual([])
+})
+
+// Intent: after a player saves in the menu's Save page, the words Game saved! show for a moment. For a
+// signed-in player, each save on the Save and Load pages shows its own cloud mark, such as synced or
+// failed, inside its row.
+
+test('shows Game saved! for a moment after a save', async ({ page }) => {
+  await openMenuWithSaves(page, ['Ada', null, null])
+  await press(page, 'Save')
+  await press(page, 'Empty Slot', 2)
+  await expectShown(page, 'Game saved!')
+  await expect.poll(() => shownTexts(page), { timeout: 20000 }).not.toContain('Game saved!')
+})
+
+test('marks each save in its row by how its own cloud copy fares', async ({ page }) => {
+  const { refused, release } = await signInToCloud(page, [1])
+  await openMenuWithSaves(page, ['Ada', 'Robin', null])
+  await press(page, 'Save')
+  await expectMarks(page, ['Synced', 'Syncing...', null])
+  release()
+  await expectMarks(page, ['Synced', 'Synced', null])
+
+  // The cloud still has the older save, which the failed one must not take its mark from
+  refused.add(1)
+  await press(page, 'Robin - Lv.1')
+  await expectShown(page, 'Confirm')
+  await press(page, 'Confirm')
+  await expectShown(page, 'Game saved!')
+  await expectMarks(page, ['Synced', 'Sync failed', null])
+})
+
+test('marks the saves on the Load page', async ({ page }) => {
+  await signInToCloud(page)
+  const stored = JSON.parse(readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'))
+  await page.addInitScript(
+    (save) => localStorage.setItem('kids-rpg:save-slot-player-0', save),
+    stored['kids-rpg:save-slot-0'],
+  )
+  await page.goto('/')
+  await waitForScene(page, 'TitleScene')
+  await expectShown(page, 'Continue', 'TitleScene')
+  await clickText(page, 'Continue', 'TitleScene')
+  await expectMarks(page, ['Synced', null, null], 'TitleScene')
 })

@@ -152,6 +152,7 @@ describe('CloudSaveSystem', () => {
     playerLevel: 10,
     playTime: 7200,
     currentAreaId: 'forest-path',
+    savedAt: '2024-06-15T10:00:00.000Z',
     createdAt: '2024-06-15T10:00:00.000Z',
     updatedAt: '2024-06-15T10:00:00.000Z',
   }
@@ -335,6 +336,15 @@ describe('CloudSaveSystem', () => {
       release()
       await Promise.all([syncing, uploading])
       expect([loadSaveGame(0), row?.save_data]).toEqual([played, played])
+    })
+
+    // Intent: each save's cloud mark says how that save fares in the cloud. A save that reached the cloud
+    // an hour late, as after a failed upload, was in conflict with its own copy from then on.
+    it('finds a save synced when the cloud got it long after it was made', async () => {
+      const save = savedAt('10:00:00.000')
+      saveGame(0, save)
+      row = { ...cloudRow(save), updated_at: '2024-06-15T11:00:00.000Z' }
+      expect(await syncSlot(0)).toEqual({ success: true, action: 'skipped' })
     })
   })
 })
