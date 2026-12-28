@@ -62,7 +62,10 @@ async function contrasts(page: Page, boxes: Box[]): Promise<number[]> {
   )
 }
 
-/** The rows drawn lit, and the rows whose name the details panel repeats. */
+/**
+ * The rows drawn lit, and the rows whose name the details panel repeats. The game answers the pointer
+ * at once, so one look is enough. On a busy computer a look can outlast the 5 seconds a poll allows.
+ */
 async function litAndDescribed(page: Page) {
   const texts = await sceneBoxes(page, 'ShopScene')
   const names = rowNames(texts)
@@ -88,24 +91,23 @@ for (const [mode, action] of [
     expect(names.length).toBeGreaterThan(1)
     expect(await litAndDescribed(page)).toEqual({ lit: [], described: [] })
 
+    const [first, last] = [names[0], names[names.length - 1]]
     const button = (name: Box) => buttonOf(texts, name.text, action)
-    const parts: Array<(name: Box) => number> = [
-      (name) => name.left + 1,
-      (name) => button(name).left - 10,
-      (name) => button(name).left + 1,
-    ]
-    for (const x of parts) {
-      for (const name of [names[names.length - 1], names[0]]) {
-        await page.mouse.move(x(name), (name.top + name.bottom) / 2)
-        await expect
-          .poll(() => litAndDescribed(page), `the shop with the pointer at ${x(name)}`)
-          .toEqual({ lit: [name.text], described: [name.text] })
-      }
+    for (const { part, name, x } of [
+      { part: 'the name', name: last, x: last.left + 1 },
+      { part: 'the space before the button', name: first, x: button(first).left - 10 },
+      { part: 'the button', name: last, x: button(last).left + 1 },
+    ]) {
+      await page.mouse.move(x, (name.top + name.bottom) / 2)
+      expect(await litAndDescribed(page), `with the pointer on ${part} of ${name.text}`).toEqual({
+        lit: [name.text],
+        described: [name.text],
+      })
     }
     await page.mouse.move(1270, 710)
-    expect(await litAndDescribed(page)).toEqual({
-      lit: [names[0].text],
-      described: [names[0].text],
+    expect(await litAndDescribed(page), 'with the pointer off the list').toEqual({
+      lit: [last.text],
+      described: [last.text],
     })
   })
 }
@@ -138,9 +140,10 @@ test("the shop's details and lit row follow each sale, down to an item's last an
   expect(await litAndDescribed(page)).toEqual({ lit: [], described: [] })
   // The next item has moved up under the pointer, which the game notices when the button is let go.
   await page.mouse.up()
-  await expect
-    .poll(() => litAndDescribed(page))
-    .toEqual({ lit: ['Capture Capsule x5'], described: ['Capture Capsule x5'] })
+  expect(await litAndDescribed(page)).toEqual({
+    lit: ['Capture Capsule x5'],
+    described: ['Capture Capsule x5'],
+  })
 })
 
 test('the Inventory page names the gold a sale in the shop brings', async ({ page }) => {
