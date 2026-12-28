@@ -114,7 +114,10 @@ test('takes the hint away from a chest once the hero has opened it', async ({ pa
   expect(await hintsDrawn(page)).toEqual(['chest'])
 
   await page.keyboard.press('KeyE')
-  await expect.poll(() => hintsDrawn(page)).toEqual(['no hint'])
+  await page.waitForFunction(() =>
+    (window as any).game.scene.getScene('WorldScene').interactables.some((it: any) => it.isUsed()),
+  )
+  expect(await hintsDrawn(page)).toEqual(['no hint'])
 })
 
 test('keeps the hint up in frames without a physics step, as on a fast screen', async ({
