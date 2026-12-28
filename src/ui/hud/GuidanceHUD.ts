@@ -108,12 +108,21 @@ export class GuidanceHUD {
     )
     container.add(this.collapseButton)
 
-    // Use scene-level input to handle clicks on the collapse button.
-    // setInteractive() doesn't work correctly inside scrollFactor(0) containers
-    // because Phaser's hit testing converts pointer coords to world space,
-    // but the container renders at a fixed screen position.
-    this.scene.input.on('pointerdown', this.onPointerDown, this)
-    this.scene.input.on('pointermove', this.onPointerMove, this)
+    // On a phone the sign alone is smaller than a fingertip, so the folded panel's right end counts
+    const buttonSize = HUD_HEADER_HEIGHT + HUD_PADDING
+    const buttonArea = this.scene.add
+      .rectangle(HUD_WIDTH - buttonSize, 0, buttonSize, buttonSize)
+      .setOrigin(0)
+      // Phaser looks for clicks by the part's own scroll factor, not by the panel's
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true })
+    buttonArea.on('pointerdown', () => {
+      // The panel can still be clicked while it fades away
+      if (this.isVisible) this.toggleCollapse()
+    })
+    buttonArea.on('pointerover', () => this.collapseButton.setColor('#ffffff'))
+    buttonArea.on('pointerout', () => this.collapseButton.setColor('#90caf9'))
+    container.add(buttonArea)
 
     // Listen for resize
     this.scene.scale.on('resize', () => this.updatePosition())
@@ -145,40 +154,6 @@ export class GuidanceHUD {
     const y = offsetY + HUD_MARGIN
 
     target.setPosition(x, y)
-  }
-
-  private isInCollapseButtonBounds(pointer: Phaser.Input.Pointer): boolean {
-    const { centerX, centerY, zoom } = this.scene.cameras.main
-    // The camera zooms around its middle, so a place in the window goes back around it too
-    const panelX = centerX + (pointer.x - centerX) / zoom - this.container.x
-    const panelY = centerY + (pointer.y - centerY) / zoom - this.container.y
-    // On a phone the sign alone is smaller than a fingertip, so the folded panel's right end counts
-    const buttonSize = HUD_HEADER_HEIGHT + HUD_PADDING
-
-    return (
-      panelX >= HUD_WIDTH - buttonSize &&
-      panelX <= HUD_WIDTH &&
-      panelY >= 0 &&
-      panelY <= buttonSize
-    )
-  }
-
-  private onPointerDown(pointer: Phaser.Input.Pointer): void {
-    if (!this.isVisible) return
-    if (this.isInCollapseButtonBounds(pointer)) {
-      this.toggleCollapse()
-    }
-  }
-
-  private onPointerMove(pointer: Phaser.Input.Pointer): void {
-    if (!this.isVisible) return
-    if (this.isInCollapseButtonBounds(pointer)) {
-      this.scene.game.canvas.style.cursor = 'pointer'
-      this.collapseButton.setColor('#ffffff')
-    } else {
-      this.scene.game.canvas.style.cursor = 'default'
-      this.collapseButton.setColor('#90caf9')
-    }
   }
 
   private toggleCollapse(): void {
@@ -456,10 +431,7 @@ export class GuidanceHUD {
    * Clean up resources.
    */
   destroy(): void {
-    this.scene.input.off('pointerdown', this.onPointerDown, this)
-    this.scene.input.off('pointermove', this.onPointerMove, this)
     this.scene.scale.off('resize', () => this.updatePosition())
-    this.scene.game.canvas.style.cursor = 'default'
     this.strikethroughLines.forEach((line) => line.destroy())
     this.strikethroughLines.clear()
     this.container.destroy()

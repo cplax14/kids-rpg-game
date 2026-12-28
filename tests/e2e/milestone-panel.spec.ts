@@ -16,18 +16,22 @@ interface Panel {
   readonly coversMap: boolean
 }
 
-/** Reads what the panel shows from one drawn frame, once the map has faded in. */
+/**
+ * Reads what the panel shows from one drawn frame, once the map has faded in. A finished step makes
+ * the panel's sheet flash, which lets the map through, so it waits for that to end too.
+ */
 async function readPanel(page: Page): Promise<Panel> {
   return page.evaluate(
     () =>
       new Promise<Panel>((resolve) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { game } = window as any
-        const { cameras, guidanceHUD } = game.scene.getScene('WorldScene')
+        const { cameras, guidanceHUD, tweens } = game.scene.getScene('WorldScene')
         const shown = <T extends { visible: boolean }>(parts: Iterable<T>): T[] =>
           [...parts].filter(({ visible }) => visible)
         const read = (): void => {
           if (cameras.main.fadeEffect.isRunning) return
+          if (tweens.isTweening(guidanceHUD.background)) return
           game.events.off('prerender', read)
           const stepTexts: Phaser.GameObjects.Text[] = shown(guidanceHUD.stepTexts)
           const panel = {
@@ -94,6 +98,7 @@ test('a click on the minus folds the panel and a click on the plus opens it', as
 
 test('a step finished while the panel is folded shows only once it opens', async ({ page }) => {
   await startNewGame(page)
+  await readPanel(page) // The button takes clicks from the first drawn frame on
   await clickSign(page)
   await page.keyboard.press('F5') // Saves, which is one of the steps
   await page.waitForFunction(
