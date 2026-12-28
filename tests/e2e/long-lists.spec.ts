@@ -11,12 +11,15 @@ import {
 
 /**
  * Intent: a player with many kinds of items or gear can see and pick every one in the shop's Sell
- * list and on the menu's Equipment page.
- * Source: a bug where later rows of both lists ran off the bottom of the screen, and the box that
+ * list and on the menu's Equipment and Inventory pages.
+ * Source: a bug where later rows of all three ran off the bottom of the screen, and the box that
  * compares stats covered gear from the sixth row on.
  */
 
-/** Opens a scene with two of every kind the shop buys, up to a full bag, and with every weapon. */
+/**
+ * Opens a scene with every weapon and a bag filled up to its limit, with every kind of item for the
+ * menu and with the kinds the shop buys for the shop.
+ */
 async function openWithFullBag(page: Page, scene: 'ShopScene' | 'MenuScene') {
   await page.goto('/')
   await waitForScene(page, 'TitleScene')
@@ -29,9 +32,10 @@ async function openWithFullBag(page: Page, scene: 'ShopScene' | 'MenuScene') {
     const items: State['inventory']['items'][number]['item'][] = game.cache.json.get('items-data')
     const gear: State['inventory']['equipment'][number][] = game.cache.json.get('equipment-data')
     const state = GameStateManager.createInitialGameState('Hero')
-    const sellable = items
-      .filter(({ sellPrice }) => sellPrice > 0)
+    const bag = items
+      .filter(({ sellPrice }) => scene === 'MenuScene' || sellPrice > 0)
       .slice(0, state.inventory.maxSlots)
+      .map((item) => ({ item, quantity: Math.min(2, item.maxStack) }))
     const weapons = gear.filter(({ slot }) => slot === 'weapon')
     GameStateManager.setGameState(game, {
       ...state,
@@ -42,13 +46,14 @@ async function openWithFullBag(page: Page, scene: 'ShopScene' | 'MenuScene') {
       },
       inventory: {
         ...state.inventory,
-        items: sellable.map((item) => ({ item, quantity: 2 })),
+        items: bag,
         equipment: weapons,
       },
     })
     game.scene.getScene('TitleScene').scene.start(scene, { shopId: 'village-shop', mode: 'sell' })
     return {
-      items: sellable.map(({ name }) => name),
+      items: bag,
+      maxKinds: state.inventory.maxSlots,
       weapons: weapons.map(({ name }) => name),
     }
   }, scene)
@@ -94,11 +99,12 @@ test('the Sell list shows and sells every kind of item in a full bag', async ({ 
   const { items } = await openWithFullBag(page, 'ShopScene')
   expect(items.length).toBeGreaterThan(12)
   const texts = await shownTexts(page, 'ShopScene')
-  const bag = items.map((name) => `${name} x2`)
+  const bag = items.map(({ item }) => `${item.name} x2`)
   expect(texts.map(({ text }) => text)).toEqual(expect.arrayContaining(bag))
   expectAllReadable(texts)
 
-  for (const [index, name] of items.entries()) {
+  for (const [index, { item }] of items.entries()) {
+    const { name } = item
     await clickMiddle(page, buttonOf(texts, `${name} x2`, 'Sell'))
     bag[index] = `${name} x1`
     await expect
@@ -148,3 +154,58 @@ test('the Equipment page shows and equips every weapon, however many there are',
     expect(await listed(), `the list after equipping ${name}`).not.toEqual([])
   }
 })
+
+// In halves that run side by side, since every item together takes most of the time limit on a busy
+// computer.
+for (const half of ['first', 'second']) {
+  test(`the Inventory page shows, uses and drops every kind of item in a full bag, ${half} half`, async ({
+    page,
+  }) => {
+    const { items, maxKinds } = await openWithFullBag(page, 'MenuScene')
+    expect(items).toHaveLength(maxKinds)
+    const fullPage = await shownTexts(page, 'MenuScene')
+    expectAllReadable(fullPage)
+    const boxes = items.map(({ item }) => {
+      // A long name is on two lines in its box.
+      const box = fullPage.find(({ text }) => text.replace('\n', ' ') === item.name)
+      if (!box) throw new Error(`The page does not show ${item.name}`)
+      return box
+    })
+    const boxesEnd = Math.max(...boxes.map(({ right }) => right))
+
+    const left = items.map(({ item, quantity }) => ({ name: item.name, quantity }))
+    const middle = Math.ceil(items.length / 2)
+    const mine = [...items.entries()].filter(([index]) => index < middle === (half === 'first'))
+    // From the last kind back, so that a kind that runs out moves none of the boxes still to click.
+    for (const [index, { item }] of mine.reverse()) {
+      await clickMiddle(page, boxes[index])
+      let details: Box[] = []
+      await expect
+        .poll(async () => {
+          details = (await shownTexts(page, 'MenuScene')).filter((text) => text.left > boxesEnd)
+          return details.map(({ text }) => text)
+        }, `the details beside the boxes after a click on ${item.name}`)
+        .toContain(item.name)
+      expectAllReadable(details)
+
+      const presses = [
+        ...(item.useEffect?.type.startsWith('heal') ? ['Use Item'] : []),
+        ...(item.sellPrice > 0 ? ['Drop'] : []),
+      ]
+      for (const press of presses) {
+        await clickMiddle(page, details.find(({ text }) => text === press)!)
+        left[index].quantity -= 1
+        await expect
+          .poll(
+            async () => (await bagAndWeapon(page)).bag,
+            `the bag after ${press} on ${item.name}`,
+          )
+          .toEqual(
+            left
+              .filter(({ quantity }) => quantity > 0)
+              .map((kind) => `${kind.name} x${kind.quantity}`),
+          )
+      }
+    }
+  })
+}

@@ -5,9 +5,10 @@ import { getGameState, setGameState, updateInventory, updatePlayer } from '../..
 import { useItem, sortInventory, removeItem } from '../../systems/InventorySystem'
 import { useItemOnPlayer } from '../../systems/ItemEffectSystem'
 
-const GRID_COLS = 5
+// Six columns of five rows hold a full bag, and the fifth row ends inside the menu's frame.
+const GRID_COLS = 6
 const CELL_WIDTH = 100
-const CELL_HEIGHT = 90
+const CELL_HEIGHT = 78
 const CELL_GAP = 10
 const PANEL_WIDTH = (CELL_WIDTH + CELL_GAP) * GRID_COLS
 const DETAIL_WIDTH = 380
@@ -244,7 +245,7 @@ export class InventoryPanel {
 
       // Item name (2 lines max)
       const itemName = this.wrapText(slot.item.name, 12)
-      const name = this.scene.add.text(CELL_WIDTH / 2, 32, itemName, {
+      const name = this.scene.add.text(CELL_WIDTH / 2, 24, itemName, {
         ...TEXT_STYLES.BODY,
         fontSize: '12px',
         align: 'center',
