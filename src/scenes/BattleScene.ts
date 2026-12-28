@@ -1829,21 +1829,20 @@ export class BattleScene extends Phaser.Scene {
     this.phase = 'fled'
 
     this.hud.hideCommandMenu()
-    this.hud.showMessage('Got away safely!').then(() => {
-      this.time.delayedCall(500, () => {
-        EventBus.emit(GAME_EVENTS.BATTLE_END, { result: 'fled' })
+    // The message is already up: the action that got the player away showed its own.
+    this.time.delayedCall(500, () => {
+      EventBus.emit(GAME_EVENTS.BATTLE_END, { result: 'fled' })
 
-        this.cameras.main.fadeOut(300)
-        this.cameras.main.once('camerafadeoutcomplete', () => {
-          // Store position before cleanUp() clears it
-          const returnPosition = this.playerPosition ?? undefined
-          this.cleanUp()
-          if (this.exitEarly('fled')) return
-          this.scene.start(SCENE_KEYS.WORLD, {
-            newGame: false,
-            battleResult: 'fled',
-            spawnPosition: returnPosition,
-          })
+      this.cameras.main.fadeOut(300)
+      this.cameras.main.once('camerafadeoutcomplete', () => {
+        // Store position before cleanUp() clears it
+        const returnPosition = this.playerPosition ?? undefined
+        this.cleanUp()
+        if (this.exitEarly('fled')) return
+        this.scene.start(SCENE_KEYS.WORLD, {
+          newGame: false,
+          battleResult: 'fled',
+          spawnPosition: returnPosition,
         })
       })
     })
