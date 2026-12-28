@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import {
   type Box,
+  buttonOf,
   clickMiddle,
   clickText,
   expectAllReadable,
@@ -89,19 +90,6 @@ async function bagAndWeapon(page: Page) {
 
 const shownTexts = async (page: Page, scene: string): Promise<Box[]> =>
   (await sceneBoxes(page, scene)).filter(({ text }) => text !== 'click area')
-
-/** The button nearest to the right of a row's name. */
-function buttonOf(texts: Box[], name: string, button: string): Box {
-  const row = texts.find(({ text }) => text === name)
-  if (!row) throw new Error(`The list does not show ${name}`)
-  const [nearest] = texts
-    .filter(
-      ({ text, left, top, bottom }) =>
-        text === button && left > row.right && top < row.bottom && bottom > row.top,
-    )
-    .sort((a, b) => a.left - b.left)
-  return nearest
-}
 
 // These lists are drawn without a graphics card.
 test.slow()

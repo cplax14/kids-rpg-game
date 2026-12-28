@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { Page, Route, expect } from '@playwright/test'
+import sharp from 'sharp'
 
 /**
  * Helper functions for interacting with the Phaser game in E2E tests
@@ -563,6 +564,19 @@ export const menuBoxes = (page: Page): Promise<Box[]> => sceneBoxes(page, 'MenuS
 export const clickMiddle = (page: Page, { left, right, top, bottom }: Area): Promise<void> =>
   clickDrawnCanvas(page, (left + right) / 2, (top + bottom) / 2)
 
+/** The button nearest to the right of a row's name. */
+export function buttonOf(texts: Box[], name: string, button: string): Box {
+  const row = texts.find(({ text }) => text === name)
+  if (!row) throw new Error(`The list does not show ${name}`)
+  const [nearest] = texts
+    .filter(
+      ({ text, left, top, bottom }) =>
+        text === button && left > row.right && top < row.bottom && bottom > row.top,
+    )
+    .sort((a, b) => a.left - b.left)
+  return nearest
+}
+
 export async function clickText(page: Page, label: string, scene = 'MenuScene'): Promise<void> {
   const target = (await sceneBoxes(page, scene)).find(({ text }) => text === label)
   if (!target) throw new Error(`${scene} does not show ${label}`)
@@ -601,6 +615,30 @@ export async function pictureBoxes(
         })
       }),
     boxes,
+  )
+}
+
+/** WCAG relative luminance of an sRGB color. */
+const luminance = (color: readonly number[]): number => {
+  const [r, g, b] = color.map((value) => {
+    const part = value / 255
+    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/**
+ * WCAG contrast of the clearest pixel of a text with what is behind it, from 1 for none to 21 for
+ * white on black. The picture is cut to the text's box, whose top left corner no letter reaches.
+ */
+export async function contrastIn(picture: Buffer): Promise<number> {
+  const pixels = await sharp(picture).removeAlpha().raw().toBuffer()
+  const lights = Array.from({ length: pixels.length / 3 }, (_, i) =>
+    luminance([...pixels.subarray(i * 3, i * 3 + 3)]),
+  )
+  const [behind] = lights
+  return Math.max(
+    ...lights.map((light) => (Math.max(light, behind) + 0.05) / (Math.min(light, behind) + 0.05)),
   )
 }
 
