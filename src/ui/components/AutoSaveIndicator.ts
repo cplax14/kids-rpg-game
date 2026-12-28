@@ -56,9 +56,6 @@ export class AutoSaveIndicator {
     })
     container.add(text)
 
-    // Listen for resize events
-    this.scene.scale.on('resize', () => this.updatePosition(container), this)
-
     return container
   }
 
@@ -173,7 +170,6 @@ export class AutoSaveIndicator {
    * Clean up resources
    */
   destroy(): void {
-    this.scene.scale.off('resize', () => this.updatePosition(this.container), this)
     if (this.hideTimer) {
       this.hideTimer.remove()
     }

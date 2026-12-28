@@ -348,7 +348,13 @@ export class WorldScene extends Phaser.Scene {
       EventBus.off(GAME_EVENTS.ITEM_ADDED, itemAddedHandler, this)
       EventBus.off(GAME_EVENTS.MONSTER_CAPTURED, monsterCapturedHandler, this)
 
-      // Clean up HUD components
+      // Keys, touches and quest progress come from outside the scene, so a closed map would go on
+      // hearing them
+      this.inputSystem.destroy()
+      if (this.questTrackerHUD) {
+        this.questTrackerHUD.destroy()
+        this.questTrackerHUD = null
+      }
       if (this.guidanceHUD) {
         this.guidanceHUD.destroy()
         this.guidanceHUD = null

@@ -124,9 +124,6 @@ export class GuidanceHUD {
     buttonArea.on('pointerout', () => this.collapseButton.setColor('#90caf9'))
     container.add(buttonArea)
 
-    // Listen for resize
-    this.scene.scale.on('resize', () => this.updatePosition())
-
     return container
   }
 
@@ -138,8 +135,7 @@ export class GuidanceHUD {
     this.background.strokeRoundedRect(0, 0, HUD_WIDTH, height, 10)
   }
 
-  private updatePosition(container?: Phaser.GameObjects.Container): void {
-    const target = container ?? this.container
+  private updatePosition(container: Phaser.GameObjects.Container): void {
     const camera = this.scene.cameras.main
     const zoom = camera.zoom || 1
 
@@ -153,7 +149,7 @@ export class GuidanceHUD {
     const x = offsetX + visibleWidth - HUD_WIDTH - HUD_MARGIN
     const y = offsetY + HUD_MARGIN
 
-    target.setPosition(x, y)
+    container.setPosition(x, y)
   }
 
   private toggleCollapse(): void {
@@ -431,7 +427,6 @@ export class GuidanceHUD {
    * Clean up resources.
    */
   destroy(): void {
-    this.scene.scale.off('resize', () => this.updatePosition())
     this.strikethroughLines.forEach((line) => line.destroy())
     this.strikethroughLines.clear()
     this.container.destroy()

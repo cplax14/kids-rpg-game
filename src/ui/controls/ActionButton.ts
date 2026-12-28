@@ -56,9 +56,6 @@ export class ActionButton {
 
     // Initial position
     this.updatePosition()
-
-    // Listen for resize events
-    scene.scale.on('resize', this.updatePosition, this)
   }
 
   private updatePosition(): void {
@@ -229,7 +226,6 @@ export class ActionButton {
   }
 
   destroy(): void {
-    this.scene.scale.off('resize', this.updatePosition, this)
     this.container.destroy()
   }
 }
