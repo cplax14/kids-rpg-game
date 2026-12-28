@@ -73,7 +73,22 @@ async function readLetters(
         text.setVisible(false)
         family.forEach((part, i) => part.setAlpha(alphas[i]))
 
+        // The camera zooms around its middle
+        const inWindow = (place: number, scroll: number, middle: number): number =>
+          Math.round((place - scroll - middle) * camera.zoom + middle)
+        const bounds = text.getBounds()
+        const [{ scrollFactorX, scrollFactorY }] = family
+        const left = inWindow(bounds.left, camera.scrollX * scrollFactorX, camera.centerX)
+        const top = inWindow(bounds.top, camera.scrollY * scrollFactorY, camera.centerY)
         const { canvas, context } = text
+        const isInWindow =
+          left >= 2 &&
+          top >= 2 &&
+          left + canvas.width <= width - 2 &&
+          top + canvas.height <= height - 2
+
+        // Written with room below, so letters whose lowest row was cut off do not match
+        text.setFixedSize(0, text.height + 8)
         const letters = context.getImageData(0, 0, canvas.width, canvas.height).data
         const isWrittenAt = (left: number, top: number): boolean => {
           for (let i = 0; i < letters.length; i += 4) {
@@ -85,25 +100,11 @@ async function readLetters(
           }
           return true
         }
-        // The camera zooms around its middle
-        const inWindow = (place: number, scroll: number, middle: number): number =>
-          Math.round((place - scroll - middle) * camera.zoom + middle)
-        const bounds = text.getBounds()
-        const [{ scrollFactorX, scrollFactorY }] = family
-        const left = inWindow(bounds.left, camera.scrollX * scrollFactorX, camera.centerX)
-        const top = inWindow(bounds.top, camera.scrollY * scrollFactorY, camera.centerY)
         // Zoomed, rounding to the map's own pixels first moves a text up to 2 on the screen
         const steps = Number.isInteger(camera.zoom) ? [0] : [0, -1, 1, -2, 2]
-        return {
-          text: text.text,
-          left: bounds.left,
-          isInWindow:
-            left >= 2 &&
-            top >= 2 &&
-            left + canvas.width <= width - 2 &&
-            top + canvas.height <= height - 2,
-          isWhole: steps.some((x) => steps.some((y) => isWrittenAt(left + x, top + y))),
-        }
+        const isWhole = steps.some((x) => steps.some((y) => isWrittenAt(left + x, top + y)))
+        text.setFixedSize(0, 0)
+        return { text: text.text, left: bounds.left, isInWindow, isWhole }
       }
 
       shown.forEach((object) => object.setVisible(false))

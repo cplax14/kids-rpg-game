@@ -78,6 +78,21 @@ export function drawWholeLetters(game: Phaser.Game): void {
   })
 }
 
+/**
+ * Phaser makes room for the letters by their reach at the text's own size. Written larger, a g can
+ * reach a row further down than that, and the canvas would cut the row off.
+ */
+function writeText(text: Phaser.GameObjects.Text, scale: number): void {
+  const { context, style } = text
+  const size = parseFloat(String(style.fontSize)) * scale
+  context.font = `${style.fontStyle} ${size}px ${style.fontFamily}`
+  const { actualBoundingBoxDescent } = context.measureText(style.testString + text.text)
+  const { ascent } = style.getTextMetrics()
+  // The canvas drops a part of a row, so the letters get a whole one to spare
+  const descent = (actualBoundingBoxDescent + 1) / scale
+  text.setStyle({ metrics: { ascent, descent, fontSize: ascent + descent }, resolution: scale })
+}
+
 function writeAtScale(objects: Phaser.GameObjects.GameObject[], scale: number): void {
   for (const object of objects) {
     if (object instanceof Phaser.GameObjects.Container) {
@@ -85,7 +100,7 @@ function writeAtScale(objects: Phaser.GameObjects.GameObject[], scale: number): 
     } else if (object instanceof Phaser.GameObjects.Text && object.visible) {
       const shownScale = scale * object.scaleX
       // Phaser divides by the resolution, so it can never be zero
-      if (shownScale > 0 && object.style.resolution !== shownScale) object.setResolution(shownScale)
+      if (shownScale > 0 && object.style.resolution !== shownScale) writeText(object, shownScale)
     }
   }
 }
