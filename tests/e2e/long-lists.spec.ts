@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import {
   type Box,
+  clickMiddle,
   clickText,
   expectAllReadable,
   sceneBoxes,
@@ -85,10 +86,6 @@ function buttonOf(texts: Box[], name: string, button: string): Box {
     .sort((a, b) => a.left - b.left)
   return nearest
 }
-
-/** Playwright's own click waits for several drawn frames, which takes long without a graphics card. */
-const clickMiddle = (page: Page, { left, right, top, bottom }: Box) =>
-  page.mouse.click((left + right) / 2, (top + bottom) / 2)
 
 // These lists are drawn without a graphics card.
 test.slow()

@@ -150,24 +150,6 @@ export class EquipmentPanel {
     name.setOrigin(0.5, 0)
     cardContainer.add(name)
 
-    // Unequip button
-    if (equipped) {
-      const unequipBtn = this.scene.add.text(cardWidth / 2, 52, 'Remove', {
-        ...TEXT_STYLES.SMALL,
-        fontSize: '9px',
-        color: '#ef5350',
-      })
-      unequipBtn.setOrigin(0.5, 0)
-      unequipBtn.setInteractive({ useHandCursor: true })
-      unequipBtn.on('pointerdown', (e: Phaser.Input.Pointer) => {
-        e.event.stopPropagation()
-        this.handleUnequip(slot)
-      })
-      unequipBtn.on('pointerover', () => unequipBtn.setColor('#ff6b6b'))
-      unequipBtn.on('pointerout', () => unequipBtn.setColor('#ef5350'))
-      cardContainer.add(unequipBtn)
-    }
-
     // Click to select
     const hitArea = this.scene.add.rectangle(cardWidth / 2, cardHeight / 2, cardWidth, cardHeight)
     hitArea.setInteractive({ useHandCursor: true })
@@ -195,6 +177,21 @@ export class EquipmentPanel {
       }
     })
     cardContainer.add(hitArea)
+
+    // Above the card's click area, since only the topmost object under the pointer gets a press.
+    if (equipped) {
+      const unequipBtn = this.scene.add.text(cardWidth / 2, 52, 'Remove', {
+        ...TEXT_STYLES.SMALL,
+        fontSize: '9px',
+        color: '#ef5350',
+      })
+      unequipBtn.setOrigin(0.5, 0)
+      unequipBtn.setInteractive({ useHandCursor: true })
+      unequipBtn.on('pointerdown', () => this.handleUnequip(slot))
+      unequipBtn.on('pointerover', () => unequipBtn.setColor('#ff6b6b'))
+      unequipBtn.on('pointerout', () => unequipBtn.setColor('#ef5350'))
+      cardContainer.add(unequipBtn)
+    }
   }
 
   private refreshStats(): void {
@@ -514,6 +511,11 @@ export class EquipmentPanel {
 
     const updatedInventory = { ...state.inventory, equipment: equipInventory }
     setGameState(this.scene, { ...state, player: result.player, inventory: updatedInventory })
+
+    // The piece joins the end of its slot's list, so open that list's last page to show it.
+    this.selectedSlot = slot
+    const inSlot = equipInventory.filter((e) => e.slot === slot)
+    this.gearPage = Math.ceil(inSlot.length / GEAR_PER_PAGE) - 1
     this.refresh()
   }
 
