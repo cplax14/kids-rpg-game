@@ -75,18 +75,6 @@ export function noteTurn(fight: DragonFight, combatantId: string): DragonFight {
   return { ...fight, warning: { ...warning, hadTurn: [...warning.hadTurn, combatantId] } }
 }
 
-/** Moves the aim to another player when the one aimed at is knocked out. */
-export function aimAgain(fight: DragonFight, battle: Battle): DragonFight {
-  const { warning } = fight
-  if (!warning) return fight
-  const alive = living(battle)
-  if (alive.length === 0 || alive.some((p) => p.combatantId === warning.targetId)) return fight
-  return {
-    ...fight,
-    warning: { ...warning, targetId: pick(alive).combatantId, hadTurn: [] },
-  }
-}
-
 export function canDodge(fight: DragonFight, actorId: string): boolean {
   const { warning } = fight
   return warning?.attack === 'power-ball' && !warning.isAnswered && warning.targetId === actorId
@@ -104,7 +92,7 @@ export function hazardsOf(fight: DragonFight): ReadonlyArray<Hazard> {
 export function canStrikeHazards(ability: Ability | null): boolean {
   if (!ability) return true
   const isSingle = ability.targetType === 'single_enemy' || ability.targetType === 'adjacent_enemies'
-  return isSingle && ability.power > 0 && ability.type !== 'healing'
+  return isSingle && ability.power > 0
 }
 
 export interface HazardStrike {
@@ -112,8 +100,6 @@ export interface HazardStrike {
   readonly battle: Battle
   readonly message: string
   readonly isHit: boolean
-  /** What the crashing spikes took from Dark Dragon. */
-  readonly crashDamage: number
 }
 
 /** A player's attack or ability aimed at the spikes or the claw instead of at Dark Dragon. */
@@ -123,7 +109,7 @@ export function strikeHazard(
   action: BattleAction,
   dragonId: string,
 ): HazardStrike {
-  const nothing = { fight, battle, isHit: false, crashDamage: 0 }
+  const nothing = { fight, battle, isHit: false }
   const actor = battle.playerSquad.find((p) => p.combatantId === action.actorId)
   const dragon = battle.enemySquad.find((e) => e.combatantId === dragonId)
   const { warning } = fight
@@ -148,7 +134,6 @@ export function strikeHazard(
       fight: answer(fight),
       battle: paid,
       isHit: true,
-      crashDamage: 0,
       message: `${actor.name} hit the GIANT CLAW and stopped it!`,
     }
   }
@@ -158,7 +143,6 @@ export function strikeHazard(
     fight: answer(fight),
     battle: applyCombatantDamage(paid, dragonId, crashDamage),
     isHit: true,
-    crashDamage,
     message: `The SPIKES crashed and bounced back! Dark Dragon lost ${crashDamage} HP!`,
   }
 }
@@ -185,8 +169,7 @@ export interface DragonTurn {
 }
 
 export function takeDragonTurn(fight: DragonFight, battle: Battle, dragonId: string): DragonTurn {
-  const aimed = aimAgain(fight, battle)
-  const { warning } = aimed
+  const { warning } = fight
   const attack = warning?.attack ?? null
   const ability = attack ? findBigAttack(battle, dragonId, attack) : undefined
   const targetId = warning?.targetId ?? pick(living(battle)).combatantId
@@ -204,7 +187,7 @@ export function takeDragonTurn(fight: DragonFight, battle: Battle, dragonId: str
   if (warning && !warning.isAnswered && !couldAnswer(warning)) {
     return {
       ...turn,
-      fight: aimed,
+      fight,
       battle,
       outcome: 'waiting',
       message: `Dark Dragon is still getting his ${BIG_ATTACKS[warning.attack].name} ready!`,
@@ -215,7 +198,7 @@ export function takeDragonTurn(fight: DragonFight, battle: Battle, dragonId: str
     const spent = spendAbility(battle, dragonId, ability)
     return {
       ...turn,
-      fight: showNext(aimed, spent, dragonId),
+      fight: showNext(fight, spent, dragonId),
       battle: spent,
       outcome: warning.attack === 'power-ball' ? 'dodged' : 'stopped',
       message:
@@ -230,7 +213,7 @@ export function takeDragonTurn(fight: DragonFight, battle: Battle, dragonId: str
   const result = executeAction(battle, action)
   return {
     ...turn,
-    fight: showNext(aimed, result.battle, dragonId),
+    fight: showNext(fight, result.battle, dragonId),
     battle: result.battle,
     outcome: 'attacked',
     result,

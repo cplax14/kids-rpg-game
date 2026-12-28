@@ -58,7 +58,6 @@ import { requiresTargetSelection, getValidTargets } from '../systems/TargetingSy
 import type { TargetArea, TargetPosition } from '../ui/hud/TargetSelector'
 import {
   DARK_DRAGON_BOSS_ID,
-  aimAgain,
   canDodge,
   canStrikeHazards,
   createDragonFight,
@@ -897,7 +896,6 @@ export class BattleScene extends Phaser.Scene {
     this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
     if (this.dragonFight) {
-      this.dragonFight = aimAgain(this.dragonFight, this.battle)
       // A turn slept through still counts, or he would hold his attack for as long as they sleep.
       if (current.isPlayer) this.dragonFight = noteTurn(this.dragonFight, current.combatantId)
       this.showDragonWarning()
@@ -1558,18 +1556,18 @@ export class BattleScene extends Phaser.Scene {
   private executeDragonTurn(dragon: BattleCombatant): void {
     this.time.delayedCall(600, () => {
       if (!this.dragonFight) return
-      const shown = this.dragonFight.warning
       const turn = takeDragonTurn(this.dragonFight, this.battle, dragon.combatantId)
       this.dragonFight = turn.fight
       this.battle = turn.battle
       if (turn.outcome === 'waiting') {
-        this.showDragonWarning()
         this.hud.showMessage(turn.message).then(() => this.advanceToNextTurn())
         return
       }
 
+      // An attack that does no damage missed, so it must not be seen to hit
+      const arrival = turn.outcome === 'attacked' && !turn.result?.damage ? 'missed' : turn.outcome
       const landed = turn.attack
-        ? this.dragonArt!.land(turn.outcome, this.findSprite(turn.targetId))
+        ? this.dragonArt!.land(arrival, this.findSprite(turn.targetId))
         : Promise.resolve()
       const animation = landed.then(() =>
         turn.result && turn.result.damage > 0
@@ -1582,7 +1580,7 @@ export class BattleScene extends Phaser.Scene {
         this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
         const next = this.dragonFight?.warning
-        if (!next || next === shown || checkBattleEnd(this.battle) === 'defeat') {
+        if (!next) {
           this.advanceToNextTurn()
           return
         }
@@ -1621,8 +1619,12 @@ export class BattleScene extends Phaser.Scene {
     this.dragonFight = strike.fight
     this.battle = strike.battle
 
+    const dragon = this.findSprite(dragonId)
+    const isFinished = this.findCurrentCombatant(dragonId)!.stats.currentHp <= 0
     const animation = strike.isHit
-      ? this.dragonArt!.strike(this.findSprite(dragonId))
+      ? this.dragonArt!.strike(dragon).then(() =>
+          isFinished && dragon ? playKnockout(this, dragon) : undefined,
+        )
       : Promise.resolve()
     Promise.all([this.hud.showMessage(strike.message), animation]).then(() => {
       this.hud.updatePlayerStats(this.battle.playerSquad)

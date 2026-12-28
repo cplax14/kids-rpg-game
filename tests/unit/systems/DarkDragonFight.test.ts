@@ -7,7 +7,6 @@ import {
 } from '../../../src/systems/CharacterSystem'
 import { createBattle, createCombatantFromPlayer } from '../../../src/systems/CombatSystem'
 import {
-  aimAgain,
   canDodge,
   canStrikeHazards,
   createDragonFight,
@@ -140,8 +139,11 @@ describe("Dark Dragon's fight", () => {
 
   it('lands on the one it was aimed at when nobody answers', () => {
     for (const attack of ['power-ball', 'spikes', 'giant-claw']) {
+      vi.mocked(Math.random).mockReturnValue(0.5)
       const { fight, battle, dragonId } = until(attack)
       const aimed = battle.playerSquad.findIndex((p) => p.combatantId === fight.warning!.targetId)
+      // A new pick would now fall on someone else, so only the warning's aim finds this one
+      vi.mocked(Math.random).mockReturnValue(aimed === 1 ? 0.1 : 0.5)
 
       const turn = takeDragonTurn(fight, battle, dragonId)
 
@@ -217,22 +219,6 @@ describe("Dark Dragon's fight", () => {
     expect(turn.outcome).toBe('waiting')
     expect(turn.fight.warning?.attack).toBe('giant-claw')
     expect(health(turn.battle)).toEqual(health(battle))
-  })
-
-  it('aims at someone still standing when the one aimed at is knocked out', () => {
-    const { fight, battle } = until('power-ball')
-    const down = fight.warning!.targetId
-    const after: Battle = {
-      ...battle,
-      playerSquad: battle.playerSquad.map((p) =>
-        p.combatantId === down ? { ...p, stats: { ...p.stats, currentHp: 0 } } : p,
-      ),
-    }
-
-    const aimed = aimAgain(fight, after).warning!.targetId
-
-    expect(aimed).not.toBe(down)
-    expect(after.playerSquad.find((p) => p.combatantId === aimed)!.stats.currentHp).toBeGreaterThan(0)
   })
 
   it('lets a single attack hit the spikes or claw, but not one on everyone or a heal', () => {

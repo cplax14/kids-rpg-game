@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { DEPTH, TEXT_STYLES } from '../../config'
+import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
 import type { BigAttack, DragonOutcome } from '../../systems/DarkDragonFight'
 import type { EffectSprite } from './BattleEffects'
 
@@ -33,6 +34,9 @@ const PILL = { x: 565, y: 440 }
 
 const HIGHLIGHT = 0xffd54f
 const OUTLINE = 0x2a0a4a
+
+/** How a big attack ends once it sets off; one that waits has not set off. */
+type Arrival = Exclude<DragonOutcome, 'waiting'> | 'missed'
 
 export interface WarningView {
   readonly attack: BigAttack
@@ -82,24 +86,25 @@ export class DarkDragonArt {
     this.shown = null
   }
 
-  /** The big attack arrives: it hits the one aimed at, or flies past a dodge. */
-  async land(outcome: DragonOutcome, target: EffectSprite | undefined): Promise<void> {
+  /** The big attack arrives: it hits the one aimed at, or flies past on a dodge or a miss. */
+  async land(outcome: Arrival, target: EffectSprite | undefined): Promise<void> {
     const pieces = this.takePieces()
-    if (!target || outcome === 'stopped' || outcome === 'waiting') {
+    if (!target || outcome === 'stopped') {
       pieces.forEach((piece) => piece.destroy())
       return
     }
     if (outcome === 'dodged') {
       this.scene.tweens.add({ targets: target, x: target.x + 60, duration: 250, yoyo: true, hold: 150 })
     }
+    const fliesPast = outcome !== 'attacked'
     await Promise.all(
       pieces.map((piece) =>
         this.tween({
           targets: piece,
-          x: outcome === 'dodged' ? target.x + (target.x - piece.x) * 0.6 : target.x,
-          y: outcome === 'dodged' ? target.y + (target.y - piece.y) * 0.6 : target.y,
+          x: fliesPast ? target.x + (target.x - piece.x) * 0.6 : target.x,
+          y: fliesPast ? target.y + (target.y - piece.y) * 0.6 : target.y,
           scale: 0.6,
-          alpha: outcome === 'dodged' ? 0 : 0.85,
+          alpha: fliesPast ? 0 : 0.85,
           duration: 450,
           ease: 'Quad.easeIn',
         }),
@@ -269,6 +274,7 @@ export class DarkDragonArt {
   }
 
   private burst(at: Spot): void {
+    playSfx(SFX_KEYS.ATTACK_HIT)
     const flash = this.scene.add.graphics({ x: at.x, y: at.y })
     flash.setDepth(DEPTH.ABOVE_PLAYER + 2)
     flash.lineStyle(6, 0xffffff, 1)
