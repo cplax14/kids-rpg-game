@@ -37,7 +37,7 @@ const SHOP_INVENTORIES: Readonly<Record<string, ShopInventory>> = {
       { id: 'wooden-staff', type: 'equipment', buyPrice: 120, sellPrice: 60 },
       { id: 'wooden-bow', type: 'equipment', buyPrice: 150, sellPrice: 75 },
       { id: 'leather-vest', type: 'equipment', buyPrice: 100, sellPrice: 50 },
-      { id: 'leather-cap', type: 'equipment', buyPrice: 80, sellPrice: 40 },
+      { id: 'cloth-cap', type: 'equipment', buyPrice: 80, sellPrice: 40 },
       { id: 'copper-ring', type: 'equipment', buyPrice: 200, sellPrice: 100 },
     ],
     buyMultiplier: 1.0,
