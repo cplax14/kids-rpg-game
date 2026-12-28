@@ -148,21 +148,18 @@ export class GuidanceHUD {
   }
 
   private isInCollapseButtonBounds(pointer: Phaser.Input.Pointer): boolean {
-    const zoom = this.scene.cameras.main.zoom || 1
-    // Convert canvas pointer position to pre-zoom game coordinates
-    // (scrollFactor(0) objects are positioned in pre-zoom space, rendered with zoom applied)
-    const gameX = pointer.x / zoom
-    const gameY = pointer.y / zoom
-
-    const btnLeft = this.container.x + this.collapseButton.x
-    const btnTop = this.container.y + this.collapseButton.y
-    const btnSize = 24
+    const { centerX, centerY, zoom } = this.scene.cameras.main
+    // The camera zooms around its middle, so a place in the window goes back around it too
+    const panelX = centerX + (pointer.x - centerX) / zoom - this.container.x
+    const panelY = centerY + (pointer.y - centerY) / zoom - this.container.y
+    // On a phone the sign alone is smaller than a fingertip, so the folded panel's right end counts
+    const buttonSize = HUD_HEADER_HEIGHT + HUD_PADDING
 
     return (
-      gameX >= btnLeft &&
-      gameX <= btnLeft + btnSize &&
-      gameY >= btnTop &&
-      gameY <= btnTop + btnSize
+      panelX >= HUD_WIDTH - buttonSize &&
+      panelX <= HUD_WIDTH &&
+      panelY >= 0 &&
+      panelY <= buttonSize
     )
   }
 
@@ -335,6 +332,8 @@ export class GuidanceHUD {
     line.lineStyle(1, 0x66bb6a, 0.6)
     const y = text.y + text.height / 2
     line.lineBetween(text.x, y, text.x + text.width, y)
+    // A step can finish while the panel is folded
+    line.setVisible(this.isExpanded)
     this.container.add(line)
     this.strikethroughLines.set(index, line)
   }
