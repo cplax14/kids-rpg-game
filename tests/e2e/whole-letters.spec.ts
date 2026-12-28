@@ -18,7 +18,7 @@ import {
  * bug where the map's zoom of 1.5 drew some strokes of a letter twice as thick as others.
  */
 
-// Drawing without a graphics card never shows the bug, so these tests ask for the real one.
+// Drawing without a graphics card never shows the 16-bit bug, so these tests ask for the real one.
 test.use({
   launchOptions: { args: ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=gl-egl'] },
 })
@@ -51,6 +51,10 @@ async function readLetters(
         (object): object is Phaser.GameObjects.Text =>
           object.type === 'Text' && (!words || words.includes((object as { text?: string }).text!)),
       )
+      const others = game.scene.scenes.filter(
+        ({ sys }) => sys.isVisible() && sys !== children.systems,
+      )
+      others.forEach(({ sys }) => sys.setVisible(false))
       // A fade or shake still running would dim or move the letters.
       camera.resetFX()
 
@@ -105,6 +109,7 @@ async function readLetters(
       shown.forEach((object) => object.setVisible(false))
       const answers = texts.map(read)
       shown.forEach((object) => object.setVisible(true))
+      others.forEach(({ sys }) => sys.setVisible(true))
       return answers
         .filter(({ isInWindow }) => isInWindow)
         .map(({ text, left, isWhole }) => ({ text, left, isWhole }))
@@ -117,16 +122,18 @@ async function readLetters(
 const brokenOnes = (texts: { text: string; isWhole: boolean }[]): string[] =>
   texts.filter(({ isWhole }) => !isWhole).map(({ text }) => text)
 
-test.beforeEach(async ({ page }) => {
+/** For tests of the 16-bit bug. The map's bug shows without a graphics card too. */
+async function skipWithoutGraphicsCard(page: Page): Promise<void> {
   const card = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl')
     const names = gl?.getExtension('WEBGL_debug_renderer_info')
     return gl && names ? String(gl.getParameter(names.UNMASKED_RENDERER_WEBGL)) : 'none'
   })
   test.skip(/none|SwiftShader|llvmpipe/.test(card), `No graphics card to draw with: ${card}`)
-})
+}
 
 test('draws every monster name in battle with whole letters', async ({ page }) => {
+  await skipWithoutGraphicsCard(page)
   await startFullTeamFight(page, 0)
   const monsters: { name: string }[] = JSON.parse(
     readFileSync('public/assets/data/monsters.json', 'utf8'),
@@ -151,6 +158,7 @@ for (const { speciesId, name } of [
   { speciesId: 'umbralsovereign', name: 'Umbral Sovereign' },
 ]) {
   test(`draws ${name} with whole letters under its Bestiary picture`, async ({ page }) => {
+    await skipWithoutGraphicsCard(page)
     await openMenuWith(page, speciesId, 20)
     await clickText(page, 'Bestiary')
     const cell = `${name.slice(0, 7)}...`
@@ -166,6 +174,7 @@ for (const { speciesId, name } of [
 
 /** Opens the menu on its first tab, where the hint and the Close button used to break. */
 async function expectWholeMenu(page: Page, pipeline: string): Promise<void> {
+  await skipWithoutGraphicsCard(page)
   await openMenuWith(page, 'umbralsovereign', 20)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const drawnBy = await page.evaluate(() => (window as any).game.renderer.pipelines.default.name)
@@ -176,9 +185,9 @@ async function expectWholeMenu(page: Page, pipeline: string): Promise<void> {
   expect(brokenOnes(texts)).toEqual([])
 }
 
-/** Reads the map with these texts among those it shows. */
-async function expectWholeMap(page: Page, words: string[]): Promise<void> {
-  const texts = await readLetters(page, 'WorldScene')
+/** Reads the map, or a screen over it, with these texts among those it shows. */
+async function expectWhole(page: Page, scene: string, words: string[]): Promise<void> {
+  const texts = await readLetters(page, scene)
   expect(texts.map(({ text }) => text)).toEqual(expect.arrayContaining(words))
   expect.soft(brokenOnes(texts)).toEqual([])
 }
@@ -222,7 +231,7 @@ async function expectWholeVillage(page: Page, pipeline: string, words: string[])
       },
       { markScale, step },
     )
-    await expectWholeMap(page, [
+    await expectWhole(page, 'WorldScene', [
       'Shopkeeper',
       'Healer',
       'Village Guide',
@@ -255,7 +264,49 @@ test('draws the tip and the new level after a fight with whole letters', async (
   await expect
     .poll(async () => (await sceneBoxes(page, 'WorldScene')).map(({ text }) => text))
     .toEqual(expect.arrayContaining(words))
-  await expectWholeMap(page, words)
+  await expectWhole(page, 'WorldScene', words)
+})
+
+test('draws a finished quest over the map with whole letters as it grows', async ({ page }) => {
+  await startNewGame(page)
+  await page.evaluate(async () => {
+    const questModule = '/src/systems/QuestSystem.ts'
+    const { acceptQuest, getQuest } = await import(questModule)
+    const { GameStateManager } = window.__TEST_EXPORTS__!
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const world = (window as any).game.scene.getScene('WorldScene')
+    const [quest] = acceptQuest(getQuest('herbal-helper'), [])
+    GameStateManager.setGameState(world, {
+      ...GameStateManager.getGameState(world),
+      activeQuests: [{ ...quest, status: 'completed' }],
+    })
+    const giver = getQuest('herbal-helper').turnInNpcId
+    world.handleNpcInteraction(
+      world.npcs.find((npc: { getNpcId(): string }) => npc.getNpcId() === giver),
+    )
+  })
+  const waitForText = (label: string): Promise<void> =>
+    expect
+      .poll(async () => (await sceneBoxes(page, 'DialogScene')).map(({ text }) => text))
+      .toContain(label)
+  for (const choice of ['Any quests?', 'Turn in a quest', 'Complete Herbal Helper']) {
+    await waitForText(choice)
+    await clickText(page, choice, 'DialogScene')
+  }
+  await waitForText('Tap to continue...')
+  await page.keyboard.press('Space')
+  const words = ['QUEST COMPLETE!', '+75 Experience']
+  await waitForText(words[0])
+  await page.evaluate((words) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const dialog = (window as any).game.scene.getScene('DialogScene')
+    dialog.scene.pause()
+    dialog.children.list
+      .flatMap((object: Phaser.GameObjects.Container) => object.list ?? [])
+      .filter(({ text }: { text?: string }) => words.includes(text!))
+      .forEach((text: Phaser.GameObjects.Text) => text.setScale(1.05))
+  }, words)
+  await expectWhole(page, 'DialogScene', words)
 })
 
 test.describe('on a phone', () => {
@@ -274,6 +325,7 @@ test.describe('on a phone', () => {
 test('draws the name of a Monster Lab monster with whole letters in its fight', async ({
   page,
 }) => {
+  await skipWithoutGraphicsCard(page)
   await page.route('**/api/lab/drafts**', (route) =>
     route.fulfill({ json: { entries: [], unreadable: [] } }),
   )
