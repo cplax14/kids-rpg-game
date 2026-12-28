@@ -80,6 +80,8 @@ export class AutoSaveIndicator {
       this.hideTimer.remove()
       this.hideTimer = null
     }
+    // A fade still running from the last save would hide this one
+    this.scene.tweens.killTweensOf(this.container)
 
     // Reset state
     this.container.setAlpha(0)

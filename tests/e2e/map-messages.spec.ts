@@ -315,3 +315,66 @@ test('a chest shows what it held, and then that it is empty', async ({ page }) =
   expectClear(await readWindow(page, ['This chest is empty.'], 'Fire and Water'))
   expect((await mapTexts(page)).filter((text) => text.startsWith('Found: '))).toEqual([])
 })
+
+test('a save made on the way to another area shows once the player is there', async ({ page }) => {
+  await startNewGame(page)
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { player, currentArea } = (window as any).game.scene.getScene('WorldScene')
+    const [{ x, y, width, height }] = currentArea.transitions.map(
+      ({ triggerBounds }: { triggerBounds: object }) => triggerBounds,
+    )
+    player.sprite.body.reset(x + width / 2, y + height / 2)
+  })
+  // The tip a first visit opens
+  expectClear(await readWindow(page, ['Saved!'], 'Exploring New Areas'))
+
+  // What choosing a place at a travel stone does
+  await page.evaluate(async () => {
+    const [bus, names] = ['/src/events/EventBus.ts', '/src/events/GameEvents.ts']
+    const { EventBus } = await import(bus)
+    const { GAME_EVENTS } = await import(names)
+    EventBus.emit(GAME_EVENTS.FAST_TRAVEL_REQUESTED, { targetAreaId: 'sunlit-village' })
+  })
+  expectClear(await readWindow(page, ['Saved!'], 'Sunlit Village'))
+})
+
+test('a save made while the last badge fades shows as long as any other', async ({ page }) => {
+  await startNewGame(page)
+  await page.keyboard.press('F5')
+  // The game stops in the middle of the fade until the key is in
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { game } = window as any
+        const badge = game.scene.getScene('WorldScene').autoSaveIndicator.container
+        let wasFull = false
+        const watch = (): void => {
+          wasFull ||= badge.visible && badge.alpha === 1
+          if (!wasFull || badge.alpha === 1) return
+          game.events.off('poststep', watch)
+          game.loop.sleep()
+          resolve()
+        }
+        game.events.on('poststep', watch)
+      }),
+  )
+  await page.keyboard.press('F5')
+  const badge = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { game } = window as any
+        const { tweens, autoSaveIndicator } = game.scene.getScene('WorldScene')
+        const { container } = autoSaveIndicator
+        // Longer than the fade takes
+        tweens.addCounter({
+          duration: 800,
+          onComplete: () => resolve({ visible: container.visible, alpha: container.alpha }),
+        })
+        game.loop.wake()
+      }),
+  )
+  expect(badge).toEqual({ visible: true, alpha: 1 })
+})

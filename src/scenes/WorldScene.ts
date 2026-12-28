@@ -156,6 +156,8 @@ interface WorldSceneData {
   }
   readonly savedState?: import('../systems/GameStateManager').GameState
   readonly playTime?: number
+  /** Set when the map the player came from saved on the way out, for this one to show it. */
+  readonly justSaved?: boolean
 }
 
 /**
@@ -271,6 +273,7 @@ export class WorldScene extends Phaser.Scene {
 
     // Create auto-save indicator
     this.autoSaveIndicator = new AutoSaveIndicator(this)
+    if (data.justSaved) this.showSavedBadge()
 
     // Create guidance HUD for new player guidance
     this.guidanceHUD = new GuidanceHUD(this)
@@ -1507,8 +1510,8 @@ export class WorldScene extends Phaser.Scene {
     // Note: Tutorial for first area transition is shown in the new scene's create()
     // Don't show tutorials during transition as the scene is about to be destroyed
 
-    // Auto-save on area transition (with visual indicator)
-    this.performAutoSave(true)
+    // This map fades to black at once, so the next one shows the badge
+    const justSaved = this.performAutoSave()
 
     // Fade out and transition to new area
     this.inputSystem.setEnabled(false)
@@ -1530,6 +1533,7 @@ export class WorldScene extends Phaser.Scene {
         spawnPosition: transition.targetPosition,
         playTime: this.getCurrentPlayTime(),
         saveSlot: this.currentSaveSlot,
+        justSaved,
       })
     })
   }
@@ -1686,8 +1690,8 @@ export class WorldScene extends Phaser.Scene {
     // Get spawn position for target area
     const spawnPosition = getFastTravelSpawnPosition(targetAreaId)
 
-    // Auto-save before fast travel (with visual indicator)
-    this.performAutoSave(true)
+    // This map fades to black at once, so the next one shows the badge
+    const justSaved = this.performAutoSave()
 
     // Disable input during transition
     this.inputSystem.setEnabled(false)
@@ -1713,6 +1717,7 @@ export class WorldScene extends Phaser.Scene {
         spawnPosition,
         playTime: this.getCurrentPlayTime(),
         saveSlot: this.currentSaveSlot,
+        justSaved,
       })
     })
   }
@@ -2742,12 +2747,7 @@ export class WorldScene extends Phaser.Scene {
     const success = autoSave(this, this.currentSaveSlot, this.getCurrentPlayTime())
 
     if (success) {
-      if (showIndicator) {
-        this.onceLevelUpsClose(() => {
-          this.autoSaveIndicator?.show()
-          playSfx(SFX_KEYS.MENU_CONFIRM)
-        })
-      }
+      if (showIndicator) this.showSavedBadge()
 
       if (showTutorial) {
         // Show save tutorial after first battle victory
@@ -2761,6 +2761,13 @@ export class WorldScene extends Phaser.Scene {
     }
 
     return success
+  }
+
+  private showSavedBadge(): void {
+    this.onceLevelUpsClose(() => {
+      this.autoSaveIndicator?.show()
+      playSfx(SFX_KEYS.MENU_CONFIRM)
+    })
   }
 
   private showAreaName(name: string): void {
