@@ -49,7 +49,7 @@ function edgesOf(
   }
 }
 
-test("ends the menu's top box inside the menu and closes it from all of the red button", async ({
+test("keeps the menu's top box inside the menu, and closes from the red beside the word Close", async ({
   page,
 }) => {
   await openMenuWith(page, 'toughchunkice', 5)
@@ -73,7 +73,9 @@ test("ends the menu's top box inside the menu and closes it from all of the red 
   expect(Math.abs(off.down), `Close is ${off.down} off the middle`).toBeLessThan(2)
 
   await clickMiddle(page, { ...button, right: button.left + 10, top: button.bottom - 10 })
-  await page.waitForFunction(
-    () => !(window as unknown as { game: Phaser.Game }).game.scene.isActive('MenuScene'),
-  )
+  const isMenuOpen = () =>
+    page.evaluate(() =>
+      (window as unknown as { game: Phaser.Game }).game.scene.isActive('MenuScene'),
+    )
+  await expect.poll(isMenuOpen, 'a press on the red beside the word closes the menu').toBe(false)
 })
