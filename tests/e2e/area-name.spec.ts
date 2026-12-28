@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
-import { enterArea, startNewGame, type Area } from './game-helpers'
+import { clearMonsters, enterArea, startNewGame, type Area } from './game-helpers'
 
 /**
  * Intent: when a player enters an area, its name, such as Sunlit Village, shows at the top of the
@@ -24,20 +24,6 @@ interface ShownName {
   readonly villageGuideTop: number
   /** Solid pixels of the name that the window shows in another color, or not at all. */
   readonly hiddenPixels: number
-}
-
-/** Empties each area of monsters: one that starts on the player opens a fight, which hides the map. */
-async function clearMonsters(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const world = (window as any).game.scene.getScene('WorldScene')
-    const clear = (): void => {
-      world.roamingMonsters.forEach((monster: { destroy: () => void }) => monster.destroy())
-      world.roamingMonsters = []
-    }
-    clear()
-    world.events.on('create', clear)
-  })
 }
 
 /**

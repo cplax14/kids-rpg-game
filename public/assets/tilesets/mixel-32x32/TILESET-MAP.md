@@ -4,7 +4,8 @@
 - **Pack**: Top-Down RPG 32x32 by Mixel v1.4
 - **Author**: Mixel (mixelslime@gmail.com)
 - **License**: Free for video games (personal & commercial)
-- **Size**: 32x32 pixels per tile
+- **Size**: 32x32 pixels per tile. Many pictures cover several tiles, so load each with a frame
+  that holds all of it (see Usage in Phaser)
 - **Format**: PNG with transparent backgrounds
 
 ## Available Tilesets
@@ -91,12 +92,18 @@ Dungeon and structure elements.
 ## Usage in Phaser
 
 ```typescript
-// Load tilesets in PreloaderScene
-this.load.image('tileset-ground', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Ground Tileset.png');
-this.load.image('tileset-trees', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Trees.PNG');
-this.load.image('tileset-bushes', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Bushes.PNG');
-this.load.image('tileset-rocks', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Rocks.PNG');
-this.load.image('tileset-ruins', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Ruins.PNG');
+// Load tilesets in PreloaderScene. A frame smaller than the picture cuts it off in a straight line.
+const load = (key: string, file: string, frameWidth: number, frameHeight: number) =>
+  this.load.spritesheet(key, `assets/tilesets/mixel-32x32/Topdown RPG 32x32 - ${file}`, { frameWidth, frameHeight });
+
+load('tileset-ground', 'Ground Tileset.png', 32, 32);
+load('tileset-trees-large', 'Trees.PNG', 96, 128); // frames 0-2
+load('tileset-trees-small', 'Trees.PNG', 32, 64); // frames 9-11
+load('tileset-bushes', 'Bushes.PNG', 32, 32); // frames 9-11
+load('tileset-rocks', 'Rocks.PNG', 32, 32); // frames 8-11 and 20-23
+load('tileset-rocks-large', 'Rocks.PNG', 64, 64); // frames 0-1
+load('tileset-stumps', 'Tree Stumps and Logs.png', 64, 64); // frames 0-1
+load('tileset-ruins', 'Ruins.PNG', 32, 32);
 
 // For Tiled map editor integration
 // Export as embedded tileset or reference external PNG

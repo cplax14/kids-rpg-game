@@ -19,6 +19,7 @@ export class PreloaderScene extends Phaser.Scene {
 
   create(): void {
     this.loadingComplete = true
+    this.keepSheetNeighborsOut()
     this.createPlayerAnimations()
     this.createNPCAnimations()
     createBattleFxAnims(this)
@@ -311,16 +312,15 @@ export class PreloaderScene extends Phaser.Scene {
       frameWidth: 32,
       frameHeight: 32,
     })
-    // Load trees at 32x32 for small elements (shadows, leaves)
-    this.load.spritesheet('tileset-trees', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Trees.PNG', {
-      frameWidth: 32,
-      frameHeight: 32,
-    })
-    // Load trees at 64x96 for full tree sprites (2 tiles wide, 3 tiles tall)
-    // The tileset is 384x320, so 64x96 gives us 6 columns x 3 rows of full trees
+    // The tree, rock and stump sheets hold pictures of several sizes, so each size is loaded with its
+    // own frame size. A smaller frame cuts the picture off in a straight line.
     this.load.spritesheet('tileset-trees-large', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Trees.PNG', {
-      frameWidth: 64,
-      frameHeight: 96,
+      frameWidth: 96,
+      frameHeight: 128,
+    })
+    this.load.spritesheet('tileset-trees-small', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Trees.PNG', {
+      frameWidth: 32,
+      frameHeight: 64,
     })
     this.load.spritesheet('tileset-bushes', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Bushes.PNG', {
       frameWidth: 32,
@@ -330,13 +330,17 @@ export class PreloaderScene extends Phaser.Scene {
       frameWidth: 32,
       frameHeight: 32,
     })
+    this.load.spritesheet('tileset-rocks-large', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Rocks.PNG', {
+      frameWidth: 64,
+      frameHeight: 64,
+    })
     this.load.spritesheet('tileset-mushrooms', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Mushrooms.png', {
       frameWidth: 32,
       frameHeight: 32,
     })
     this.load.spritesheet('tileset-stumps', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Tree Stumps and Logs.png', {
-      frameWidth: 32,
-      frameHeight: 32,
+      frameWidth: 64,
+      frameHeight: 64,
     })
     this.load.spritesheet('tileset-nature', 'assets/tilesets/mixel-32x32/Topdown RPG 32x32 - Nature Details.png', {
       frameWidth: 32,
@@ -420,6 +424,30 @@ export class PreloaderScene extends Phaser.Scene {
     this.load.audio('door-open', 'assets/audio/sfx/door-open.ogg')
     this.load.audio('item-pickup', 'assets/audio/sfx/item-pickup.ogg')
     this.load.audio('coin', 'assets/audio/sfx/coin.ogg')
+  }
+
+  /**
+   * When a picture's edge falls exactly on the middle of a screen pixel, WebGL draws the sheet's next row or
+   * column as well, and there it can be a piece of another picture. The map's 1.5 zoom makes that common, so
+   * each frame is read from a hundredth of a pixel inside its own edges.
+   */
+  private keepSheetNeighborsOut(): void {
+    const sheets = this.textures.getTextureKeys().filter((key) => key.startsWith('tileset-'))
+    const frames = sheets.flatMap(
+      (key): Phaser.Textures.Frame[] => Object.values(this.textures.get(key).frames),
+    )
+    for (const frame of frames) {
+      const insetX = 0.01 / frame.source.width
+      const insetY = 0.01 / frame.source.height
+      frame.setUVs(
+        frame.cutWidth,
+        frame.cutHeight,
+        frame.u0 + insetX,
+        frame.v0 + insetY,
+        frame.u1 - insetX,
+        frame.v1 - insetY,
+      )
+    }
   }
 
   private createPlayerAnimations(): void {
