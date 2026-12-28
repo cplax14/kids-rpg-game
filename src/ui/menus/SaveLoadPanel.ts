@@ -350,13 +350,13 @@ export class SaveLoadPanel {
   }
 
   private confirmOverwrite(slot: number): void {
-    this.showConfirmDialog('Overwrite existing save?', () => {
+    this.showConfirmDialog(`Overwrite the save in slot ${slot + 1}?`, () => {
       this.saveToSlot(slot)
     })
   }
 
   private confirmDelete(slot: number): void {
-    this.showConfirmDialog('Delete this save?', async () => {
+    this.showConfirmDialog(`Delete the save in slot ${slot + 1}?`, async () => {
       deleteSave(slot)
 
       // Also delete cloud save if authenticated

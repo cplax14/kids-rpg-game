@@ -4,9 +4,6 @@ import { type Box, clickMiddle, menuBoxes, openMenuWith, signIn } from './game-h
 // Intent: pressing Delete on a save in the menu's Save page asks whether to delete it, and Confirm
 // removes that save and leaves the others alone.
 
-const DELETE = 'Delete this save?'
-const OVERWRITE = 'Overwrite existing save?'
-
 type Slots = (string | null)[]
 
 /** Opens the menu with these players' saves in the three slots, and answers each save as stored. */
@@ -62,7 +59,7 @@ test('deletes the save whose Delete is pressed and leaves the others alone', asy
   const [ada, robin, juno] = await openMenuWithSaves(page, ['Ada', 'Robin', 'Juno'])
   await press(page, 'Save')
   await press(page, 'Delete', 2)
-  await expectShown(page, DELETE)
+  await expectShown(page, 'Delete the save in slot 2?')
   expect(await storedSaves(page), 'before Confirm').toEqual([ada, robin, juno])
   await press(page, 'Confirm')
   await expectShown(page, 'Empty Slot')
@@ -73,7 +70,7 @@ test('keeps a double click on Confirm from saving into an empty slot', async ({ 
   const [, , juno] = await openMenuWithSaves(page, ['Ada', null, 'Juno'])
   await press(page, 'Save')
   await press(page, 'Delete', 1)
-  await expectShown(page, DELETE)
+  await expectShown(page, 'Delete the save in slot 1?')
   const confirm = await find(page, 'Confirm')
   await clickMiddle(page, confirm)
   await clickMiddle(page, confirm)
@@ -83,14 +80,15 @@ test('keeps a double click on Confirm from saving into an empty slot', async ({ 
 test('keeps a press on an open question from the empty slots under it', async ({ page }) => {
   const [ada] = await openMenuWithSaves(page, ['Ada', null, null])
   await press(page, 'Save')
+  const words = 'Overwrite the save in slot 1?'
   await press(page, 'Ada - Lv.1')
-  await expectShown(page, OVERWRITE)
+  await expectShown(page, words)
 
-  const question = await find(page, OVERWRITE)
+  const question = await find(page, words)
   const { top } = await find(page, 'Confirm')
   await clickMiddle(page, { ...question, top: question.bottom, bottom: top })
   await press(page, 'Empty Slot', 2)
-  expect(await shownTexts(page)).toContain(OVERWRITE)
+  expect(await shownTexts(page)).toContain(words)
   expect(await storedSaves(page)).toEqual([ada, null, null])
 })
 
@@ -121,7 +119,7 @@ test('keeps the question open when a cloud sync ends, and deletes the cloud copy
   await page.evaluate(() => window.__TEST_EXPORTS__!.SaveSystem.deleteSave(2))
   await press(page, 'Save')
   await press(page, 'Delete', 1)
-  await expectShown(page, DELETE)
+  await expectShown(page, 'Delete the save in slot 1?')
   endSync()
   await expectShown(page, 'Juno - Lv.1')
   await press(page, 'Confirm')
