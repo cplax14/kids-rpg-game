@@ -158,6 +158,13 @@ interface WorldSceneData {
   readonly playTime?: number
 }
 
+/**
+ * Middles of the message rows, in window pixels. They sit under the Saved! badge and between a
+ * phone's touch buttons, above the strip its browser can cover. 30 pixels of rise keep them clear.
+ */
+const MESSAGE_ROWS = { upper: 591, lower: 630 } as const
+type MessageRow = keyof typeof MESSAGE_ROWS
+
 export class WorldScene extends Phaser.Scene {
   private player!: Player
   private inputSystem!: InputSystem
@@ -190,6 +197,8 @@ export class WorldScene extends Phaser.Scene {
   private guidanceHUD: GuidanceHUD | null = null
   private objectiveMarker: ObjectiveMarker | null = null
   private tutorialActive: boolean = false
+  private levelUpsClosed: Promise<unknown> = Promise.resolve()
+  private readonly rowMessages = new Map<MessageRow, Phaser.GameObjects.Text>()
 
   constructor() {
     super({ key: SCENE_KEYS.WORLD })
@@ -199,6 +208,7 @@ export class WorldScene extends Phaser.Scene {
     // Reset transition flags on scene create
     this.transitionInProgress = false
     this.bossEncounterInProgress = false
+    this.levelUpsClosed = Promise.resolve()
 
     this.cameras.main.fadeIn(500, 0, 0, 0)
     writeTextsAtShownSize(this)
@@ -1819,37 +1829,14 @@ export class WorldScene extends Phaser.Scene {
 
     setGameState(this, newState)
 
-    // Show reward notification
-    const text = this.add.text(
-      GAME_WIDTH / 2,
-      GAME_HEIGHT - 60,
+    this.showMessage(
       `Boss defeated! +${rewards.experience} XP  +${rewards.gold} Gold  +${rewards.stardust} Stardust`,
-      {
-        ...TEXT_STYLES.BODY,
-        fontSize: '18px',
-        color: '#ff9800',
-        stroke: '#000000',
-        strokeThickness: 3,
-      },
+      { row: 'upper', fontSize: '18px', color: '#ff9800' },
     )
-    text.setOrigin(0.5)
-    text.setScrollFactor(0)
-    text.setDepth(DEPTH.UI)
-
-    this.tweens.add({
-      targets: text,
-      alpha: 0,
-      y: GAME_HEIGHT - 90,
-      duration: 3000,
-      ease: 'Power2',
-      onComplete: () => text.destroy(),
-    })
 
     // Show enhanced player level-up display if applicable
     if (playerXpResult.didLevelUp) {
-      this.time.delayedCall(1000, () => {
-        this.showPlayerLevelUpDisplay(playerXpResult)
-      })
+      this.showPlayerLevelUpDisplay(playerXpResult, 1000)
     }
   }
 
@@ -1877,26 +1864,52 @@ export class WorldScene extends Phaser.Scene {
     })
   }
 
-  private showMessage(message: string): void {
-    const text = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT - 60, message, {
-      ...TEXT_STYLES.BODY,
-      fontSize: '16px',
-      color: '#ffd54f',
-      stroke: '#000000',
-      strokeThickness: 3,
-    })
-    text.setOrigin(0.5)
-    text.setScrollFactor(0)
-    text.setDepth(DEPTH.UI)
+  /** Shows a line at the bottom middle of the window for three seconds, in place of its row's last. */
+  private showMessage(
+    message: string,
+    {
+      row = 'lower',
+      fontSize = '16px',
+      color = '#ffd54f',
+    }: { row?: MessageRow; fontSize?: string; color?: string } = {},
+  ): void {
+    this.onceLevelUpsClose(() => {
+      const { centerX, centerY, zoom } = this.cameras.main
+      const y = centerY + (MESSAGE_ROWS[row] - centerY) / zoom
+      const text = this.add.text(centerX, y, message, {
+        ...TEXT_STYLES.BODY,
+        fontSize,
+        color,
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      text.setOrigin(0.5)
+      text.setScrollFactor(0)
+      // Above the tip a first save opens, whose dark sheet hides the line
+      text.setDepth(DEPTH.OVERLAY + 60)
 
-    this.tweens.add({
-      targets: text,
-      alpha: 0,
-      y: GAME_HEIGHT - 90,
-      duration: 2500,
-      ease: 'Power2',
-      onComplete: () => text.destroy(),
+      this.rowMessages.get(row)?.destroy()
+      this.rowMessages.set(row, text)
+
+      // Fading from the start, a line would be half gone when the map has faded in after a fight
+      this.tweens.add({
+        targets: text,
+        alpha: 0,
+        y: y - 30 / zoom,
+        delay: 2500,
+        duration: 500,
+        ease: 'Power2',
+        onComplete: () => text.destroy(),
+      })
     })
+  }
+
+  /** Calls back once no level up is open or on its way, since it covers the whole map. */
+  private async onceLevelUpsClose(show: () => void): Promise<void> {
+    // The boss's message comes first, and the fight's own rewards can then still bring a level up
+    await Promise.resolve()
+    await this.levelUpsClosed
+    show()
   }
 
   private loadGameData(): void {
@@ -2419,38 +2432,12 @@ export class WorldScene extends Phaser.Scene {
 
     setGameState(this, state)
 
-    // Show reward notification
     const stardustMsg = rewards.stardust > 0 ? `  +${rewards.stardust} Stardust` : ''
-    const text = this.add.text(
-      GAME_WIDTH / 2,
-      GAME_HEIGHT - 40,
-      `+${rewards.experience} XP  +${rewards.gold} Gold${stardustMsg}`,
-      {
-        ...TEXT_STYLES.BODY,
-        fontSize: '16px',
-        color: '#ffd54f',
-        stroke: '#000000',
-        strokeThickness: 3,
-      },
-    )
-    text.setOrigin(0.5)
-    text.setScrollFactor(0)
-    text.setDepth(DEPTH.UI)
-
-    this.tweens.add({
-      targets: text,
-      alpha: 0,
-      y: GAME_HEIGHT - 70,
-      duration: 2500,
-      ease: 'Power2',
-      onComplete: () => text.destroy(),
-    })
+    this.showMessage(`+${rewards.experience} XP  +${rewards.gold} Gold${stardustMsg}`)
 
     // Show enhanced player level-up display if player leveled up
     if (playerXpResult.didLevelUp) {
-      this.time.delayedCall(500, () => {
-        this.showPlayerLevelUpDisplay(playerXpResult)
-      })
+      this.showPlayerLevelUpDisplay(playerXpResult, 500)
     }
 
     // Show level-up notifications for monsters (after player display dismisses or immediately if no player level-up)
@@ -2508,25 +2495,28 @@ export class WorldScene extends Phaser.Scene {
     })
   }
 
-  private showPlayerLevelUpDisplay(levelUpResult: PlayerLevelUpResult): void {
+  private showPlayerLevelUpDisplay(levelUpResult: PlayerLevelUpResult, delay: number): void {
     const { previousLevel, newLevel, statChanges, newAbilities } = levelUpResult
-    const state = getGameState(this)
-    const abilitiesData = this.cache.json.get('abilities-data') as Ability[] | undefined
+    const closed = new Promise<void>((resolve) => {
+      this.time.delayedCall(delay, () => {
+        const state = getGameState(this)
+        const abilitiesData = this.cache.json.get('abilities-data') as Ability[] | undefined
 
-    new LevelUpCelebration(
-      this,
-      {
-        playerName: state.player.name,
-        previousLevel,
-        newLevel,
-        statChanges,
-        newAbilities,
-        abilitiesData,
-      },
-      () => {
-        // Celebration dismissed - resume normal gameplay
-      },
-    )
+        new LevelUpCelebration(
+          this,
+          {
+            playerName: state.player.name,
+            previousLevel,
+            newLevel,
+            statChanges,
+            newAbilities,
+            abilitiesData,
+          },
+          resolve,
+        )
+      })
+    })
+    this.levelUpsClosed = Promise.all([this.levelUpsClosed, closed])
   }
 
   private applyLoot(loot: ReadonlyArray<ItemDrop>): void {
@@ -2752,9 +2742,11 @@ export class WorldScene extends Phaser.Scene {
     const success = autoSave(this, this.currentSaveSlot, this.getCurrentPlayTime())
 
     if (success) {
-      if (showIndicator && this.autoSaveIndicator) {
-        this.autoSaveIndicator.show()
-        playSfx(SFX_KEYS.MENU_CONFIRM)
+      if (showIndicator) {
+        this.onceLevelUpsClose(() => {
+          this.autoSaveIndicator?.show()
+          playSfx(SFX_KEYS.MENU_CONFIRM)
+        })
       }
 
       if (showTutorial) {
