@@ -535,7 +535,9 @@ export class DialogScene extends Phaser.Scene {
       // Add item rewards
       let inventory = state.inventory
       for (const reward of quest.rewards.items) {
-        const newInv = addItem(inventory, reward.itemId, reward.quantity)
+        const newInv = addItem(inventory, reward.itemId, reward.quantity, {
+          pastMaxStack: true,
+        })
         if (newInv) inventory = newInv
       }
 

@@ -95,25 +95,25 @@
   {
     "questId": "monster-friendship",
     "name": "Monster Friendship",
-    "description": "The monster breeder wants to teach you about bonding with monsters. Visit her to learn the basics of monster friendship and breeding.",
+    "description": "The Evolution Sage wants to teach you about bonding with monsters. Visit her to learn the basics of monster friendship and evolution.",
     "giverNpcId": "guide",
-    "turnInNpcId": "breeder",
+    "turnInNpcId": "evolution-sage",
     "recommendedLevel": 1,
     "objectives": [
       {
         "objectiveId": "talk-breeder",
         "type": "talk",
-        "targetId": "breeder",
-        "targetName": "Monster Breeder",
+        "targetId": "evolution-sage",
+        "targetName": "Evolution Sage",
         "requiredCount": 1,
-        "description": "Talk to the Monster Breeder"
+        "description": "Talk to the Evolution Sage"
       }
     ],
     "rewards": {
       "experience": 25,
       "gold": 10,
       "items": [
-        { "itemId": "breeding-charm", "quantity": 1 }
+        { "itemId": "stardust-charm", "quantity": 1 }
       ],
       "equipmentId": null
     },
@@ -121,7 +121,7 @@
     "rewardEquipmentSlots": [],
     "prerequisiteQuestIds": [],
     "isRepeatable": false,
-    "celebrationMessage": "I'm so glad you came! Here's a breeding charm to help you on your journey. Come back when you're ready to breed monsters!"
+    "celebrationMessage": "I'm so glad you came! Here's a Stardust Charm to help you on your journey. Come back when you're ready to evolve a monster!"
   },
   {
     "questId": "guardians-challenge",
@@ -216,7 +216,7 @@
       "experience": 200,
       "gold": 120,
       "items": [
-        { "itemId": "capture-capsule-super", "quantity": 3 }
+        { "itemId": "super-capsule", "quantity": 3 }
       ],
       "equipmentId": null
     },

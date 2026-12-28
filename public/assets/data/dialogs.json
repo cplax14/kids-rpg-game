@@ -279,7 +279,7 @@
       {
         "nodeId": "quest-friendship-offer",
         "speaker": "Village Guide",
-        "text": "Have you met our Monster Breeder? She's an expert on monster bonding and breeding. You should go talk to her!",
+        "text": "Have you met our Evolution Sage? She's an expert on monster bonding and evolution. You should go talk to her!",
         "choices": [
           { "text": "I'll visit her!", "nextNodeId": "quest-friendship-accept", "action": "accept_quest", "actionData": "monster-friendship" },
           { "text": "Not right now", "nextNodeId": "quest-hub" }

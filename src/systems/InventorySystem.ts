@@ -49,10 +49,19 @@ export function canAddItem(inventory: Inventory, itemId: string, quantity: numbe
 
 // ── Inventory Mutations (Immutable) ──
 
+interface AddItemOptions {
+  /**
+   * For a reward the player cannot come back for, such as an opened chest's or a finished quest's:
+   * refusing it at a full stack would lose it.
+   */
+  readonly pastMaxStack?: boolean
+}
+
 export function addItem(
   inventory: Inventory,
   itemId: string,
   quantity: number,
+  { pastMaxStack = false }: AddItemOptions = {},
 ): Inventory | null {
   const item = getItem(itemId)
   if (!item) return null
@@ -65,7 +74,7 @@ export function addItem(
     if (!existing.item.stackable) return null
 
     const newQuantity = existing.quantity + quantity
-    if (newQuantity > existing.item.maxStack) return null
+    if (newQuantity > existing.item.maxStack && !pastMaxStack) return null
 
     const updatedSlot: InventorySlot = { item: existing.item, quantity: newQuantity }
     const updatedItems = inventory.items.map((s, i) => (i === existingIndex ? updatedSlot : s))
@@ -75,7 +84,7 @@ export function addItem(
   }
 
   if (inventory.items.length >= inventory.maxSlots) return null
-  if (quantity > item.maxStack) return null
+  if (quantity > item.maxStack && !pastMaxStack) return null
 
   const newSlot: InventorySlot = { item, quantity }
 

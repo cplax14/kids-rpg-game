@@ -409,7 +409,7 @@
         "contents": {
           "items": [
             { "itemId": "ether-large", "quantity": 2 },
-            { "itemId": "revive", "quantity": 2 }
+            { "itemId": "potion-full", "quantity": 2 }
           ],
           "gold": 550
         }
@@ -532,7 +532,7 @@
         "contents": {
           "items": [
             { "itemId": "ether-large", "quantity": 3 },
-            { "itemId": "revive", "quantity": 3 }
+            { "itemId": "potion-full", "quantity": 3 }
           ],
           "gold": 700
         }
