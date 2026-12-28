@@ -63,6 +63,7 @@ import {
 } from '../systems/GameStateManager'
 import { createSquadCombatants } from '../systems/SquadSystem'
 import { discoverMultipleSpecies } from '../systems/BestiarySystem'
+import { addFightFinds } from '../systems/FightFindsSystem'
 import { addItem, getItem, loadItemData, getItemQuantity } from '../systems/InventorySystem'
 import { loadEquipmentData } from '../systems/EquipmentSystem'
 import { loadDialogData } from '../systems/DialogSystem'
@@ -248,6 +249,12 @@ export class WorldScene extends Phaser.Scene {
       this.applyBossRewards(data.bossDefeated, data.bossRewards)
     }
 
+    // Before the area is drawn and the battle rewards save the game, so that the quest list, the
+    // villagers' markers and the save all have the finds.
+    if (data.loot && data.loot.length > 0) {
+      setGameState(this, addFightFinds(getGameState(this), data.loot))
+    }
+
     // Determine which area to load
     const gameState = getGameState(this)
     this.currentAreaId = data.areaId ?? gameState.currentAreaId ?? 'sunlit-village'
@@ -290,11 +297,6 @@ export class WorldScene extends Phaser.Scene {
       this.time.delayedCall(100, () => {
         this.updateGuidance()
       })
-    }
-
-    // Apply loot from battle
-    if (data.loot && data.loot.length > 0) {
-      this.applyLoot(data.loot)
     }
 
     // Play area music
@@ -1822,15 +1824,7 @@ export class WorldScene extends Phaser.Scene {
     updatedPlayer = updatePlayerStardust(updatedPlayer, rewards.stardust)
     let newState = updatePlayer(state, updatedPlayer)
 
-    // Add items
-    let inventory = newState.inventory
-    for (const drop of rewards.items) {
-      const result = addItem(inventory, drop.itemId, drop.quantity)
-      if (result) {
-        inventory = result
-      }
-    }
-    newState = updateInventory(newState, inventory)
+    newState = addFightFinds(newState, rewards.items)
 
     setGameState(this, newState)
 
@@ -2522,20 +2516,6 @@ export class WorldScene extends Phaser.Scene {
       })
     })
     this.levelUpsClosed = Promise.all([this.levelUpsClosed, closed])
-  }
-
-  private applyLoot(loot: ReadonlyArray<ItemDrop>): void {
-    const state = getGameState(this)
-    let inventory = state.inventory
-
-    for (const drop of loot) {
-      const result = addItem(inventory, drop.itemId, drop.quantity)
-      if (result) {
-        inventory = result
-      }
-    }
-
-    setGameState(this, updateInventory(state, inventory))
   }
 
   private createNPCs(): void {
