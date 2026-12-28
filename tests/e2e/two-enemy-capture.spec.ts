@@ -20,6 +20,10 @@ import {
  * Intent: when a monster is caught or knocked out, everyone still in the fight keeps
  * their turn that round.
  * Source: a bug where the next in line was skipped when the one who left had already acted.
+ *
+ * Intent: a monster that poison knocks out leaves the screen the way one knocked out by a hit
+ * does, before the fight goes on or ends.
+ * Source: a bug where its name and health bar went and its picture stayed.
  */
 
 interface Enemy {
@@ -108,6 +112,7 @@ interface Drawn {
 /**
  * The monster pictures, names and health figures drawn on the enemies' side, left to right.
  * Read from what the scene draws: the fight's list of enemies can be right while the screen is not.
+ * The smoke of a knockout is still clearing as the next turn starts, so effects are left out.
  */
 async function drawnEnemies(page: Page): Promise<{ pictures: Drawn[]; labels: Drawn[] }> {
   return page.evaluate(() => {
@@ -118,6 +123,7 @@ async function drawnEnemies(page: Page): Promise<{ pictures: Drawn[]; labels: Dr
       objects
         .filter((o) => o.type === type && o.visible && o.alpha > 0 && o.x < 640)
         .map((o) => ({ text: type === 'Text' ? o.text : o.texture.key, x: Math.round(o.x) }))
+        .filter(({ text }) => !text.startsWith('battle-fx-'))
         .sort((a, b) => a.x - b.x)
     return {
       pictures: shown(children.list, 'Sprite'),
@@ -300,5 +306,41 @@ test.describe('After the fastest fighter leaves, the others keep their turns', (
     await startFight(page, [{ ...FASTEST, poisoned: true }, SLOWEST])
 
     expect(await saidBeforeHeroTurn(page)).toBe('A wild monster appeared!')
+  })
+})
+
+test.describe('When poison knocks a monster out as its turn starts', () => {
+  const POISONED = { speciesId: 'fireimp', level: 6, health: 0.01, poisoned: true }
+
+  test.slow()
+
+  test('it tips over away from the hero and goes, and the other one stays', async ({ page }) => {
+    const [, SECOND] = ENEMY_SPRITES
+    await startFight(page, [POISONED, { speciesId: 'pebblit', level: 5, health: 1 }])
+    await waitForPlayerTurn(page)
+
+    const { pictures, labels } = await drawnEnemies(page)
+    expect.soft(pictures.map(({ x }) => x)).toEqual([SECOND.x])
+    expect
+      .soft(labels.map(({ text }) => text))
+      .toEqual(['Pebblit Lv.5', expect.stringMatching(/^\d+\/\d+$/)])
+    const tilt = await page.evaluate(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      () => (window as any).game.scene.getScene('BattleScene').enemySprites[0].angle as number,
+    )
+    expect(tilt).toBeLessThan(-45)
+  })
+
+  test('the last one is gone when the victory message shows', async ({ page }) => {
+    await startFight(page, [POISONED])
+
+    // Read in the frame the message shows, since the fight clears its pictures soon after.
+    const faded = await page.waitForFunction(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { hud, enemySprites } = (window as any).game.scene.getScene('BattleScene')
+      if (!hud.messageText.text.startsWith('Victory!')) return null
+      return enemySprites.map(({ alpha }: { alpha: number }) => alpha === 0)
+    })
+    expect(await faded.jsonValue()).toEqual([true])
   })
 })

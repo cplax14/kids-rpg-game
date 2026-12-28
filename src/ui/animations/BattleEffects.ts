@@ -75,19 +75,28 @@ type Hits = readonly [BattleHit, ...BattleHit[]]
 /** Longest any effect may hold up the battle before the next turn starts anyway. */
 const EFFECT_WATCHDOG_MS = 4000
 
-/**
- * Play the planned animation on every monster hit; resolves when the next turn
- * may start. Never rejects, and resolves after EFFECT_WATCHDOG_MS at the latest,
- * so a broken effect can never stall the battle.
- */
+/** Play the planned animation on every monster hit; resolves when the next turn may start. */
 export function playBattleEffect(
   ctx: BattleEffectContext,
   hits: ReadonlyArray<BattleHit>,
 ): Promise<void> {
   const [first, ...others] = hits
   if (!first) return Promise.resolve()
-  const effect = runEffect(ctx, [first, ...others]).catch(() => undefined)
-  return Promise.race([effect, wait(ctx.scene, EFFECT_WATCHDOG_MS)])
+  return withWatchdog(ctx.scene, runEffect(ctx, [first, ...others]))
+}
+
+/** Play Knocked Out! on a fighter no attack brought down; resolves when the next turn may start. */
+export function playKnockout(scene: Phaser.Scene, target: EffectSprite): Promise<void> {
+  const direction = knockDirection({ scene, attacker: undefined }, target)
+  return withWatchdog(scene, playKnockedOut(scene, target, direction, true))
+}
+
+/**
+ * Never rejects, and resolves after EFFECT_WATCHDOG_MS at the latest, so a broken
+ * effect can never stall the battle.
+ */
+function withWatchdog(scene: Phaser.Scene, effect: Promise<void>): Promise<void> {
+  return Promise.race([effect.catch(() => undefined), wait(scene, EFFECT_WATCHDOG_MS)])
 }
 
 async function runEffect(ctx: BattleEffectContext, hits: Hits): Promise<void> {
