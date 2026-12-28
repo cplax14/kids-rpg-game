@@ -24,7 +24,8 @@ interface ShopSceneData {
 export class ShopScene extends Phaser.Scene {
   private shop!: ShopInventory
   private mode: 'buy' | 'sell' = 'buy'
-  private selectedIndex: number = 0
+  /** The row whose details show, or null while none do. */
+  private selectedIndex: number | null = null
   private goldText!: Phaser.GameObjects.Text
   private itemListContainer!: Phaser.GameObjects.Container
   private detailContainer!: Phaser.GameObjects.Container
@@ -43,7 +44,7 @@ export class ShopScene extends Phaser.Scene {
 
     this.shop = shop
     this.mode = (data.mode === 'sell' ? 'sell' : 'buy') as 'buy' | 'sell'
-    this.selectedIndex = 0
+    this.selectedIndex = null
 
     initAudioSystem(this)
     this.createBackground()
@@ -84,7 +85,6 @@ export class ShopScene extends Phaser.Scene {
     const buyBtn = this.createTabButton(300, 0, 'Buy', this.mode === 'buy', () => {
       playSfx(SFX_KEYS.MENU_SELECT)
       this.mode = 'buy'
-      this.selectedIndex = 0
       this.refreshAll()
     })
     container.add(buyBtn)
@@ -92,7 +92,6 @@ export class ShopScene extends Phaser.Scene {
     const sellBtn = this.createTabButton(400, 0, 'Sell', this.mode === 'sell', () => {
       playSfx(SFX_KEYS.MENU_SELECT)
       this.mode = 'sell'
-      this.selectedIndex = 0
       this.refreshAll()
     })
     container.add(sellBtn)
@@ -197,18 +196,29 @@ export class ShopScene extends Phaser.Scene {
     const rowWidth = columnCount === 2 ? 275 : 560
     const priceX = columnCount === 2 ? 178 : 400
     const actionX = columnCount === 2 ? 235 : 500
-    const hoverWidth = columnCount === 2 ? 225 : 440
+    const drawBackgrounds: Array<() => void> = []
 
     items.forEach((entry, index) => {
       const x = Math.floor(index / rowCount) * (rowWidth + 10)
       const y = (index % rowCount) * rowSpacing
       const textY = y + rowHeight / 2 - 10
-      const isSelected = index === this.selectedIndex
 
       const bg = this.add.graphics()
-      bg.fillStyle(isSelected ? COLORS.PRIMARY : COLORS.PANEL_BG, isSelected ? 0.4 : 0.3)
-      bg.fillRoundedRect(x, y, rowWidth, rowHeight, 6)
+      const drawBackground = () => {
+        const isSelected = index === this.selectedIndex
+        bg.clear()
+        bg.fillStyle(isSelected ? COLORS.PRIMARY : COLORS.PANEL_BG, isSelected ? 0.4 : 0.3)
+        bg.fillRoundedRect(x, y, rowWidth, rowHeight, 6)
+      }
+      drawBackground()
+      drawBackgrounds.push(drawBackground)
       this.itemListContainer.add(bg)
+
+      const select = () => {
+        this.selectedIndex = index
+        drawBackgrounds.forEach((draw) => draw())
+        this.showDetail(entry)
+      }
 
       const nameText = this.add.text(x + 12, textY, entry.name, {
         ...TEXT_STYLES.BODY,
@@ -224,25 +234,9 @@ export class ShopScene extends Phaser.Scene {
       this.itemListContainer.add(priceText)
 
       // Row hover hit area (added BEFORE button so button is on top)
-      const hitArea = this.add.rectangle(
-        x + hoverWidth / 2,
-        y + rowHeight / 2,
-        hoverWidth,
-        rowHeight,
-      )
+      const hitArea = this.add.rectangle(x + rowWidth / 2, y + rowHeight / 2, rowWidth, rowHeight)
       hitArea.setInteractive()
-      hitArea.on('pointerover', () => {
-        this.selectedIndex = index
-        bg.clear()
-        bg.fillStyle(COLORS.PRIMARY, 0.4)
-        bg.fillRoundedRect(x, y, rowWidth, rowHeight, 6)
-        this.showDetail(entry)
-      })
-      hitArea.on('pointerout', () => {
-        bg.clear()
-        bg.fillStyle(COLORS.PANEL_BG, 0.3)
-        bg.fillRoundedRect(x, y, rowWidth, rowHeight, 6)
-      })
+      hitArea.on('pointerover', select)
       this.itemListContainer.add(hitArea)
 
       // Buy/Sell button (added AFTER hitArea so it's on top and receives clicks)
@@ -253,11 +247,13 @@ export class ShopScene extends Phaser.Scene {
         color: '#66bb6a',
       })
       actionBtn.setInteractive({ useHandCursor: true })
+      actionBtn.on('pointerover', select)
       actionBtn.on('pointerdown', () => {
+        // A tap presses the button without pointing at it first.
+        select()
         if (this.mode === 'buy') {
           this.handleBuy(entry.id, entry.type, entry.price)
         } else {
-          this.selectedIndex = index
           this.handleSell(entry.id, entry.price)
         }
       })
@@ -487,9 +483,10 @@ export class ShopScene extends Phaser.Scene {
     playSfx(SFX_KEYS.COIN, 0.6)
     this.goldText.setText(`Gold: ${getGameState(this).player.gold}`)
     this.showMessage("Sold!", '#66bb6a')
-    this.refreshItemList()
 
     const left = this.getShopSellList().find(({ id }) => id === itemId)
+    if (!left) this.selectedIndex = null
+    this.refreshItemList()
     if (left) this.showDetail(left)
     else this.detailContainer.removeAll(true)
   }
