@@ -92,27 +92,36 @@ test('keeps a press on an open question from the empty slots under it', async ({
   expect(await storedSaves(page)).toEqual([ada, null, null])
 })
 
-test('keeps the question open when a cloud sync ends, and deletes the cloud copy too', async ({
-  page,
-}) => {
+/** Signs in to a stand-in cloud, which holds back its answers about one slot until released. */
+async function signInToCloud(page: Page, heldSlot: number) {
   const cloud = new Map<number, unknown>()
-  let endSync = () => {}
-  const questionOpen = new Promise<void>((resolve) => (endSync = resolve))
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
   await signIn(page, async (route: Route) => {
     const request = route.request()
-    const slot = Number(new URL(request.url()).searchParams.get('slot_number')?.replace('eq.', ''))
-    if (request.method() === 'POST') {
-      const row = request.postDataJSON()
-      cloud.set(row.slot_number, row)
-    } else if (request.method() === 'DELETE') cloud.delete(slot)
+    const method = request.method()
+    const row = method === 'POST' && request.postDataJSON()
+    const filter = new URL(request.url()).searchParams.get('slot_number')
+    const slot = row ? row.slot_number : Number(filter?.replace('eq.', ''))
+    if (slot === heldSlot) await released
+    if (method === 'POST') cloud.set(slot, row)
+    else if (method === 'DELETE') cloud.delete(slot)
     else {
-      if (slot === 2) await questionOpen
-      const row = cloud.get(slot)
+      const json = cloud.get(slot)
       // The service's own answer when a slot has no save
-      return route.fulfill(row ? { json: row } : { status: 406, json: { code: 'PGRST116' } })
+      return route.fulfill(json ? { json } : { status: 406, json: { code: 'PGRST116' } })
     }
     return route.fulfill({ status: 204 })
   })
+  return { cloud, release }
+}
+
+const slotsIn = (cloud: Map<number, unknown>): number[] => [...cloud.keys()].sort()
+
+test('keeps the question open when a cloud sync ends, and deletes the cloud copy too', async ({
+  page,
+}) => {
+  const { cloud, release } = await signInToCloud(page, 2)
   const [, robin, juno] = await openMenuWithSaves(page, ['Ada', 'Robin', 'Juno'])
   // Juno's save is only in the cloud, so the page shows it once its sync has ended
   cloud.set(2, { slot_number: 2, save_data: JSON.parse(juno!) })
@@ -120,10 +129,29 @@ test('keeps the question open when a cloud sync ends, and deletes the cloud copy
   await press(page, 'Save')
   await press(page, 'Delete', 1)
   await expectShown(page, 'Delete the save in slot 1?')
-  endSync()
+  release()
   await expectShown(page, 'Juno - Lv.1')
   await press(page, 'Confirm')
   await expectShown(page, 'Empty Slot')
   expect(await storedSaves(page)).toEqual([null, robin, juno])
-  expect([...cloud.keys()].sort()).toEqual([1, 2])
+  await expect.poll(() => slotsIn(cloud), { timeout: 20000 }).toEqual([1, 2])
+})
+
+test('deletes a save whose cloud sync is under way, and leaves no cloud mark on the next page', async ({
+  page,
+}) => {
+  const { cloud, release } = await signInToCloud(page, 0)
+  const [, robin, juno] = await openMenuWithSaves(page, ['Ada', 'Robin', 'Juno'])
+  await press(page, 'Save')
+  await press(page, 'Delete', 1)
+  await expectShown(page, 'Delete the save in slot 1?')
+  await press(page, 'Confirm')
+  await expectShown(page, 'Empty Slot')
+  await press(page, 'Inventory')
+  const deleted = page.waitForResponse((response) => response.request().method() === 'DELETE')
+  release()
+  await deleted
+  await expect.poll(() => slotsIn(cloud), { timeout: 20000 }).toEqual([1, 2])
+  expect(await storedSaves(page)).toEqual([null, robin, juno])
+  expect(await shownTexts(page)).not.toContain('☁️')
 })

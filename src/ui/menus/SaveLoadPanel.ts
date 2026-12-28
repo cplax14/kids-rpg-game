@@ -67,6 +67,10 @@ export class SaveLoadPanel {
 
     this.container = scene.add.container(x, y)
     this.container.setDepth(DEPTH.OVERLAY + 2)
+    // A cloud answer can come after the page and its marks are gone
+    this.container.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.syncIndicators = []
+    })
 
     this.createBackground()
     this.createSlots()
@@ -305,6 +309,7 @@ export class SaveLoadPanel {
       const result = await syncSlot(slot)
 
       this.isSyncing = false
+      if (!this.container.active) return
 
       if (result.action === 'conflict' && result.conflictInfo) {
         this.showConflictResolution(slot, result.conflictInfo)
@@ -358,13 +363,13 @@ export class SaveLoadPanel {
   private confirmDelete(slot: number): void {
     this.showConfirmDialog(`Delete the save in slot ${slot + 1}?`, async () => {
       deleteSave(slot)
+      this.refresh()
 
       // Also delete cloud save if authenticated
       if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
         await deleteCloudSave(slot)
+        this.refresh()
       }
-
-      this.refresh()
     })
   }
 
@@ -546,6 +551,9 @@ export class SaveLoadPanel {
   }
 
   private refresh(): void {
+    // Drawn after the page is gone, the slots' cloud marks would stay on the page the player went to
+    if (!this.container.active) return
+
     // Clean up sync indicators
     for (const indicator of this.syncIndicators) {
       indicator?.destroy()
