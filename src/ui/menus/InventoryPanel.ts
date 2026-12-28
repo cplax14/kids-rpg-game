@@ -364,7 +364,7 @@ export class InventoryPanel {
     this.detailContainer.add(badgeBg)
 
     const categoryLabel = CATEGORY_LABELS[slot.item.category] ?? 'Item'
-    const categoryText = this.scene.add.text(60, 21, categoryLabel, {
+    const categoryText = this.scene.add.text(60, 27, categoryLabel, {
       ...TEXT_STYLES.SMALL,
       fontSize: '12px',
       color: '#ffffff',

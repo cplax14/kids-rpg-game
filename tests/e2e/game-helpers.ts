@@ -632,6 +632,49 @@ export async function pictureBoxes(
   )
 }
 
+type Color = readonly [red: number, green: number, blue: number]
+
+/** The colors of one frame the game drew. */
+export async function readFrame(page: Page): Promise<(x: number, y: number) => Color> {
+  const { frame } = await pictureBoxes(page, [
+    { text: 'frame', left: 0, right: 1280, top: 0, bottom: 720 },
+  ])
+  const pixels = await sharp(Buffer.from(frame.split(',')[1], 'base64'))
+    .removeAlpha()
+    .raw()
+    .toBuffer()
+  return (x, y) => {
+    const [red, green, blue] = pixels.subarray((y * 1280 + x) * 3)
+    return [red, green, blue]
+  }
+}
+
+/** The edges of everything in an area whose color passes. */
+export function edgesOf(
+  colorAt: (x: number, y: number) => Color,
+  { left, right, top, bottom }: Area,
+  passes: (color: Color) => boolean,
+): Area {
+  const found = Array.from({ length: (right - left) * (bottom - top) }, (_, i) => ({
+    x: left + (i % (right - left)),
+    y: top + Math.floor(i / (right - left)),
+  })).filter(({ x, y }) => passes(colorAt(x, y)))
+  const xs = found.map(({ x }) => x)
+  const ys = found.map(({ y }) => y)
+  return {
+    left: Math.min(...xs),
+    right: Math.max(...xs) + 1,
+    top: Math.min(...ys),
+    bottom: Math.max(...ys) + 1,
+  }
+}
+
+/** How far the middle of one area is from the middle of another. */
+export const offMiddle = (area: Area, around: Area): { across: number; down: number } => ({
+  across: (area.left + area.right - around.left - around.right) / 2,
+  down: (area.top + area.bottom - around.top - around.bottom) / 2,
+})
+
 /** WCAG relative luminance of an sRGB color. */
 const luminance = (color: readonly number[]): number => {
   const [r, g, b] = color.map((value) => {
