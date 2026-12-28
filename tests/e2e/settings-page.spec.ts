@@ -20,6 +20,8 @@ const VIEW: Record<Place, Area> = {
   MenuScene: { left: 40, right: 1240, top: 30, bottom: 690 },
   TitleScene: { left: 0, right: 1280, top: 0, bottom: 720 },
 }
+/** The page itself on the title screen */
+const SETTINGS_PAGE: Area = { left: 340, right: 900, top: 160, bottom: 598 }
 const DEFAULTS = { musicVolume: 0.7, sfxVolume: 0.8, textSpeed: 'normal', screenShake: true }
 const CHANGED = { ...DEFAULTS, musicVolume: 0.25, textSpeed: 'fast', screenShake: false }
 
@@ -132,11 +134,9 @@ test('saves and resets settings below the account of a signed-in player', async 
   await resetAndSave(page, 'MenuScene')
 })
 
-// Intent: a press on an open list of saves never reaches a button hidden under it. Import Save lies
-// there, and it opens the browser's file picker.
-test('keeps a press on a list of saves from the button under it', async ({ page }) => {
-  await openSettings(page, 'TitleScene')
-  const save = await page.evaluate(() => {
+/** Saves a new game for each player, from the first slot on. */
+const saveGames = (page: Page, players: string[]): Promise<void> =>
+  page.evaluate((players) => {
     const { GameStateManager, SaveSystem } = window.__TEST_EXPORTS__!
     const settings = {
       musicVolume: 1,
@@ -144,13 +144,23 @@ test('keeps a press on a list of saves from the button under it', async ({ page 
       textSpeed: 'normal',
       screenShake: true,
     } as const
-    const state = GameStateManager.createInitialGameState('Hero')
-    SaveSystem.saveGame(0, SaveSystem.createSaveGame(state, settings, 60))
+    players.forEach((name, slot) => {
+      const state = GameStateManager.createInitialGameState(name)
+      SaveSystem.saveGame(slot, SaveSystem.createSaveGame(state, settings, 60))
+    })
+  }, players)
+
+// Intent: a press on an open list of saves never reaches a button hidden under it. Import Save lies
+// there, and it opens the browser's file picker.
+test('keeps a press on a list of saves from the button under it', async ({ page }) => {
+  await openSettings(page, 'TitleScene')
+  await saveGames(page, ['Hero'])
+  const save = await page.evaluate(() => {
     document.getElementById('save-import-input')!.addEventListener('click', (press) => {
       press.preventDefault()
       document.title = 'File picker opened'
     })
-    return SaveSystem.exportSaveToJson(0)!
+    return window.__TEST_EXPORTS__!.SaveSystem.exportSaveToJson(0)!
   })
   const shown = () => sceneBoxes(page, 'TitleScene')
   const cancelList = async () => {
@@ -176,4 +186,50 @@ test('keeps a press on a list of saves from the button under it', async ({ page 
   await clickCanvas(page, cancel.left, gap)
   await cancelList()
   await expect(page, 'between two rows of the Import list').not.toHaveTitle('File picker opened')
+})
+
+// Intent: with three saves, the Export Save list shows Cancel below the third save, with neither
+// covering the other.
+test('shows Cancel below the third save of the Export list', async ({ page }) => {
+  await openSettings(page, 'TitleScene')
+  await saveGames(page, ['Ada', 'Robin', 'Hero'])
+  await clickMiddle(page, lowest(await sceneBoxes(page, 'TitleScene'), '📥 Export Save'))
+  await expectShown(page, 'TitleScene', 'Cancel')
+
+  const boxes = await sceneBoxes(page, 'TitleScene')
+  const cancel = lowest(boxes, 'Cancel')
+  const third = lowest(boxes, 'Slot 3: Hero (Lv.1)')
+  // The list and the save's own button both lie around its words. The button is the smaller.
+  const [button, list] = boxes
+    .filter((box) => box.text === 'click area' && !outside(third, box))
+    .sort((a, b) => a.bottom - a.top - (b.bottom - b.top))
+  expect(cancel.top, 'Cancel starts below the third save').toBeGreaterThanOrEqual(button.bottom)
+  expect(outside(cancel, list), 'Cancel is inside the list').toBe(false)
+})
+
+// Intent: on the title screen's Settings page Close is drawn over the dark backdrop and clear of the
+// page's edge, so it looks like a button that can be pressed.
+test('shows Close in full color inside the page on the title screen', async ({ page }) => {
+  await openSettings(page, 'TitleScene')
+  const boxes = await sceneBoxes(page, 'TitleScene')
+  const label = lowest(boxes, 'Close')
+  const button = boxes.find((box) => box.text === 'click area' && !outside(label, box))!
+  expect(outside(button, SETTINGS_PAGE), `Close at ${JSON.stringify(button)}`).toBe(false)
+
+  const red = await page.evaluate(
+    ({ x, y }) =>
+      new Promise<number>((resolve) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { renderer } = (window as any).game
+        renderer.snapshotPixel(x, y, (color: Phaser.Display.Color) => resolve(color.red))
+      }),
+    { x: button.left + 8, y: (button.top + button.bottom) / 2 },
+  )
+  expect(
+    red,
+    'red of 239 the button is painted with, of which the backdrop takes 70%',
+  ).toBeGreaterThan(200)
+
+  await press(page, 'TitleScene', 'Close')
+  await expectShown(page, 'TitleScene', 'New Game')
 })
