@@ -14,7 +14,7 @@ import {
   toggleScreenShake,
   getDefaultSettings,
 } from '../../systems/SettingsManager'
-import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
+import { playSfx, setSfxVolume, SFX_KEYS } from '../../systems/AudioSystem'
 import {
   downloadSave,
   readFileAsText,
@@ -138,6 +138,10 @@ export class SettingsPanel {
       onValueChange: (value) => {
         this.settings = updateSfxVolume(this.settings, value)
         applyAudioSettings(this.settings)
+      },
+      onRelease: () => {
+        // applyAudioSettings takes hold a moment later, too late for a sample after a quick tap
+        setSfxVolume(this.settings.sfxVolume)
         playSfx(SFX_KEYS.MENU_SELECT, 0.5)
       },
     })
