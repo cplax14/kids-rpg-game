@@ -15,6 +15,13 @@ const SLOT_LABELS: Readonly<Record<EquipmentSlot, string>> = {
   accessory: 'Accessory',
 }
 
+const LIST_TITLES: Readonly<Record<EquipmentSlot, string>> = {
+  weapon: 'Available Weapons',
+  armor: 'Available Armors',
+  helmet: 'Available Helmets',
+  accessory: 'Available Accessories',
+}
+
 const SLOT_ORDER: ReadonlyArray<EquipmentSlot> = ['helmet', 'weapon', 'armor', 'accessory']
 
 const SLOT_POSITIONS: Record<EquipmentSlot, { x: number; y: number }> = {
@@ -142,10 +149,12 @@ export class EquipmentPanel {
 
     // Item name or empty
     const itemName = equipped ? this.truncateText(equipped.name, 10) : '(empty)'
+    // The selected card's blue is as light as #666666, so letters in that gray vanish on it.
+    const emptyColor = isSelected ? '#cccccc' : '#666666'
     const name = this.scene.add.text(cardWidth / 2, 28, itemName, {
       ...TEXT_STYLES.BODY,
       fontSize: '11px',
-      color: equipped ? '#ffffff' : '#666666',
+      color: equipped ? '#ffffff' : emptyColor,
     })
     name.setOrigin(0.5, 0)
     cardContainer.add(name)
@@ -259,7 +268,7 @@ export class EquipmentPanel {
     const available = state.inventory.equipment.filter((e) => e.slot === this.selectedSlot)
 
     // Title
-    const title = this.scene.add.text(0, 0, `Available ${SLOT_LABELS[this.selectedSlot]}s`, {
+    const title = this.scene.add.text(0, 0, LIST_TITLES[this.selectedSlot], {
       ...TEXT_STYLES.BODY,
       fontSize: '16px',
       color: '#ffd54f',

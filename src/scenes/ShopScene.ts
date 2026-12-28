@@ -257,6 +257,7 @@ export class ShopScene extends Phaser.Scene {
         if (this.mode === 'buy') {
           this.handleBuy(entry.id, entry.type, entry.price)
         } else {
+          this.selectedIndex = index
           this.handleSell(entry.id, entry.price)
         }
       })
@@ -487,6 +488,10 @@ export class ShopScene extends Phaser.Scene {
     this.goldText.setText(`Gold: ${getGameState(this).player.gold}`)
     this.showMessage("Sold!", '#66bb6a')
     this.refreshItemList()
+
+    const left = this.getShopSellList().find(({ id }) => id === itemId)
+    if (left) this.showDetail(left)
+    else this.detailContainer.removeAll(true)
   }
 
   private showMessage(text: string, color: string): void {
