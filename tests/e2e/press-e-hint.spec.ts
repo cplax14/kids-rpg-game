@@ -48,17 +48,25 @@ async function hintsDrawn(page: Page): Promise<string[]> {
   )
 }
 
-/** Holds a key until the hero has walked two tiles. */
-async function walk(page: Page, key: string): Promise<void> {
-  const place = (): Promise<{ x: number; y: number }> =>
-    page.evaluate(() => (window as any).game.scene.getScene('WorldScene').player.getPosition())
-  const start = await place()
-  await page.keyboard.down(key)
-  await page.waitForFunction(({ x, y }) => {
-    const now = (window as any).game.scene.getScene('WorldScene').player.getPosition()
-    return Math.hypot(now.x - x, now.y - y) >= 64
-  }, start)
-  await page.keyboard.up(key)
+/**
+ * Holds a key until the hero has walked two tiles. The page lets go of it, since word from the test
+ * can come so late on a busy computer that the hero reaches the next villager.
+ */
+async function walk(page: Page, code: string): Promise<void> {
+  const start = await page.evaluate(() =>
+    (window as any).game.scene.getScene('WorldScene').player.getPosition(),
+  )
+  await page.keyboard.down(code)
+  await page.waitForFunction(
+    ({ x, y, code }) => {
+      const now = (window as any).game.scene.getScene('WorldScene').player.getPosition()
+      if (Math.hypot(now.x - x, now.y - y) < 64) return false
+      window.dispatchEvent(new KeyboardEvent('keyup', { code }))
+      return true
+    },
+    { ...start, code },
+  )
+  await page.keyboard.up(code)
 }
 
 for (const { above, x, y, awayKey, after, opens } of [
@@ -122,14 +130,19 @@ test('keeps the quest mark and the arrow off the hint', async ({ page }) => {
     })
     return (await pictureBoxes(page, [hint]))[hint.text]
   }
-  await page.evaluate(() => {
-    const world = (window as any).game.scene.getScene('WorldScene')
-    world.scene.pause()
-    // The view follows the hero and brightens even while the map is paused
-    world.cameras.main.stopFollow().centerOn(280, 448).resetFX()
-    // The lowest point of its bounce
-    world.npcs[0].questIndicatorTween.seek(0)
-  })
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const { game } = window as any
+        const world = game.scene.getScene('WorldScene')
+        world.scene.pause()
+        // The view follows the hero and brightens even while the map is paused
+        world.cameras.main.stopFollow().centerOn(280, 448).resetFX()
+        // The lowest point of its bounce
+        world.npcs[0].questIndicatorTween.seek(0)
+        game.events.once('postrender', () => resolve())
+      }),
+  )
   const shown = await picture()
   await page.evaluate(() => {
     const world = (window as any).game.scene.getScene('WorldScene')
