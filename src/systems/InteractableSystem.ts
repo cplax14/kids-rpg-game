@@ -46,7 +46,7 @@ export function openChest(chest: ChestObject, gameState: GameState): ChestResult
   // Add items
   let inventory = newState.inventory
   for (const drop of chest.contents.items) {
-    const result = addItem(inventory, drop.itemId, drop.quantity)
+    const result = addItem(inventory, drop.itemId, drop.quantity, { pastMaxStack: true })
     if (result) {
       inventory = result
     }
