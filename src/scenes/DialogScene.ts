@@ -35,7 +35,6 @@ import { GAME_EVENTS } from '../events/GameEvents'
 import { playSfx, SFX_KEYS } from '../systems/AudioSystem'
 import { atTextSpeed } from '../systems/SettingsManager'
 import { QuestCelebration } from '../ui/overlays/QuestCelebration'
-import { writeTextsAtShownSize } from '../utils/wholeLetters'
 import type { FastTravelDestination } from '../systems/FastTravelSystem'
 
 interface DialogSceneData {
@@ -74,8 +73,6 @@ export class DialogScene extends Phaser.Scene {
   }
 
   create(data: DialogSceneData): void {
-    writeTextsAtShownSize(this)
-
     this.npcName = data.npcName
     this.npcType = data.npcType
     this.npcId = data.npcId ?? ''

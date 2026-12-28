@@ -114,7 +114,6 @@ import { generateMap, getCollisionTiles } from '../utils/mapGenerator'
 import { initAudioSystem, playMusic, crossfadeMusic, playSfx, stopMusic, MUSIC_KEYS, SFX_KEYS } from '../systems/AudioSystem'
 import { loadTutorialData, checkAndShowTutorial, shouldShowTutorial, showTutorial, isTutorialComplete, resetAllTutorials } from '../systems/TutorialSystem'
 import { initDebug } from '../utils/debug'
-import { writeTextsAtShownSize } from '../utils/wholeLetters'
 import { autoSave, setSavePlace, type SavePlace } from '../systems/SaveSystem'
 import {
   loadQuestData,
@@ -219,7 +218,6 @@ export class WorldScene extends Phaser.Scene {
     this.covers.clear()
 
     this.cameras.main.fadeIn(500, 0, 0, 0)
-    writeTextsAtShownSize(this)
 
     // Initialize audio system
     initAudioSystem(this)
