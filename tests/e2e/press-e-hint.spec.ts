@@ -1,5 +1,12 @@
 import { test, expect, type Page } from '@playwright/test'
-import { enterArea, pictureBoxes, sceneBoxes, startNewGame, waitForScene } from './game-helpers'
+import {
+  clearMonsters,
+  enterArea,
+  pictureBoxes,
+  sceneBoxes,
+  startNewGame,
+  waitForScene,
+} from './game-helpers'
 
 /**
  * Intent: the Press E hint is drawn above the villager, sign or crystal the hero stands beside, can
@@ -103,13 +110,8 @@ for (const { above, x, y, awayKey, after, opens } of [
 
 test('takes the hint away from a chest once the hero has opened it', async ({ page }) => {
   await startNewGame(page)
+  await clearMonsters(page)
   await enterArea(page, 'whispering-forest')
-  await page.evaluate(() => {
-    const world = (window as any).game.scene.getScene('WorldScene')
-    // A fight with a passing monster would take the place of the chest.
-    for (const monster of world.roamingMonsters) monster.destroy()
-    world.roamingMonsters = []
-  })
   await standAt(page, 256, 545)
   expect(await hintsDrawn(page)).toEqual(['chest'])
 
