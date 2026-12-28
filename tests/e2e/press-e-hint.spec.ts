@@ -66,7 +66,14 @@ for (const { above, x, y, awayKey, after, opens } of [
   // Within the Village Guide's reach too
   { above: 'sign', x: 440, y: 384, awayKey: 'ArrowUp', after: 'Village Guide', opens: 'Sign' },
   // Within the Healer's reach too
-  { above: 'waypoint', x: 500, y: 500, awayKey: 'ArrowDown', after: 'no hint', opens: 'Travel Hub' },
+  {
+    above: 'waypoint',
+    x: 500,
+    y: 500,
+    awayKey: 'ArrowDown',
+    after: 'no hint',
+    opens: 'Travel Hub',
+  },
 ]) {
   test(`draws the hint above the ${above} beside the hero, and E uses it`, async ({ page }) => {
     await startNewGame(page)
@@ -83,7 +90,9 @@ for (const { above, x, y, awayKey, after, opens } of [
   })
 }
 
-test('keeps the hint up in frames without a physics step, as on a fast screen', async ({ page }) => {
+test('keeps the hint up in frames without a physics step, as on a fast screen', async ({
+  page,
+}) => {
   await startNewGame(page)
   await page.evaluate(() =>
     (window as any).game.scene.getScene('WorldScene').physics.world.setFPS(2),
@@ -116,6 +125,8 @@ test('keeps the quest mark and the arrow off the hint', async ({ page }) => {
   await page.evaluate(() => {
     const world = (window as any).game.scene.getScene('WorldScene')
     world.scene.pause()
+    // The view follows the hero and brightens even while the map is paused
+    world.cameras.main.stopFollow().centerOn(280, 448).resetFX()
     // The lowest point of its bounce
     world.npcs[0].questIndicatorTween.seek(0)
   })
