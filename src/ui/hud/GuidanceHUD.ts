@@ -56,8 +56,6 @@ export class GuidanceHUD {
   constructor(scene: Phaser.Scene) {
     this.scene = scene
     this.container = this.createContainer()
-    this.updatePosition()
-    scene.scale.on('resize', this.updatePosition, this)
   }
 
   private getExpandedHeight(): number {
@@ -68,6 +66,9 @@ export class GuidanceHUD {
     const container = this.scene.add.container(0, 0)
     container.setScrollFactor(0)
     container.setDepth(DEPTH.UI)
+
+    // Position based on camera viewport (accounts for zoom)
+    this.updatePosition(container)
 
     // Background panel
     this.background = this.scene.add.graphics()
@@ -134,7 +135,7 @@ export class GuidanceHUD {
     this.background.strokeRoundedRect(0, 0, HUD_WIDTH, height, 10)
   }
 
-  private updatePosition(): void {
+  private updatePosition(container: Phaser.GameObjects.Container): void {
     const camera = this.scene.cameras.main
     const zoom = camera.zoom || 1
 
@@ -148,7 +149,7 @@ export class GuidanceHUD {
     const x = offsetX + visibleWidth - HUD_WIDTH - HUD_MARGIN
     const y = offsetY + HUD_MARGIN
 
-    this.container.setPosition(x, y)
+    container.setPosition(x, y)
   }
 
   private toggleCollapse(): void {
@@ -426,7 +427,6 @@ export class GuidanceHUD {
    * Clean up resources.
    */
   destroy(): void {
-    this.scene.scale.off('resize', this.updatePosition, this)
     this.strikethroughLines.forEach((line) => line.destroy())
     this.strikethroughLines.clear()
     this.container.destroy()

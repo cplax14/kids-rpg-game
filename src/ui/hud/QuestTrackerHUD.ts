@@ -50,9 +50,6 @@ export class QuestTrackerHUD {
     this.updatePosition()
     this.createEmptyState()
     this.setupEventListeners()
-
-    // Listen for resize events
-    scene.scale.on('resize', this.updatePosition, this)
   }
 
   /**
@@ -418,7 +415,6 @@ export class QuestTrackerHUD {
   }
 
   destroy(): void {
-    this.scene.scale.off('resize', this.updatePosition, this)
     EventBus.off(GAME_EVENTS.QUEST_PROGRESS_UPDATED)
     EventBus.off(GAME_EVENTS.QUEST_READY_TO_TURN_IN)
 

@@ -74,9 +74,6 @@ export class VirtualDPad {
 
     // Initial position
     this.updatePosition()
-
-    // Listen for resize events
-    scene.scale.on('resize', this.updatePosition, this)
   }
 
   private updatePosition(): void {
@@ -305,8 +302,6 @@ export class VirtualDPad {
   }
 
   destroy(): void {
-    this.scene.scale.off('resize', this.updatePosition, this)
-
     // Clean up DOM event listeners
     const canvas = this.scene.game.canvas
     canvas.removeEventListener('touchstart', this.boundTouchStart)

@@ -348,8 +348,8 @@ export class WorldScene extends Phaser.Scene {
       EventBus.off(GAME_EVENTS.ITEM_ADDED, itemAddedHandler, this)
       EventBus.off(GAME_EVENTS.MONSTER_CAPTURED, monsterCapturedHandler, this)
 
-      // The scene has no camera by now. A part that still hears of a new window size asks for the
-      // camera's zoom, which throws and stops the whole game.
+      // Keys, touches and quest progress come from outside the scene, so a closed map would go on
+      // hearing them
       this.inputSystem.destroy()
       if (this.questTrackerHUD) {
         this.questTrackerHUD.destroy()
