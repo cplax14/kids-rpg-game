@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { clickText, menuBoxes, waitForScene, waitForTestExports } from './game-helpers'
+import { clickMiddle, clickText, menuBoxes, waitForScene, waitForTestExports } from './game-helpers'
 
 /**
  * Intent: pressing Remove under a worn piece of gear on the menu's Equipment page takes it off and
@@ -80,7 +80,7 @@ async function clickRemoveUnder(page: Page, title: string) {
         text === 'Remove' && left < middle && right > middle && top > card.bottom,
     )
     .sort((a, b) => a.top - b.top)
-  await page.mouse.click((remove.left + remove.right) / 2, (remove.top + remove.bottom) / 2)
+  await clickMiddle(page, remove)
 }
 
 test('Remove takes off that piece of gear and shows it in its list', async ({ page }) => {
