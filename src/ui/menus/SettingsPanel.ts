@@ -463,6 +463,9 @@ export class SettingsPanel {
       return
     }
 
+    // A third save needs more room above Cancel. At 221 the list still ends above Reset Defaults.
+    const [cancelY, listHeight] = occupiedSlots.length > 2 ? [202, 221] : [170, 200]
+
     // Create slot selection overlay
     const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, SAVE_LIST_Y)
     overlay.setDepth(DEPTH.OVERLAY + 10)
@@ -471,13 +474,13 @@ export class SettingsPanel {
     // Background
     const bg = this.scene.add.graphics()
     bg.fillStyle(COLORS.DARK_BG, 0.98)
-    bg.fillRoundedRect(0, 0, 300, 200, 12)
+    bg.fillRoundedRect(0, 0, 300, listHeight, 12)
     bg.lineStyle(2, COLORS.PRIMARY)
-    bg.strokeRoundedRect(0, 0, 300, 200, 12)
+    bg.strokeRoundedRect(0, 0, 300, listHeight, 12)
     overlay.add(bg)
 
     // Without it, a press beside a row reaches the button hidden under the list
-    overlay.add(this.scene.add.rectangle(150, 100, 300, 200).setInteractive())
+    overlay.add(this.scene.add.rectangle(150, listHeight / 2, 300, listHeight).setInteractive())
 
     // Title
     const title = this.scene.add.text(150, 20, 'Export Save', {
@@ -532,7 +535,7 @@ export class SettingsPanel {
     })
 
     // Cancel button
-    const cancelBtn = this.scene.add.text(150, 170, 'Cancel', {
+    const cancelBtn = this.scene.add.text(150, cancelY, 'Cancel', {
       ...TEXT_STYLES.BODY,
       fontSize: '14px',
       color: '#b0bec5',

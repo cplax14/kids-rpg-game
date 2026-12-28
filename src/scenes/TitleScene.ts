@@ -540,13 +540,15 @@ export class TitleScene extends Phaser.Scene {
 
     this.settingsPanel = new SettingsPanel(this, GAME_WIDTH / 2 - 300, GAME_HEIGHT / 2 - 200)
 
-    // Close button - red rectangle with "Close" text
-    const closeBtnX = GAME_WIDTH / 2 + 220
-    const closeBtnY = GAME_HEIGHT / 2 - 195
+    // Close sits in the page's title row, its right edge in line with the section bars. It needs the
+    // page's own depth, since the page and its backdrop would cover anything lower.
+    const closeBtnX = GAME_WIDTH / 2 + 165
+    const closeBtnY = GAME_HEIGHT / 2 - 194
     const closeBtnWidth = 80
     const closeBtnHeight = 36
 
     const closeBtnBg = this.add.graphics()
+    closeBtnBg.setDepth(DEPTH.OVERLAY + 2)
     closeBtnBg.fillStyle(COLORS.DANGER, 0.9)
     closeBtnBg.fillRoundedRect(closeBtnX, closeBtnY, closeBtnWidth, closeBtnHeight, 8)
     closeBtnBg.lineStyle(2, 0xffffff, 0.3)
@@ -563,6 +565,7 @@ export class TitleScene extends Phaser.Scene {
       },
     )
     closeBtnText.setOrigin(0.5)
+    closeBtnText.setDepth(DEPTH.OVERLAY + 2)
 
     const closeBtnHitArea = this.add.rectangle(
       closeBtnX + closeBtnWidth / 2,
@@ -570,6 +573,7 @@ export class TitleScene extends Phaser.Scene {
       closeBtnWidth,
       closeBtnHeight,
     )
+    closeBtnHitArea.setDepth(DEPTH.OVERLAY + 2)
     closeBtnHitArea.setInteractive({ useHandCursor: true })
     closeBtnHitArea.on('pointerover', () => {
       closeBtnBg.clear()
