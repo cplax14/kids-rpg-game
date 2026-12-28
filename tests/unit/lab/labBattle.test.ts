@@ -67,7 +67,9 @@ function sceneFor(data: BattleSceneData, state: GameState) {
   const start = vi.fn()
   const hud = {
     hideCommandMenu: vi.fn(),
-    showMessage: () => Promise.resolve(),
+    showMessage: vi.fn(() => Promise.resolve()),
+    updatePlayerStats: vi.fn(),
+    updateEnemyStats: vi.fn(),
     destroy: vi.fn(),
   }
   const scene = Object.assign(Object.create(BattleScene.prototype), {
@@ -94,6 +96,8 @@ function sceneFor(data: BattleSceneData, state: GameState) {
   return { scene, start }
 }
 
+// Intent: a practice fight goes back to the lab and never touches a saved game, while a normal fight
+// moves on in the game. Source: the Monster Lab section of README.md.
 const endings = [
   ['victory', 'handleVictory', 'WorldScene'],
   ['defeat', 'handleDefeat', 'DefeatRecoveryScene'],
@@ -153,4 +157,25 @@ describe('a normal battle', () => {
       expect(scene.getBattleSpriteKey('flamepup')).toBe(getMonsterBattleKey('flamepup'))
     },
   )
+
+  // Intent: a player who runs away is told so once, then is back on the map.
+  // Source: a bug where Got away safely! came up twice in a row.
+  it('says Got away safely! once when the player runs away', async () => {
+    const data: BattleSceneData = { ...labBattle(), battleSpriteKeys: undefined }
+    const { scene, start } = sceneFor(data, createInitialGameState('Player'))
+    const roll = vi.spyOn(Math, 'random').mockReturnValue(0)
+    scene.executeActionAndAnimate({
+      type: 'flee',
+      actorId: data.playerCombatants[0].combatantId,
+      targetId: null,
+      targetIds: [],
+      abilityId: null,
+      itemId: null,
+    })
+    roll.mockRestore()
+
+    await vi.waitFor(() => expect(start).toHaveBeenCalledOnce())
+    expect(start.mock.calls[0][0]).toBe('WorldScene')
+    expect(scene.hud.showMessage.mock.calls).toEqual([['Got away safely!']])
+  })
 })
