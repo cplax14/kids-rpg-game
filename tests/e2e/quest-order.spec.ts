@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import {
   answer,
+  clickText,
+  markTutorialComplete,
   readToTheEnd,
   sceneBoxes,
   startNewGame,
@@ -134,4 +136,32 @@ test('the shopkeeper keeps Fire and Water until Slime Slayer is finished', async
     'Fire and Water',
     'Supply Run',
   ])
+})
+
+// Source: a bug where the map kept the old marker and quest box after a quest was abandoned in
+// the menu, until the next talk redrew them.
+test('a quest abandoned in the menu is on offer again, as the marker says at once', async ({
+  page,
+}) => {
+  await startNewGame(page)
+  await hideVillage(page)
+  await markTutorialComplete(page, 'tutorial-first-menu')
+  await finishQuests(page, ['monster-friendship'])
+  expect(await askForQuests(page, 'guide', 'Any quests for me?')).toEqual(['Slime Slayer'])
+  await answer(page, 'Slime Slayer (Lv.1)')
+  await answer(page, "I'll handle it!")
+  await sayGoodbye(page)
+  const onMap = async () => (await sceneBoxes(page, 'WorldScene')).map(({ text }) => text)
+  expect(await markerOver(page, 'guide')).toBe('?')
+  expect(await onMap()).toContain('Slime Slayer')
+
+  await page.keyboard.press('Escape')
+  await waitForScene(page, 'MenuScene')
+  for (const text of ['Quests', 'Slime Slayer', 'Abandon Quest', 'Close']) {
+    await clickText(page, text)
+  }
+  await waitForScene(page, 'WorldScene')
+  expect(await markerOver(page, 'guide')).toBe('!')
+  expect(await onMap()).not.toContain('Slime Slayer')
+  expect(await askForQuests(page, 'guide', 'Any quests for me?')).toEqual(['Slime Slayer'])
 })
