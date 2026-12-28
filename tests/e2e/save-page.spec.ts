@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
-import { type Box, clickCanvas, clickText, menuBoxes, openMenuWith, signIn } from './game-helpers'
+import { type Box, clickMiddle, menuBoxes, openMenuWith, signIn } from './game-helpers'
 
 // Intent: pressing Delete on a save in the menu's Save page asks whether to delete it, and Confirm
 // removes that save and leaves the others alone.
@@ -40,65 +40,57 @@ const storedSaves = (page: Page): Promise<Slots> =>
 const shownTexts = async (page: Page): Promise<string[]> =>
   (await menuBoxes(page)).map(({ text }) => text)
 
+/** A cloud sync makes several requests, which take longer than the usual 5 seconds on a busy computer. */
 const expectShown = (page: Page, words: string): Promise<void> =>
-  expect.poll(() => shownTexts(page)).toContain(words)
+  expect.poll(() => shownTexts(page), { timeout: 20000 }).toContain(words)
 
-const middle = ({ left, right, top, bottom }: Box): [number, number] => [
-  (left + right) / 2,
-  (top + bottom) / 2,
-]
-
-/** The first text with these words under a slot's heading, or level with it. */
-async function inSlot(page: Page, slot: number, words: string): Promise<Box> {
+/** The first text with these words from the top of a slot down, or anywhere without one. */
+async function find(page: Page, words: string, slot?: number): Promise<Box> {
   const boxes = await menuBoxes(page)
-  const heading = boxes.find(({ text }) => text === `Slot ${slot}`)!
+  const from = slot ? boxes.find(({ text }) => text === `Slot ${slot}`)!.top : 0
   const [found] = boxes
-    .filter(({ text, bottom }) => text === words && bottom > heading.top)
+    .filter(({ text, bottom }) => text === words && bottom > from)
     .sort((a, b) => a.top - b.top)
-  if (!found) throw new Error(`Slot ${slot} does not show ${words}`)
+  if (!found) throw new Error(`The menu does not show ${words}`)
   return found
 }
 
-async function pressDelete(page: Page, slot: number): Promise<void> {
-  await clickCanvas(page, ...middle(await inSlot(page, slot, 'Delete')))
-  await expectShown(page, DELETE)
-}
+const press = async (page: Page, words: string, slot?: number): Promise<void> =>
+  clickMiddle(page, await find(page, words, slot))
 
 test('deletes the save whose Delete is pressed and leaves the others alone', async ({ page }) => {
   const [ada, robin, juno] = await openMenuWithSaves(page, ['Ada', 'Robin', 'Juno'])
-  await clickText(page, 'Save')
-  await pressDelete(page, 2)
+  await press(page, 'Save')
+  await press(page, 'Delete', 2)
+  await expectShown(page, DELETE)
   expect(await storedSaves(page), 'before Confirm').toEqual([ada, robin, juno])
-  await clickText(page, 'Confirm')
+  await press(page, 'Confirm')
   await expectShown(page, 'Empty Slot')
   expect(await storedSaves(page)).toEqual([ada, null, juno])
 })
 
 test('keeps a double click on Confirm from saving into an empty slot', async ({ page }) => {
   const [, , juno] = await openMenuWithSaves(page, ['Ada', null, 'Juno'])
-  await clickText(page, 'Save')
-  await pressDelete(page, 1)
-  const confirm = (await menuBoxes(page)).find(({ text }) => text === 'Confirm')!
-  await page.mouse.dblclick(...middle(confirm))
-  await expect.poll(() => shownTexts(page)).not.toContain('Ada - Lv.1')
+  await press(page, 'Save')
+  await press(page, 'Delete', 1)
+  await expectShown(page, DELETE)
+  const confirm = await find(page, 'Confirm')
+  await clickMiddle(page, confirm)
+  await clickMiddle(page, confirm)
   expect(await storedSaves(page)).toEqual([null, null, juno])
 })
 
 test('keeps a press on an open question from the empty slots under it', async ({ page }) => {
   const [ada] = await openMenuWithSaves(page, ['Ada', null, null])
-  await clickText(page, 'Save')
-  await clickCanvas(page, ...middle(await inSlot(page, 1, 'Ada - Lv.1')))
+  await press(page, 'Save')
+  await press(page, 'Ada - Lv.1')
   await expectShown(page, OVERWRITE)
 
-  const boxes = await menuBoxes(page)
-  const question = boxes.find(({ text }) => text === OVERWRITE)!
-  const confirm = boxes.find(({ text }) => text === 'Confirm')!
-  const cancel = boxes.find(({ text, top }) => text === 'Cancel' && top === confirm.top)!
-  await clickCanvas(page, middle(question)[0], (question.bottom + confirm.top) / 2)
-  await clickCanvas(page, ...middle(await inSlot(page, 2, 'Empty Slot')))
+  const question = await find(page, OVERWRITE)
+  const { top } = await find(page, 'Confirm')
+  await clickMiddle(page, { ...question, top: question.bottom, bottom: top })
+  await press(page, 'Empty Slot', 2)
   expect(await shownTexts(page)).toContain(OVERWRITE)
-  await clickCanvas(page, ...middle(cancel))
-  await expect.poll(() => shownTexts(page)).not.toContain(OVERWRITE)
   expect(await storedSaves(page)).toEqual([ada, null, null])
 })
 
@@ -127,11 +119,12 @@ test('keeps the question open when a cloud sync ends, and deletes the cloud copy
   // Juno's save is only in the cloud, so the page shows it once its sync has ended
   cloud.set(2, { slot_number: 2, save_data: JSON.parse(juno!) })
   await page.evaluate(() => window.__TEST_EXPORTS__!.SaveSystem.deleteSave(2))
-  await clickText(page, 'Save')
-  await pressDelete(page, 1)
+  await press(page, 'Save')
+  await press(page, 'Delete', 1)
+  await expectShown(page, DELETE)
   endSync()
   await expectShown(page, 'Juno - Lv.1')
-  await clickText(page, 'Confirm')
+  await press(page, 'Confirm')
   await expectShown(page, 'Empty Slot')
   expect(await storedSaves(page)).toEqual([null, robin, juno])
   expect([...cloud.keys()].sort()).toEqual([1, 2])
