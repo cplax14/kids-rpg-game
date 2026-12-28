@@ -23,15 +23,14 @@ export class AutoSaveIndicator {
     this.scene = scene
     this.container = this.createContainer()
     this.container.setVisible(false)
+    this.updatePosition()
+    scene.scale.on('resize', this.updatePosition, this)
   }
 
   private createContainer(): Phaser.GameObjects.Container {
     const container = this.scene.add.container(0, 0)
     container.setScrollFactor(0)
     container.setDepth(DEPTH.UI + 10)
-
-    // Calculate position (top-right corner of visible area)
-    this.updatePosition(container)
 
     // Background panel
     const bg = this.scene.add.graphics()
@@ -56,16 +55,13 @@ export class AutoSaveIndicator {
     })
     container.add(text)
 
-    // Listen for resize events
-    this.scene.scale.on('resize', () => this.updatePosition(container), this)
-
     return container
   }
 
   /**
    * Update container position based on camera zoom.
    */
-  private updatePosition(container: Phaser.GameObjects.Container): void {
+  private updatePosition(): void {
     const camera = this.scene.cameras.main
     const zoom = camera.zoom
 
@@ -78,7 +74,7 @@ export class AutoSaveIndicator {
     const x = offsetX + visibleWidth - 120 - INDICATOR_PADDING
     const y = INDICATOR_PADDING
 
-    container.setPosition(x, y)
+    this.container.setPosition(x, y)
   }
 
   /**
@@ -173,7 +169,7 @@ export class AutoSaveIndicator {
    * Clean up resources
    */
   destroy(): void {
-    this.scene.scale.off('resize', () => this.updatePosition(this.container), this)
+    this.scene.scale.off('resize', this.updatePosition, this)
     if (this.hideTimer) {
       this.hideTimer.remove()
     }

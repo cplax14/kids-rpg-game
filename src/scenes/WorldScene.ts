@@ -348,7 +348,13 @@ export class WorldScene extends Phaser.Scene {
       EventBus.off(GAME_EVENTS.ITEM_ADDED, itemAddedHandler, this)
       EventBus.off(GAME_EVENTS.MONSTER_CAPTURED, monsterCapturedHandler, this)
 
-      // Clean up HUD components
+      // The scene has no camera by now. A part that still hears of a new window size asks for the
+      // camera's zoom, which throws and stops the whole game.
+      this.inputSystem.destroy()
+      if (this.questTrackerHUD) {
+        this.questTrackerHUD.destroy()
+        this.questTrackerHUD = null
+      }
       if (this.guidanceHUD) {
         this.guidanceHUD.destroy()
         this.guidanceHUD = null
