@@ -552,8 +552,8 @@ export class SaveLoadPanel {
     }
     this.syncIndicators = []
 
-    // Remove old content except background, and an open question: a cloud sync can end while the player
-    // reads it, and their press on Confirm would then reach the slot under it
+    // Remove old content except background and an open question, since a cloud sync can end while the
+    // player reads it
     const children = this.container.getAll()
     for (let i = children.length - 1; i >= 2; i--) {
       if (children[i] !== this.confirmDialog) children[i].destroy()
