@@ -58,63 +58,40 @@ const inBag = (page: Page, itemId: string): Promise<number> =>
     return inventory.items.find(({ item }) => item.itemId === itemId)?.quantity ?? 0
   }, itemId)
 
-// The village is drawn without a graphics card, and each person's words are typed out.
+// The whole game is loaded, and the village drawn once, without a graphics card.
 test.slow()
 
-test('Monster Friendship can be taken, finished and gives its Stardust Charm', async ({ page }) => {
+test('Monster Friendship can be taken and finished, and adds its Stardust Charm to a full stack', async ({
+  page,
+}) => {
   await startNewGame(page)
+  const limit = await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game } = window as any
+    const { GameStateManager } = window.__TEST_EXPORTS__!
+    type State = ReturnType<typeof GameStateManager.getGameState>
+    const items: State['inventory']['items'][number]['item'][] = game.cache.json.get('items-data')
+    const charm = items.find(({ itemId }) => itemId === 'stardust-charm')!
+    const state = GameStateManager.getGameState(game)
+    GameStateManager.setGameState(game, {
+      ...state,
+      inventory: { ...state.inventory, items: [{ item: charm, quantity: charm.maxStack }] },
+    })
+    // The village goes on but is not drawn: without a graphics card each frame of it takes so long
+    // that a busy computer runs the test out of time.
+    game.scene.getScene('WorldScene').scene.setVisible(false)
+    return charm.maxStack
+  })
+
   await talkTo(page, 'guide')
   await answer(page, 'Any quests for me?')
   await answer(page, 'Monster Friendship (Lv.1)')
   await answer(page, "I'll visit her!")
   await readToTheEnd(page)
   await page.keyboard.press('Space')
-  await expect
-    .poll(() =>
-      page.evaluate(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        () => (window as any).game.scene.isActive('WorldScene') as boolean,
-      ),
-    )
-    .toBe(true)
+  await waitForScene(page, 'WorldScene')
 
-  expect(await inBag(page, 'stardust-charm')).toBe(0)
   await talkTo(page, 'evolution-sage')
   await answer(page, 'Turn in Monster Friendship quest')
-  await expect.poll(() => inBag(page, 'stardust-charm')).toBe(1)
-})
-
-test('Crystal Depths gives all 3 Super Capsules to a player who has 19 of at most 20', async ({
-  page,
-}) => {
-  await startNewGame(page)
-  await page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { game } = window as any
-    const { GameStateManager } = window.__TEST_EXPORTS__!
-    type State = ReturnType<typeof GameStateManager.getGameState>
-    const items: State['inventory']['items'][number]['item'][] = game.cache.json.get('items-data')
-    const state = GameStateManager.getGameState(game)
-    GameStateManager.setGameState(game, {
-      ...state,
-      inventory: {
-        ...state.inventory,
-        items: [{ item: items.find(({ itemId }) => itemId === 'super-capsule')!, quantity: 19 }],
-      },
-      activeQuests: [
-        {
-          questId: 'crystal-depths',
-          status: 'completed',
-          objectiveProgress: { 'explore-caverns': 1 },
-          acceptedAt: '2026-01-01T00:00:00.000Z',
-          completedAt: '2026-01-02T00:00:00.000Z',
-        },
-      ],
-    })
-  })
-  await talkTo(page, 'guide')
-  await answer(page, 'Any quests for me?')
-  await answer(page, 'Turn in a quest')
-  await answer(page, 'Complete Crystal Depths')
-  await expect.poll(() => inBag(page, 'super-capsule')).toBe(22)
+  await expect.poll(() => inBag(page, 'stardust-charm')).toBe(limit + 1)
 })
