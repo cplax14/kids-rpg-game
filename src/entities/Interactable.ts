@@ -40,7 +40,7 @@ export class Interactable {
     this.sprite.setDepth(DEPTH.BELOW_PLAYER)
 
     // Interaction prompt (hidden by default, platform-aware)
-    this.promptText = scene.add.text(x, y - size.height - 10, getInteractPrompt(), {
+    this.promptText = scene.add.text(x, y - size.height / 2 - 12, getInteractPrompt(), {
       ...TEXT_STYLES.SMALL,
       fontSize: '10px',
       color: '#ffd54f',

@@ -44,6 +44,8 @@ const NPC_ANIM_KEYS: Readonly<Record<NpcType, string>> = {
 const NPC_SCALE_32 = 1.5
 const NPC_SCALE_16 = 3
 const INTERACTION_RADIUS = 2 * TILE_SIZE
+// How far a quest mark moves up to clear the hint, which is drawn in its place
+const QUEST_MARK_LIFT = 16
 
 export type QuestIndicatorType = 'available' | 'ready' | 'in_progress' | 'none'
 
@@ -128,10 +130,19 @@ export class NPC {
 
   showPrompt(): void {
     this.promptText.setVisible(true)
+    this.placeQuestMark()
   }
 
   hidePrompt(): void {
     this.promptText.setVisible(false)
+    this.placeQuestMark()
+  }
+
+  /** Moves the mark by its origin, since a tween may own its y. */
+  private placeQuestMark(): void {
+    if (!this.questIndicator) return
+    const lift = this.promptText.visible ? QUEST_MARK_LIFT : 0
+    this.questIndicator.setOrigin(0.5, 0.5 + lift / this.questIndicator.height)
   }
 
   getInteractionZone(): Phaser.GameObjects.Zone {
@@ -190,7 +201,7 @@ export class NPC {
       stroke: '#000000',
       strokeThickness: 3,
     })
-    this.questIndicator.setOrigin(0.5)
+    this.placeQuestMark()
     this.questIndicator.setDepth(DEPTH.ABOVE_PLAYER + 1)
 
     // Create animation based on type

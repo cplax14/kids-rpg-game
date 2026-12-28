@@ -188,11 +188,9 @@ export class WorldScene extends Phaser.Scene {
   private lastGeneratedMap: import('../utils/mapGenerator').GeneratedMap | null = null
   private roamingEncounterInProgress: boolean = false
   private npcs: NPC[] = []
-  private nearbyNpc: NPC | null = null
   private currentAreaId: string = 'sunlit-village'
   private currentArea: GameAreaDefinition | null = null
   private interactables: Interactable[] = []
-  private nearbyInteractable: Interactable | null = null
   private transitionZones: Phaser.GameObjects.Zone[] = []
   private transitionInProgress: boolean = false
   private bossEncounterInProgress: boolean = false
@@ -415,27 +413,21 @@ export class WorldScene extends Phaser.Scene {
       monster.update(playerPos.x, playerPos.y)
     }
 
-    // Reset nearby states each frame
-    const prevNpc = this.nearbyNpc
-    const prevInteractable = this.nearbyInteractable
-    this.nearbyNpc = null
-    this.nearbyInteractable = null
-
-    for (const npc of this.npcs) {
-      npc.hidePrompt()
-    }
-    for (const interactable of this.interactables) {
-      interactable.hidePrompt()
+    const inReach = this.findInReach()
+    for (const place of [...this.npcs, ...this.interactables]) {
+      if (place === inReach) {
+        place.showPrompt()
+      } else {
+        place.hidePrompt()
+      }
     }
 
-    // Check for NPC interaction
-    if (input.interact && prevNpc) {
-      this.handleNpcInteraction(prevNpc)
-    }
-
-    // Check for interactable interaction
-    if (input.interact && prevInteractable && !prevNpc) {
-      this.handleInteractableInteraction(prevInteractable)
+    if (input.interact && inReach) {
+      if (inReach instanceof NPC) {
+        this.handleNpcInteraction(inReach)
+      } else {
+        this.handleInteractableInteraction(inReach)
+      }
     }
 
     if (input.menu) {
@@ -444,9 +436,27 @@ export class WorldScene extends Phaser.Scene {
 
     // Update objective marker visibility based on player distance
     if (this.objectiveMarker && this.objectiveMarker.getIsVisible()) {
-      const playerPos = this.player.getPosition()
-      this.objectiveMarker.updateDistanceFromPlayer(playerPos.x, playerPos.y)
+      const target = this.objectiveMarker.getTargetPosition()
+      const place = inReach?.getPosition()
+      const isPromptThere = place?.x === target.x && place.y === target.y
+      this.objectiveMarker.updateDistanceFromPlayer(playerPos.x, playerPos.y, isPromptThere)
     }
+  }
+
+  /**
+   * The villager or object that E acts on: the nearest in the hero's reach. Reaches overlap, such as
+   * those of the village sign and the guide behind it, so one alone gets the hint. This asks each
+   * frame instead of waiting for overlap callbacks, which skip frames on screens faster than the
+   * 60 physics steps a second.
+   */
+  private findInReach(): NPC | Interactable | null {
+    const { sprite } = this.player
+    const distanceTo = (place: NPC | Interactable): number =>
+      Phaser.Math.Distance.BetweenPoints(sprite, place.getPosition())
+    const [nearest] = [...this.npcs, ...this.interactables]
+      .filter((place) => this.physics.overlap(sprite, place.getInteractionZone()))
+      .sort((a, b) => distanceTo(a) - distanceTo(b))
+    return nearest ?? null
   }
 
   private loadArea(areaId: string, spawnPosition?: { x: number; y: number }): void {
@@ -1509,18 +1519,7 @@ export class WorldScene extends Phaser.Scene {
 
     for (const definition of area.interactables) {
       const isUsed = gameState.openedChests.includes(definition.objectId)
-      const interactable = new Interactable(this, definition, isUsed)
-
-      this.physics.add.overlap(
-        this.player.sprite,
-        interactable.getInteractionZone(),
-        () => {
-          this.nearbyInteractable = interactable
-          interactable.showPrompt()
-        },
-      )
-
-      this.interactables.push(interactable)
+      this.interactables.push(new Interactable(this, definition, isUsed))
     }
   }
 
@@ -2611,18 +2610,6 @@ export class WorldScene extends Phaser.Scene {
 
     this.npcs = [shopkeeper, healer, guide, evolutionSage]
 
-    // Set up overlap detection with player
-    for (const npc of this.npcs) {
-      this.physics.add.overlap(
-        this.player.sprite,
-        npc.getInteractionZone(),
-        () => {
-          this.nearbyNpc = npc
-          npc.showPrompt()
-        },
-      )
-    }
-
     // Update quest indicators after creating NPCs
     this.updateNpcQuestIndicators()
   }
@@ -2658,7 +2645,6 @@ export class WorldScene extends Phaser.Scene {
 
     this.events.once('resume', () => {
       this.inputSystem.setEnabled(true)
-      this.nearbyNpc = null
 
       // Update quest-related state after dialog
       this.updateQuestTracker()
