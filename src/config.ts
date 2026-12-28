@@ -94,12 +94,6 @@ export const ROAMING_DIRECTION_CHANGE_MAX_MS = 4000
 export const ROAMING_MONSTER_SCALE = 1.0
 export const ROAMING_MULTI_ENEMY_CHANCE = 0.3
 
-export const TEXT_SPEED_MS = {
-  slow: 80,
-  normal: 40,
-  fast: 15,
-} as const
-
 // ── Cloud Save Configuration ──
 
 export const CLOUD_SAVE_ENABLED =

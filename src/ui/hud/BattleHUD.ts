@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import type { BattleCombatant, Ability, InventorySlot, MonsterElement, AbilityCooldown } from '../../models/types'
 import { BATTLE_SPIRIT_MAX } from '../../models/constants'
+import { atTextSpeed } from '../../systems/SettingsManager'
 import { GAME_WIDTH, GAME_HEIGHT, COLORS, TEXT_STYLES, DEPTH } from '../../config'
 import { drawElementIndicator, ELEMENT_INDICATORS } from '../../utils/accessibility'
 import { wrapWithin } from '../../utils/text'
@@ -454,7 +455,7 @@ export class BattleHUD {
     this.messageText.setText(text)
 
     return new Promise((resolve) => {
-      this.scene.time.delayedCall(1500, () => {
+      this.scene.time.delayedCall(atTextSpeed(1500), () => {
         resolve()
       })
     })

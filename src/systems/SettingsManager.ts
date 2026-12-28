@@ -81,9 +81,13 @@ export function toggleScreenShake(settings: GameSettings): GameSettings {
   }
 }
 
-// Text speed milliseconds per character
-export const TEXT_SPEED_MS: Record<'slow' | 'normal' | 'fast', number> = {
-  slow: 80,
-  normal: 40,
-  fast: 15,
+const TEXT_SPEED_TIME: Record<GameSettings['textSpeed'], number> = {
+  slow: 2,
+  normal: 1,
+  fast: 0.5,
+}
+
+/** How long a message that takes this many milliseconds at Normal takes at the saved text speed. */
+export function atTextSpeed(normalMs: number): number {
+  return normalMs * TEXT_SPEED_TIME[loadSettings().textSpeed]
 }

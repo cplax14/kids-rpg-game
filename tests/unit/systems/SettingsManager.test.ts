@@ -7,7 +7,7 @@ import {
   updateSfxVolume,
   updateTextSpeed,
   toggleScreenShake,
-  TEXT_SPEED_MS,
+  atTextSpeed,
 } from '../../../src/systems/SettingsManager'
 import type { GameSettings } from '../../../src/models/types'
 
@@ -180,11 +180,17 @@ describe('SettingsManager', () => {
     })
   })
 
-  describe('TEXT_SPEED_MS', () => {
-    it('should have correct text speed values', () => {
-      expect(TEXT_SPEED_MS.slow).toBe(80)
-      expect(TEXT_SPEED_MS.normal).toBe(40)
-      expect(TEXT_SPEED_MS.fast).toBe(15)
+  // Intent: choosing a text speed changes how fast the game shows its messages. Slow takes twice as
+  // long as Normal and Fast half as long. Source: a bug where the choice was saved and never read.
+  describe('atTextSpeed', () => {
+    it.each([
+      ['slow', 3000],
+      ['normal', 1500],
+      ['fast', 750],
+    ] as const)('takes the time of a player who saved %s', (textSpeed, time) => {
+      saveSettings({ ...getDefaultSettings(), textSpeed })
+
+      expect(atTextSpeed(1500)).toBe(time)
     })
   })
 })
