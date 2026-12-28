@@ -171,14 +171,13 @@ export class BattleHUD {
     const wasShown = this.elements.messageBox.visible
     const before = this.messageText.text
 
-    const container = this.scene.add.container(TRAY_X, GAME_HEIGHT - 8 - TRAY_HEIGHT)
-    container.setDepth(DEPTH.UI + 1)
-    const bg = this.scene.add.graphics()
-    bg.fillStyle(0x16213e, 0.95)
-    bg.fillRoundedRect(0, 0, TRAY_WIDTH, TRAY_HEIGHT, 12)
-    bg.lineStyle(2, COLORS.PRIMARY)
-    bg.strokeRoundedRect(0, 0, TRAY_WIDTH, TRAY_HEIGHT, 12)
-    container.add(bg)
+    const container = this.createListPanel(
+      TRAY_X,
+      GAME_HEIGHT - 8 - TRAY_HEIGHT,
+      TRAY_WIDTH,
+      TRAY_HEIGHT,
+      COLORS.PRIMARY,
+    )
 
     TRAY_ROWS.forEach((places, row) => {
       // The shorter second row sits between the places of the first.
@@ -191,19 +190,7 @@ export class BattleHUD {
       })
     })
 
-    const backText = this.scene.add.text(TRAY_WIDTH / 2, TRAY_HEIGHT - 19, '< Back', {
-      ...TEXT_STYLES.BODY,
-      fontSize: '14px',
-      color: '#b0bec5',
-      padding: { x: 20, y: 5 },
-    })
-    backText.setOrigin(0.5)
-    backText.setInteractive({ useHandCursor: true })
-    backText.on('pointerdown', () => {
-      this.hideAbilityMenu()
-      this.showCommandMenu()
-    })
-    container.add(backText)
+    container.add(this.createBackLink(TRAY_WIDTH / 2, TRAY_HEIGHT - 19))
 
     this.elements = { ...this.elements, abilityMenu: container }
     this.drawPowerUpButton(true)
@@ -351,6 +338,40 @@ export class BattleHUD {
     })
   }
 
+  private createListPanel(
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+    border: number,
+  ): Phaser.GameObjects.Container {
+    const container = this.scene.add.container(x, y)
+    container.setDepth(DEPTH.UI + 1)
+    const bg = this.scene.add.graphics()
+    bg.fillStyle(0x16213e, 0.95)
+    bg.fillRoundedRect(0, 0, width, height, 12)
+    bg.lineStyle(2, border)
+    bg.strokeRoundedRect(0, 0, width, height, 12)
+    container.add(bg)
+    return container
+  }
+
+  private createBackLink(x: number, y: number): Phaser.GameObjects.Text {
+    const back = this.scene.add.text(x, y, '< Back', {
+      ...TEXT_STYLES.BODY,
+      fontSize: '14px',
+      color: '#b0bec5',
+      padding: { x: 20, y: 5 },
+    })
+    back.setOrigin(0.5)
+    back.setInteractive({ useHandCursor: true })
+    back.on('pointerdown', () => {
+      this.hideAbilityMenu()
+      this.showCommandMenu()
+    })
+    return back
+  }
+
   /** Opens a list that fills each column from the top, with Back on a row of its own below. */
   private showList(
     choice: 'ability' | 'item' | 'capture',
@@ -364,15 +385,7 @@ export class BattleHUD {
     const menuHeight = rowCount * 45 + 38
     const menuY = Math.min(GAME_HEIGHT - 220, GAME_HEIGHT - 8 - menuHeight)
 
-    const container = this.scene.add.container(menuX, menuY)
-    container.setDepth(DEPTH.UI + 1)
-
-    const bg = this.scene.add.graphics()
-    bg.fillStyle(0x16213e, 0.95)
-    bg.fillRoundedRect(0, 0, menuWidth, menuHeight, 12)
-    bg.lineStyle(2, color)
-    bg.strokeRoundedRect(0, 0, menuWidth, menuHeight, 12)
-    container.add(bg)
+    const container = this.createListPanel(menuX, menuY, menuWidth, menuHeight, color)
 
     if (entries.length === 0 && emptyMessage) {
       const emptyText = this.scene.add.text(menuWidth / 2, 29, emptyMessage, {
@@ -418,19 +431,7 @@ export class BattleHUD {
       }
     })
 
-    const backText = this.scene.add.text(menuWidth / 2, rowCount * 45 + 20, '< Back', {
-      ...TEXT_STYLES.BODY,
-      fontSize: '14px',
-      color: '#b0bec5',
-      padding: { x: 20, y: 5 },
-    })
-    backText.setOrigin(0.5)
-    backText.setInteractive({ useHandCursor: true })
-    backText.on('pointerdown', () => {
-      this.hideAbilityMenu()
-      this.showCommandMenu()
-    })
-    container.add(backText)
+    container.add(this.createBackLink(menuWidth / 2, rowCount * 45 + 20))
 
     this.elements = { ...this.elements, abilityMenu: container }
   }

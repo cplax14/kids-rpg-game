@@ -141,6 +141,11 @@ describe('a lab fight', () => {
       'capture-capsule',
       'ether-small',
       'potion-small',
+      'power-up-fire',
+      'power-up-lightning',
+      'power-up-plant',
+      'power-up-speed',
+      'power-up-strength',
     ])
   })
 })

@@ -704,6 +704,7 @@ function executePowerUp(
   }
 }
 
+// A strike is a magical attack on one enemy, so it goes through the attacks' own damage rules.
 function executePowerUpStrike(
   battle: Battle,
   actor: BattleCombatant,
@@ -713,59 +714,63 @@ function executePowerUpStrike(
 ): ActionResult {
   const matching = isMatchingPet(actor, id)
   const giant = id === 'plant' && matching
-  const power = giant
-    ? GIANT_VINE_POWER
-    : id === 'plant'
-      ? VINE_POWER
-      : matching
-        ? MATCHING_STRIKE_POWER
-        : STRIKE_POWER
-  const element = STRIKE_ELEMENTS[id]
+  const attack: Ability = {
+    abilityId: POWER_UPS[id].itemId,
+    name: `the ${POWER_UPS[id].name} power-up`,
+    description: '',
+    element: STRIKE_ELEMENTS[id],
+    type: 'magical',
+    power: giant
+      ? GIANT_VINE_POWER
+      : id === 'plant'
+        ? VINE_POWER
+        : matching
+          ? MATCHING_STRIKE_POWER
+          : STRIKE_POWER,
+    accuracy: 100,
+    mpCost: 0,
+    targetType: 'single_enemy',
+    statusEffect: null,
+    animation: '',
+    cooldownTurns: 0,
+  }
+  const strike = (from: Battle, at: string | null) =>
+    executeDamageAbility(
+      from,
+      actor,
+      attack,
+      {
+        type: 'ability',
+        actorId: actor.combatantId,
+        targetId: at,
+        targetIds: [],
+        abilityId: attack.abilityId,
+        itemId: null,
+      },
+      options,
+    )
+  if (!giant) return strike(battle, targetId)
 
   let updatedBattle = battle
-  const targetResults: TargetResult[] = []
-
-  for (let strike = 0; strike < (giant ? GIANT_VINE_COUNT : 1); strike++) {
-    const opponents = (actor.isPlayer ? updatedBattle.enemySquad : updatedBattle.playerSquad)
-      .filter((c) => c.stats.currentHp > 0)
-    const target = giant
-      ? opponents[randomInt(0, opponents.length - 1)]
-      : opponents.find((c) => c.combatantId === targetId)
-    if (!target) break
-
-    const defenderElement = guessElement(target)
-    const { damage: rawDamage, isCritical } = calculateDamage(
-      actor.stats.magicAttack,
-      power,
-      getEffectiveMagicDefense(target),
-      element,
-      defenderElement,
-      actor.stats.luck,
-    )
-    const spiritMultiplier = actor.isPlayer ? getBattleSpiritDamageMultiplier(battle) : 1.0
-    const damage = Math.floor(rawDamage * spiritMultiplier * getStrengthMultiplier(actor))
-    const multiplier = getElementMultiplier(element, defenderElement)
-    const minHp = !target.isPlayer && options?.enemyMinHp ? options.enemyMinHp : 0
-    updatedBattle = applyCombatantDamage(updatedBattle, target.combatantId, damage, minHp)
-
-    targetResults.push({
-      targetId: target.combatantId,
-      damage,
-      isCritical,
-      isEffective: multiplier > 1.5 ? 'super' : multiplier < 0.75 ? 'weak' : 'normal',
-    })
+  const vines: ActionResult[] = []
+  for (let vine = 0; vine < GIANT_VINE_COUNT; vine++) {
+    const opponents = (
+      actor.isPlayer ? updatedBattle.enemySquad : updatedBattle.playerSquad
+    ).filter((c) => c.stats.currentHp > 0)
+    if (opponents.length === 0) break
+    const result = strike(updatedBattle, opponents[randomInt(0, opponents.length - 1)].combatantId)
+    updatedBattle = result.battle
+    vines.push(result)
   }
+  if (vines.length === 0) return createEmptyResult(battle, 'No valid targets.')
 
-  if (targetResults.length === 0) return createEmptyResult(battle, 'No valid targets.')
-
-  const totalDamage = targetResults.reduce((sum, r) => sum + r.damage, 0)
-  const isCritical = targetResults.some((r) => r.isCritical)
-  const isEffective = targetResults.some((r) => r.isEffective === 'super')
+  const damage = vines.reduce((sum, v) => sum + v.damage, 0)
+  const isCritical = vines.some((v) => v.isCritical)
+  const isEffective = vines.some((v) => v.isEffective === 'super')
     ? 'super'
-    : targetResults.some((r) => r.isEffective === 'weak')
+    : vines.some((v) => v.isEffective === 'weak')
       ? 'weak'
       : 'normal'
-  const what = giant ? 'raised three giant vines' : `used the ${POWER_UPS[id].name} power-up`
   const effectMsg =
     isEffective === 'super'
       ? " It's super effective!"
@@ -775,12 +780,12 @@ function executePowerUpStrike(
 
   return {
     battle: updatedBattle,
-    damage: totalDamage,
+    damage,
     isCritical,
     isEffective,
     statusApplied: null,
-    message: `${actor.name} ${what}! ${totalDamage} damage!${isCritical ? ' Critical hit!' : ''}${effectMsg}`,
-    targetResults,
+    message: `${actor.name} raised three giant vines! ${damage} damage!${isCritical ? ' Critical hit!' : ''}${effectMsg}`,
+    targetResults: vines.flatMap((v) => v.targetResults),
   }
 }
 

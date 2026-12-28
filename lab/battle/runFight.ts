@@ -10,6 +10,7 @@ import { setMusicVolume, stopMusic } from '../../src/systems/AudioSystem'
 import { getGameState, setGameState } from '../../src/systems/GameStateManager'
 import { loadItemData } from '../../src/systems/InventorySystem'
 import { loadAbilityData, loadSpeciesData } from '../../src/systems/MonsterSystem'
+import { preloadPowerUpIcons } from '../../src/systems/PowerUpSystem'
 import { createBattleFxAnims, preloadBattleFx } from '../../src/ui/animations/BattleEffects'
 import type { Ability, Item, MonsterSpecies } from '../../src/models/types'
 import { drawWholeLetters } from '../../src/utils/wholeLetters'
@@ -74,6 +75,7 @@ class LabFightLoader extends Phaser.Scene {
       if (battleKey) this.load.image(battleKey, `assets/sprites/monsters/battle/Battle${icon}.png`)
     }
     preloadBattleFx(this)
+    preloadPowerUpIcons(this.load)
     for (const [key, file] of Object.entries(SOUNDS)) {
       this.load.audio(key, `assets/audio/${file}.ogg`)
     }

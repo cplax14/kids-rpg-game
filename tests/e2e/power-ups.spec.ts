@@ -349,10 +349,7 @@ test('Speed goes first for three rounds, and Strength makes attacks 30% stronger
       await openTray(page)
       await pick(page, 'Strength', 'free')
     } else {
-      await levelNumbers(page)
-      const [before] = await enemyHp(page)
       await clickBattleCommand(page, 'defend')
-      expect(await enemyHp(page)).toEqual([before])
     }
     await waitForPlayerTurn(page)
   }

@@ -1,4 +1,5 @@
-import type { BattleCombatant, Inventory } from '../models/types'
+import type Phaser from 'phaser'
+import type { BattleCombatant } from '../models/types'
 import { getAbility, getSpecies } from './MonsterSystem'
 
 /**
@@ -24,6 +25,13 @@ export const POWER_UPS = {
   strength: powerUp('strength', 'Strength'),
 } as const satisfies Record<PowerUpId, PowerUp>
 
+/** Loads each power-up's picture under its item's id, for a scene's preload. */
+export function preloadPowerUpIcons(load: Phaser.Loader.LoaderPlugin): void {
+  for (const { id, itemId } of Object.values(POWER_UPS)) {
+    load.image(itemId, `assets/ui/power-ups/${id}.png`)
+  }
+}
+
 /** The tray's two rows. The empty places are kept for Size and Copy. */
 export const TRAY_ROWS: ReadonlyArray<ReadonlyArray<PowerUpId | null>> = [
   ['fire', 'lightning', 'plant', null],
@@ -41,11 +49,6 @@ export const STRENGTH_MULTIPLIER = 1.3
 
 export function findPowerUp(itemId: string): PowerUp | undefined {
   return Object.values(POWER_UPS).find((p) => p.itemId === itemId)
-}
-
-export function getPowerUpCount(inventory: Inventory, id: PowerUpId): number {
-  // Read here rather than through InventorySystem, which brings Phaser into the battle's rules.
-  return inventory.items.find((slot) => slot.item.itemId === POWER_UPS[id].itemId)?.quantity ?? 0
 }
 
 // Saved monsters carry their own copy of each attack, which can be older than the game's data,

@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, COLORS, TEXT_STYLES } from '../config'
 import { BATTLE_SPRITE_ICONS, MONSTER_ICON_NUMBERS } from '../config/spriteMapping'
 import { preloadBattleFx, createBattleFxAnims } from '../ui/animations/BattleEffects'
-import { POWER_UPS } from '../systems/PowerUpSystem'
+import { preloadPowerUpIcons } from '../systems/PowerUpSystem'
 
 export class PreloaderScene extends Phaser.Scene {
   private revealsComplete = false
@@ -259,9 +259,7 @@ export class PreloaderScene extends Phaser.Scene {
     // Load game data
     this.load.json('monsters-data', 'assets/data/monsters.json')
     this.load.json('items-data', 'assets/data/items.json')
-    for (const { id, itemId } of Object.values(POWER_UPS)) {
-      this.load.image(itemId, `assets/ui/power-ups/${id}.png`)
-    }
+    preloadPowerUpIcons(this.load)
     this.load.json('abilities-data', 'assets/data/abilities.json')
     this.load.json('equipment-data', 'assets/data/equipment.json')
     this.load.json('dialogs-data', 'assets/data/dialogs.json')

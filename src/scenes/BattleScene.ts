@@ -39,7 +39,7 @@ import {
 } from '../systems/GameStateManager'
 import { incrementStat } from '../systems/AchievementSystem'
 import { trackDefeat, trackBossDefeat } from '../systems/QuestSystem'
-import { useItem, getConsumableItems, getCaptureDevices, getItem } from '../systems/InventorySystem'
+import { useItem, getConsumableItems, getCaptureDevices, getItem, getItemQuantity } from '../systems/InventorySystem'
 import { useItemOnCombatant } from '../systems/ItemEffectSystem'
 import { getAbility, getSpecies } from '../systems/MonsterSystem'
 import {
@@ -58,7 +58,6 @@ import { selectBattleEffect, selectPowerUpEffects } from '../ui/animations/battl
 import {
   POWER_UPS,
   findPowerUp,
-  getPowerUpCount,
   isMatchingPet,
   powerUpNeedsTarget,
   type PowerUpId,
@@ -1230,21 +1229,15 @@ export class BattleScene extends Phaser.Scene {
     const inventory = getGameState(this).inventory
 
     if (!itemId) {
-      // Opening the tray drops any target still being chosen.
-      this.hud.hideTargetSelection()
-      this.phase = 'player_input'
-      this.pendingAction = null
-      this.lastCommandChoice = null
       const counts = Object.fromEntries(
-        Object.values(POWER_UPS).map(({ id }) => [id, getPowerUpCount(inventory, id)]),
+        Object.values(POWER_UPS).map(({ id, itemId }) => [id, getItemQuantity(inventory, itemId)]),
       ) as Record<PowerUpId, number>
-      this.hud.showCommandMenu()
       this.hud.showPowerUpTray(counts, actor.name)
       return
     }
 
     const used = findPowerUp(itemId)
-    if (!used || getPowerUpCount(inventory, used.id) <= 0) return
+    if (!used || getItemQuantity(inventory, used.itemId) <= 0) return
 
     const enemies = this.battle.enemySquad.filter((e) => e.stats.currentHp > 0)
     const needsTarget = powerUpNeedsTarget(actor, used.id)
