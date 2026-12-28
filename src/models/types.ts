@@ -225,6 +225,8 @@ export type ItemEffectType =
 export interface ItemEffect {
   readonly type: ItemEffectType
   readonly magnitude: number
+  /** The MP that a heal_hp item restores besides its HP. */
+  readonly mpMagnitude?: number
   readonly targetType: 'self' | 'single_ally' | 'single_monster'
 }
 

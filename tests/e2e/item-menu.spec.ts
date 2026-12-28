@@ -18,6 +18,11 @@ import {
  *
  * Intent: the list closes as soon as an item is picked.
  * Source: a bug where it stayed open, over the team, until the item's message had passed.
+ *
+ * Intent: a potion or ether used on a fighter whose HP or MP is already full says so, is kept and does
+ * not cost the turn, and an Elixir restores up to 100 HP and up to 50 MP.
+ * Source: a bug where a fighter at full HP lost the potion and the turn, and one where an Elixir left
+ * MP as it was.
  */
 
 /** What using an item would change: the bag, and whose turn it is. */
@@ -33,6 +38,24 @@ async function bagAndTurn(page: Page) {
       commandsShown: battle.hud.elements.commandMenu.visible as boolean,
     }
   })
+}
+
+/**
+ * Uses an item from the list, and answers what the fight says once the next turn starts. The fight is
+ * held while that is read, since it runs so fast that an enemy's message could take its place.
+ */
+async function useItem(page: Page, name: string): Promise<string> {
+  await clickBattleCommand(page, 'item')
+  await setFightSpeed(page, 0)
+  await clickBattleListText(page, name)
+  const said = await page.waitForFunction(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { phase, hud } = (window as any).game.scene.getScene('BattleScene')
+    return phase === 'executing' && (hud.messageText.text as string)
+  })
+  await setFightSpeed(page, QUICK_FIGHT)
+  await waitForPlayerTurn(page)
+  return said.jsonValue() as Promise<string>
 }
 
 test.describe('The battle Item list', () => {
@@ -71,4 +94,27 @@ test.describe('The battle Item list', () => {
       }
     })
   }
+
+  test('keeps an item that would restore nothing, and the turn', async ({ page }) => {
+    await startFullTeamFight(page, 'every kind', { isRested: true })
+    const before = await bagAndTurn(page)
+    expect(await useItem(page, 'Small Potion')).toMatch(/'s HP is already full\.$/)
+    expect(await bagAndTurn(page)).toEqual(before)
+    expect(await useItem(page, 'Small Ether')).toMatch(/'s MP is already full\.$/)
+    expect(await bagAndTurn(page)).toEqual(before)
+    expect(await useItem(page, 'Elixir')).toMatch(/'s HP and MP are already full\.$/)
+    expect(await bagAndTurn(page)).toEqual(before)
+
+    await clickBattleCommand(page, 'defend')
+    await expect.poll(async () => (await bagAndTurn(page)).turn).not.toBe(before.turn)
+  })
+
+  test('restores both HP and MP with an Elixir, which uses the turn', async ({ page }) => {
+    await startFullTeamFight(page, 'every kind')
+    const before = await bagAndTurn(page)
+    expect(await useItem(page, 'Elixir')).toMatch(/ recovered 100 HP and 50 MP!$/)
+    const after = await bagAndTurn(page)
+    expect(after.turn).not.toBe(before.turn)
+    expect(after.bag).toEqual(before.bag.map((entry) => entry.replace('Elixir x5', 'Elixir x4')))
+  })
 })

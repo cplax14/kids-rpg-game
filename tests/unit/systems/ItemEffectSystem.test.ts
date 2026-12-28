@@ -21,6 +21,9 @@ import type {
 // why and is kept.
 // Source: a bug where every potion read +0 HP, battle items did nothing without a word, and a potion
 // at full HP was spent for nothing.
+// Intent: an Elixir restores up to 100 HP and up to 50 MP, as its description says, and in battle too an
+// item is refused when nothing it restores is missing.
+// Source: a bug where an Elixir left MP as it was, and a fighter at full HP lost the potion and the turn.
 
 vi.mock('../../../src/events/EventBus', () => ({ EventBus: { emit: vi.fn() } }))
 
@@ -126,6 +129,30 @@ describe('useItemOnCombatant', () => {
     })
   })
 
+  it('should restore both HP and MP with an elixir', () => {
+    const target = makeCombatant({
+      stats: makePlayer({ currentHp: 10, currentMp: 5, maxMp: 90 }).stats,
+    })
+
+    const { combatant, result } = useItemOnCombatant(item('elixir'), target)
+
+    expect(combatant.stats).toMatchObject({ currentHp: 110, currentMp: 55 })
+    expect(result).toMatchObject({ success: true, message: 'Hero recovered 100 HP and 50 MP!' })
+  })
+
+  it.each([
+    ['potion-small', { currentMp: 5 }, "Hero's HP is already full."],
+    ['ether-small', { currentHp: 5 }, "Hero's MP is already full."],
+    ['elixir', {}, "Hero's HP and MP are already full."],
+  ])('should refuse %s when nothing it restores is missing', (itemId, stats, message) => {
+    const target = makeCombatant({ stats: makePlayer(stats).stats })
+
+    const { combatant, result } = useItemOnCombatant(item(itemId), target)
+
+    expect(result).toEqual({ success: false, alreadyFull: true, message })
+    expect(combatant).toEqual(target)
+  })
+
   describe('cure_status', () => {
     const poisonEffect: ActiveStatusEffect = {
       effect: { id: 'poison', name: 'Poison', type: 'poison', duration: 3, magnitude: 5 },
@@ -225,7 +252,7 @@ describe('describeItemEffect', () => {
     ['potion-medium', '+80 HP'],
     ['potion-large', '+200 HP'],
     ['potion-full', 'Full HP'],
-    ['elixir', '+100 HP'],
+    ['elixir', '+100 HP and +50 MP'],
     ['ether-small', '+15 MP'],
     ['ether-medium', '+40 MP'],
     ['ether-large', '+80 MP'],
@@ -335,5 +362,28 @@ describe('useItemOnPlayer', () => {
       expect(result.success).toBe(false)
       expect(result.message).toBe("Hero's MP is already full.")
     })
+  })
+
+  it.each([
+    [
+      { currentHp: 10, currentMp: 5, maxMp: 90 },
+      { currentHp: 110, currentMp: 55 },
+      '100 HP and 50 MP',
+    ],
+    [{ currentHp: 100, currentMp: 30 }, { currentHp: 120, currentMp: 40 }, '20 HP and 10 MP'],
+    [{ currentHp: 10 }, { currentHp: 110, currentMp: 40 }, '100 HP'],
+    [{ currentMp: 5 }, { currentHp: 120, currentMp: 40 }, '35 MP'],
+    [{ currentHp: 130, currentMp: 5 }, { currentHp: 130, currentMp: 40 }, '35 MP'],
+  ])('should restore the HP and MP missing from %o with an elixir', (before, after, recovered) => {
+    const { player, result } = useItemOnPlayer(item('elixir'), makePlayer(before))
+
+    expect(player.stats).toMatchObject(after)
+    expect(result).toMatchObject({ success: true, message: `Hero recovered ${recovered}!` })
+  })
+
+  it('should refuse an elixir at full HP and MP', () => {
+    const { result } = useItemOnPlayer(item('elixir'), makePlayer())
+
+    expect(result).toMatchObject({ success: false, message: "Hero's HP and MP are already full." })
   })
 })

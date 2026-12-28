@@ -115,6 +115,7 @@ export const MonsterSpeciesSchema = z.object({
 export const ItemEffectSchema = z.object({
   type: z.enum(['heal_hp', 'heal_mp', 'cure_status', 'buff', 'capture_boost', 'evolution_boost']),
   magnitude: z.number().min(0),
+  mpMagnitude: z.number().min(0).optional(),
   targetType: z.enum(['self', 'single_ally', 'single_monster']),
 })
 
