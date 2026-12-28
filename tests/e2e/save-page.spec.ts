@@ -235,7 +235,8 @@ test('marks each save in its row by how its own cloud copy fares', async ({ page
 })
 
 test('marks the saves on the Load page', async ({ page }) => {
-  await signInToCloud(page)
+  const { refused } = await signInToCloud(page)
+  refused.add(0)
   const stored = JSON.parse(readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'))
   await page.addInitScript(
     (save) => localStorage.setItem('kids-rpg:save-slot-player-0', save),
@@ -243,6 +244,12 @@ test('marks the saves on the Load page', async ({ page }) => {
   )
   await page.goto('/')
   await waitForScene(page, 'TitleScene')
+  await expectShown(page, 'Continue', 'TitleScene')
+  await clickText(page, 'Continue', 'TitleScene')
+  await expectMarks(page, ['Sync failed', null, null], 'TitleScene')
+
+  refused.clear()
+  await clickText(page, 'Cancel', 'TitleScene')
   await expectShown(page, 'Continue', 'TitleScene')
   await clickText(page, 'Continue', 'TitleScene')
   await expectMarks(page, ['Synced', null, null], 'TitleScene')
