@@ -28,6 +28,7 @@ import {
 import { getItem } from '../systems/InventorySystem'
 import { getSpecies } from '../systems/MonsterSystem'
 import { initAudioSystem, playMusic, playSfx, MUSIC_KEYS, SFX_KEYS } from '../systems/AudioSystem'
+import { atTextSpeed } from '../systems/SettingsManager'
 import { EventBus } from '../events/EventBus'
 import { GAME_EVENTS } from '../events/GameEvents'
 
@@ -476,7 +477,7 @@ export class DefeatRecoveryScene extends Phaser.Scene {
       alpha: 1,
       duration: 500,
       onComplete: () => {
-        this.time.delayedCall(1500, () => {
+        this.time.delayedCall(atTextSpeed(1500), () => {
           this.transitionToWorld()
         })
       },

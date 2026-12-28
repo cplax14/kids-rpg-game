@@ -3,6 +3,7 @@ import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, COLORS, DEPTH, TEXT_STYLES } from 
 import { getMonsterFrame, getMonsterIconKey, getMonsterBattleKey } from '../config/spriteMapping'
 import type { Battle, BattleCombatant, BattleAction, MonsterElement, ItemDrop, MonsterInstance, BossDefinition } from '../models/types'
 import { initAudioSystem, playMusic, crossfadeMusic, playSfx, stopMusic, MUSIC_KEYS, SFX_KEYS } from '../systems/AudioSystem'
+import { loadSettings } from '../systems/SettingsManager'
 import { checkAndShowTutorial, isTutorialComplete } from '../systems/TutorialSystem'
 import { BattleTooltip } from '../ui/components/BattleTooltip'
 import {
@@ -155,6 +156,15 @@ export class BattleScene extends Phaser.Scene {
     this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
     this.hud.updateBattleSpirit(this.battle.battleSpirit, false)
     this.lastRoundNumber = this.battle.turnCount
+
+    // Stopped at the camera, so no attack's look can shake the screen past the player's choice.
+    if (!loadSettings().screenShake) {
+      this.cameras.main.on(
+        Phaser.Cameras.Scene2D.Events.SHAKE_START,
+        (_camera: Phaser.Cameras.Scene2D.Camera, shake: Phaser.Cameras.Scene2D.Effects.Shake) =>
+          shake.reset(),
+      )
+    }
 
     // Intro sequence
     this.cameras.main.fadeIn(300)

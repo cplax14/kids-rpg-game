@@ -30,6 +30,7 @@ import { getEquipment } from '../systems/EquipmentSystem'
 import { EventBus } from '../events/EventBus'
 import { GAME_EVENTS } from '../events/GameEvents'
 import { playSfx, SFX_KEYS } from '../systems/AudioSystem'
+import { atTextSpeed } from '../systems/SettingsManager'
 import { QuestCelebration } from '../ui/overlays/QuestCelebration'
 import { writeTextsAtShownSize } from '../utils/wholeLetters'
 import type { FastTravelDestination } from '../systems/FastTravelSystem'
@@ -176,7 +177,7 @@ export class DialogScene extends Phaser.Scene {
 
     let charIndex = 0
     this.typewriterTimer = this.time.addEvent({
-      delay: TYPEWRITER_DELAY,
+      delay: atTextSpeed(TYPEWRITER_DELAY),
       callback: () => {
         charIndex++
         this.messageText.setText(this.fullText.substring(0, charIndex))
