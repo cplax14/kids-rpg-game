@@ -2761,16 +2761,27 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private showAreaName(name: string): void {
-    this.areaNameText = this.add.text(GAME_WIDTH / 2, 50, name, {
+    const { centerX, centerY, zoom } = this.cameras.main
+    // The camera zooms around its middle, which would carry a place 27 from the top out of the window.
+    // Near 50, the name would touch the Village Guide's where a new game starts. Phaser rounds places
+    // down to whole map pixels, and 27 lands on one.
+    this.areaNameText = this.add.text(centerX, centerY + (27 - centerY) / zoom, name, {
       ...TEXT_STYLES.HEADING,
       fontSize: '28px',
       color: '#ffd54f',
       stroke: '#000000',
       strokeThickness: 4,
     })
-    this.areaNameText.setOrigin(0.5)
+    // Zoomed, the longest name reaches under the quest list and the milestones beside it
+    this.areaNameText.setScale(1 / zoom)
+    // A half pixel origin, from an odd width, puts letters between pixels, where some cards break them
+    this.areaNameText.setDisplayOrigin(
+      Math.floor(this.areaNameText.width / 2),
+      Math.floor(this.areaNameText.height / 2),
+    )
     this.areaNameText.setScrollFactor(0)
-    this.areaNameText.setDepth(DEPTH.UI)
+    // Above the tip a first visit opens, whose dark sheet hides the name, and below celebrations
+    this.areaNameText.setDepth(DEPTH.OVERLAY + 60)
     this.areaNameText.setAlpha(0)
 
     this.tweens.add({

@@ -6,7 +6,7 @@ import { EventBus } from '../../events/EventBus'
 import { GAME_EVENTS } from '../../events/GameEvents'
 import { ProgressRing } from '../components/ProgressRing'
 
-const TRACKER_WIDTH = 320
+export const TRACKER_WIDTH = 320
 const TRACKER_PADDING = 10  // Padding from visible area edge
 const MAX_DISPLAYED_QUESTS = 3
 
