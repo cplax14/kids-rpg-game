@@ -51,8 +51,8 @@ export function canAddItem(inventory: Inventory, itemId: string, quantity: numbe
 
 interface AddItemOptions {
   /**
-   * For what is given only once, such as a chest's or a quest's reward: refusing it at a full stack
-   * would lose it for good.
+   * For a reward the player cannot come back for, such as an opened chest's or a finished quest's:
+   * refusing it at a full stack would lose it.
    */
   readonly pastMaxStack?: boolean
 }
