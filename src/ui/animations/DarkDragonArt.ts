@@ -220,7 +220,8 @@ export class DarkDragonArt {
       g.lineStyle(5, 0x120520, 1)
       g.strokePoints(points(list), true)
     }
-    shape(0x4c1d95, [[-48, -50], [-40, -175], [40, -175], [50, -50]])
+    // The arm comes in from above the top of the screen
+    shape(0x4c1d95, [[-48, -50], [-40, -CLAW.y - 10], [40, -CLAW.y - 10], [50, -50]])
     g.fillStyle(0x5b21b6, 1)
     g.fillEllipse(0, -28, 170, 108)
     g.lineStyle(5, 0x120520, 1)
