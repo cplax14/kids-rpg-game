@@ -14,10 +14,11 @@ import {
 } from './game-helpers'
 
 /**
- * Intent: the shop and the menu's Equipment page tell the player the right number, a well-spelled
- * title and an (empty) they can read.
+ * Intent: the shop and the menu's Inventory and Equipment pages tell the player the right number, a
+ * well-spelled title and an (empty) they can read.
  * Source: a bug where the shop's details kept the count from before a sale, the list of accessories
- * was titled Accessorys, and the gray (empty) vanished on the blue of the selected slot.
+ * was titled Accessorys, and the gray (empty) vanished on the blue of the selected slot. Another
+ * where the Inventory page's Sell Value was twice what the shop pays.
  */
 
 // The game is drawn without a graphics card, and loading it takes most of the time.
@@ -54,6 +55,40 @@ test("the shop's details count down with each sale and empty with the last", asy
   }
   await clickMiddle(page, sell)
   await expect.poll(potions).toEqual([])
+})
+
+test('the Inventory page names the gold a sale in the shop brings', async ({ page }) => {
+  await startNewGame(page)
+  const goTo = async (from: string, to: string) => {
+    await page.evaluate(
+      ({ from, to }) => {
+        const { game } = window as unknown as { game: Phaser.Game }
+        game.scene.getScene(from).scene.start(to, { shopId: 'village-shop', mode: 'sell' })
+      },
+      { from, to },
+    )
+    await waitForScene(page, to)
+  }
+  const gold = () =>
+    page.evaluate(() => {
+      const { game } = window as unknown as { game: Phaser.Game }
+      return window.__TEST_EXPORTS__!.GameStateManager.getGameState(game).player.gold
+    })
+
+  await goTo('WorldScene', 'MenuScene')
+  await clickText(page, 'Small Potion')
+  const sellValues = async () =>
+    (await menuBoxes(page)).filter(({ text }) => text.startsWith('Sell Value'))
+  await expect.poll(sellValues).toHaveLength(1)
+  const [{ text: shown }] = await sellValues()
+
+  await goTo('MenuScene', 'ShopScene')
+  const before = await gold()
+  const texts = await sceneBoxes(page, 'ShopScene')
+  const row = texts.find(({ text }) => text.startsWith('Small Potion'))!
+  await clickMiddle(page, buttonOf(texts, row.text, 'Sell'))
+  await expect.poll(gold).toBeGreaterThan(before)
+  expect(shown).toBe(`Sell Value: ${(await gold()) - before} gold`)
 })
 
 /** The contrast of the text in each box, read from one frame the game drew. */
