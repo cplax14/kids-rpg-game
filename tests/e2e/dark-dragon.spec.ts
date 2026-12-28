@@ -113,11 +113,17 @@ function aimedAt(texts: string[], attack: string): string | null {
 
 /** Ends the current turn by pressing a button, and waits for the next turn of the players. */
 async function takeTurn(page: Page, press: () => Promise<void>): Promise<void> {
+  // The next player's turn can begin before a wait for the phase to change is first looked at, so
+  // the wait is for the battle to move on from this place in the turn order
+  const place = () =>
+    page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const scene = (window as any).game.scene.getScene('BattleScene')
+      return `${scene.battle.turnCount}-${scene.currentTurnIndex}`
+    })
+  const before = await place()
   await press()
-  await page.waitForFunction(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    () => (window as any).game.scene.getScene('BattleScene').phase !== 'player_input',
-  )
+  await expect.poll(place).not.toBe(before)
   await waitForPlayerTurn(page)
 }
 
