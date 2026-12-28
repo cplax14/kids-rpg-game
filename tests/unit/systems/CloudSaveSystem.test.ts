@@ -79,7 +79,13 @@ vi.mock('../../../src/utils/storage', () => ({
   }),
 }))
 
-import { detectConflict } from '../../../src/systems/CloudSaveSystem'
+import {
+  deleteCloudSave,
+  detectConflict,
+  syncSlot,
+  uploadSave,
+} from '../../../src/systems/CloudSaveSystem'
+import { deleteSave, loadSaveGame, saveGame } from '../../../src/systems/SaveSystem'
 
 describe('CloudSaveSystem', () => {
   const mockSaveGame: SaveGame = {
@@ -226,6 +232,109 @@ describe('CloudSaveSystem', () => {
       expect(conflict).not.toBeNull()
       expect(conflict?.localPlayTime).toBe(3600)
       expect(conflict?.cloudPlayTime).toBe(7200)
+    })
+  })
+
+  // Intent: Confirm on the Save page removes that save. A sync under way brought the deleted save back,
+  // and wrote over a save made beside it.
+  describe('a slot changed while the cloud is slow', () => {
+    type Row = { save_data: SaveGame; updated_at: string; player_name: string }
+    let row: Row | undefined
+    let held: { kind: string; answer: Promise<void> } | undefined
+
+    /**
+     * One request to the cloud. While its kind is held back, a write waits to be done, and a read waits
+     * with the answer it had when it was sent.
+     */
+    const request = (kind: string, act: () => unknown, writes = false) => {
+      const send = async () => {
+        const read = writes || act()
+        if (held?.kind === kind) await held.answer
+        return writes ? act() : read
+      }
+      const query = {
+        eq: () => query,
+        single: send,
+        then: (...then: Parameters<Promise<unknown>['then']>) => send().then(...then),
+      }
+      return query
+    }
+
+    const holdBack = (kind: string): (() => void) => {
+      let release = () => {}
+      held = { kind, answer: new Promise((resolve) => (release = resolve)) }
+      return release
+    }
+
+    const savedAt = (time: string): SaveGame => ({
+      ...mockSaveGame,
+      timestamp: `2024-06-15T${time}Z`,
+    })
+    const cloudRow = (save: SaveGame): Row => ({
+      save_data: save,
+      updated_at: save.timestamp,
+      player_name: save.player.name,
+    })
+
+    const remove = (): Promise<boolean> => {
+      deleteSave(0)
+      return deleteCloudSave(0)
+    }
+
+    beforeEach(() => {
+      row = undefined
+      held = undefined
+      mockFrom.mockReturnValue({
+        select: (columns: string) =>
+          request(columns, () =>
+            row ? { data: row, error: null } : { data: null, error: { code: 'PGRST116' } },
+          ),
+        upsert: (next: Row) => request('upsert', () => ((row = next), { error: null }), true),
+        delete: () => request('delete', () => ((row = undefined), { error: null }), true),
+      })
+    })
+
+    it.each([
+      ['looks for the cloud copy', '*', undefined],
+      ['uploads the save', 'upsert', undefined],
+      ['downloads a newer copy', 'save_data', savedAt('10:02:00.000')],
+    ])('stays deleted when its sync %s', async (_, kind, cloudSave) => {
+      saveGame(0, savedAt('10:00:00.000'))
+      row = cloudSave && cloudRow(cloudSave)
+      const release = holdBack(kind)
+      const syncing = syncSlot(0)
+      await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(kind === '*' ? 1 : 2))
+      const removing = remove()
+      release()
+      await Promise.all([syncing, removing])
+      expect([loadSaveGame(0), row]).toEqual([null, undefined])
+    })
+
+    it('stays deleted when a sync starts before the cloud has deleted its copy', async () => {
+      saveGame(0, savedAt('10:00:00.000'))
+      row = cloudRow(savedAt('10:00:00.000'))
+      const release = holdBack('delete')
+      const removing = remove()
+      const syncing = syncSlot(0)
+      // Every answer not held back arrives before the next timer
+      await new Promise((resolve) => setTimeout(resolve))
+      release()
+      await Promise.all([syncing, removing])
+      expect([loadSaveGame(0), row]).toEqual([null, undefined])
+    })
+
+    it('keeps a save made while its sync downloads an older one', async () => {
+      const played = savedAt('10:04:00.000')
+      saveGame(0, savedAt('10:00:00.000'))
+      row = cloudRow(savedAt('10:02:00.000'))
+      const release = holdBack('save_data')
+      const syncing = syncSlot(0)
+      await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(2))
+      saveGame(0, played)
+      const uploading = uploadSave(0, played)
+      release()
+      await Promise.all([syncing, uploading])
+      expect([loadSaveGame(0), row?.save_data]).toEqual([played, played])
     })
   })
 })

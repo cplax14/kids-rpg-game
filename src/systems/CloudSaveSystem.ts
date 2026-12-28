@@ -29,7 +29,25 @@ function rowToCloudSaveInfo(row: CloudSaveRow): CloudSaveInfo {
   }
 }
 
-export async function uploadSave(slot: number, save: SaveGame): Promise<boolean> {
+// A sync reads the save before it waits for the cloud. Beside a delete it would bring the deleted save back,
+// so each slot's syncs, uploads and deletes run one after another.
+const lastWork = new Map<number, Promise<unknown>>()
+
+function inTurn<T>(slot: number, work: () => Promise<T>): Promise<T> {
+  const turn = (lastWork.get(slot) ?? Promise.resolve()).then(work, work)
+  lastWork.set(slot, turn)
+  return turn
+}
+
+export const uploadSave = (slot: number, save: SaveGame): Promise<boolean> =>
+  inTurn(slot, () => upload(slot, save))
+
+export const deleteCloudSave = (slot: number): Promise<boolean> =>
+  inTurn(slot, () => deleteRow(slot))
+
+export const syncSlot = (slot: number): Promise<SyncResult> => inTurn(slot, () => sync(slot))
+
+async function upload(slot: number, save: SaveGame): Promise<boolean> {
   if (!isSupabaseConfigured() || !isAuthenticated()) {
     return false
   }
@@ -177,7 +195,7 @@ export async function getAllCloudSaveInfo(): Promise<ReadonlyArray<CloudSaveSlot
   return result
 }
 
-export async function deleteCloudSave(slot: number): Promise<boolean> {
+async function deleteRow(slot: number): Promise<boolean> {
   if (!isSupabaseConfigured() || !isAuthenticated()) {
     return false
   }
@@ -236,7 +254,20 @@ export function detectConflict(local: SaveGame, cloudInfo: CloudSaveInfo): Confl
   }
 }
 
-export async function syncSlot(slot: number): Promise<SyncResult> {
+/** Keeps the cloud's save here, unless the player saved or deleted here while it was on its way. */
+async function download(slot: number, localSave: SaveGame | null): Promise<SyncResult> {
+  const cloudSave = await downloadSave(slot)
+  if (!cloudSave) {
+    return { success: false, action: 'error', error: 'Failed to download cloud save' }
+  }
+  if (loadSaveGame(slot)?.timestamp !== localSave?.timestamp) {
+    return { success: true, action: 'skipped' }
+  }
+  const saved = saveLocalGame(slot, cloudSave)
+  return { success: saved, action: saved ? 'downloaded' : 'error' }
+}
+
+async function sync(slot: number): Promise<SyncResult> {
   if (!isSupabaseConfigured() || !isAuthenticated()) {
     return { success: false, action: 'skipped', error: 'Not authenticated' }
   }
@@ -252,18 +283,13 @@ export async function syncSlot(slot: number): Promise<SyncResult> {
 
     // Case 2: Local save exists, no cloud save - upload
     if (localSave && !cloudInfo) {
-      const uploaded = await uploadSave(slot, localSave)
+      const uploaded = await upload(slot, localSave)
       return { success: uploaded, action: uploaded ? 'uploaded' : 'error' }
     }
 
     // Case 3: No local save, cloud save exists - download
     if (!localSave && cloudInfo) {
-      const cloudSave = await downloadSave(slot)
-      if (cloudSave) {
-        const saved = saveLocalGame(slot, cloudSave)
-        return { success: saved, action: saved ? 'downloaded' : 'error' }
-      }
-      return { success: false, action: 'error', error: 'Failed to download cloud save' }
+      return await download(slot, localSave)
     }
 
     // Case 4: Both exist - check for conflict
@@ -280,16 +306,11 @@ export async function syncSlot(slot: number): Promise<SyncResult> {
 
       if (localTimestamp >= cloudTimestamp) {
         // Local is newer, upload
-        const uploaded = await uploadSave(slot, localSave)
+        const uploaded = await upload(slot, localSave)
         return { success: uploaded, action: uploaded ? 'uploaded' : 'error' }
       } else {
         // Cloud is newer, download
-        const cloudSave = await downloadSave(slot)
-        if (cloudSave) {
-          const saved = saveLocalGame(slot, cloudSave)
-          return { success: saved, action: saved ? 'downloaded' : 'error' }
-        }
-        return { success: false, action: 'error', error: 'Failed to download cloud save' }
+        return await download(slot, localSave)
       }
     }
 

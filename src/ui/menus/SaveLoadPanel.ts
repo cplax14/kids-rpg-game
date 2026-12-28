@@ -39,6 +39,11 @@ const PANEL_WIDTH = 600
 const PANEL_HEIGHT = 420
 const SLOT_HEIGHT = 90
 
+// A question closes on the first click of a double click, and the second lands on whatever lay under its
+// button. An empty slot there would save, so the box sits low enough that both buttons clear every slot.
+const QUESTION_X = PANEL_WIDTH / 2 - 150
+const QUESTION_Y = 285
+
 export class SaveLoadPanel {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
@@ -62,6 +67,10 @@ export class SaveLoadPanel {
 
     this.container = scene.add.container(x, y)
     this.container.setDepth(DEPTH.OVERLAY + 2)
+    // A cloud answer can come after the page and its marks are gone
+    this.container.once(Phaser.GameObjects.Events.DESTROY, () => {
+      this.syncIndicators = []
+    })
 
     this.createBackground()
     this.createSlots()
@@ -223,23 +232,6 @@ export class SaveLoadPanel {
         areaText.setOrigin(1, 0)
         slotContainer.add(areaText)
       }
-
-      // Delete button (only in save mode or if slot exists)
-      if (this.mode === 'save') {
-        const deleteBtn = this.scene.add.text(PANEL_WIDTH - 60, 10, 'Delete', {
-          ...TEXT_STYLES.SMALL,
-          fontSize: '12px',
-          color: '#ef5350',
-        })
-        deleteBtn.setOrigin(1, 0)
-        deleteBtn.setInteractive({ useHandCursor: true })
-        deleteBtn.on('pointerdown', () => {
-          this.confirmDelete(slotIndex)
-        })
-        deleteBtn.on('pointerover', () => deleteBtn.setColor('#ff7043'))
-        deleteBtn.on('pointerout', () => deleteBtn.setColor('#ef5350'))
-        slotContainer.add(deleteBtn)
-      }
     } else {
       // Empty slot message
       const emptyText = this.scene.add.text(15, 40, 'Empty Slot', {
@@ -289,6 +281,23 @@ export class SaveLoadPanel {
     })
 
     slotContainer.add(hitArea)
+
+    // After the row's press area, which would otherwise lie on top of the word and take its press
+    if (this.mode === 'save' && info.exists) {
+      const deleteBtn = this.scene.add.text(PANEL_WIDTH - 60, 10, 'Delete', {
+        ...TEXT_STYLES.SMALL,
+        fontSize: '12px',
+        color: '#ef5350',
+      })
+      deleteBtn.setOrigin(1, 0)
+      deleteBtn.setInteractive({ useHandCursor: true })
+      deleteBtn.on('pointerdown', () => {
+        this.confirmDelete(slotIndex)
+      })
+      deleteBtn.on('pointerover', () => deleteBtn.setColor('#ff7043'))
+      deleteBtn.on('pointerout', () => deleteBtn.setColor('#ef5350'))
+      slotContainer.add(deleteBtn)
+    }
   }
 
   private async handleLoad(slot: number): Promise<void> {
@@ -300,6 +309,7 @@ export class SaveLoadPanel {
       const result = await syncSlot(slot)
 
       this.isSyncing = false
+      if (!this.container.active) return
 
       if (result.action === 'conflict' && result.conflictInfo) {
         this.showConflictResolution(slot, result.conflictInfo)
@@ -332,7 +342,7 @@ export class SaveLoadPanel {
           const success = await resolveConflict(slot, resolution)
           this.syncIndicators[slot]?.setStatus(success ? 'synced' : 'error')
 
-          if (success) {
+          if (success && this.container.active) {
             this.refresh()
             // Continue with loading if in load mode
             if (this.mode === 'load') {
@@ -345,21 +355,21 @@ export class SaveLoadPanel {
   }
 
   private confirmOverwrite(slot: number): void {
-    this.showConfirmDialog('Overwrite existing save?', () => {
+    this.showConfirmDialog(`Overwrite the save in slot ${slot + 1}?`, () => {
       this.saveToSlot(slot)
     })
   }
 
   private confirmDelete(slot: number): void {
-    this.showConfirmDialog('Delete this save?', async () => {
+    this.showConfirmDialog(`Delete the save in slot ${slot + 1}?`, async () => {
       deleteSave(slot)
+      this.refresh()
 
       // Also delete cloud save if authenticated
       if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
         await deleteCloudSave(slot)
+        this.refresh()
       }
-
-      this.refresh()
     })
   }
 
@@ -368,15 +378,24 @@ export class SaveLoadPanel {
       this.confirmDialog.destroy()
     }
 
-    this.confirmDialog = this.scene.add.container(PANEL_WIDTH / 2 - 150, PANEL_HEIGHT / 2 - 60)
+    this.confirmDialog = this.scene.add.container(QUESTION_X, QUESTION_Y)
     this.confirmDialog.setDepth(DEPTH.OVERLAY + 10)
     this.container.add(this.confirmDialog)
 
     // Dim background
     const dimBg = this.scene.add.graphics()
     dimBg.fillStyle(0x000000, 0.6)
-    dimBg.fillRect(-PANEL_WIDTH / 2 + 150, -PANEL_HEIGHT / 2 + 60, PANEL_WIDTH, PANEL_HEIGHT)
+    dimBg.fillRect(-QUESTION_X, -QUESTION_Y, PANEL_WIDTH, PANEL_HEIGHT)
     this.confirmDialog.add(dimBg)
+
+    // Without it, a press on the box or the dimmed page reaches the slot there, and an empty one saves
+    const pressBlocker = this.scene.add.rectangle(
+      -QUESTION_X,
+      -QUESTION_Y,
+      PANEL_WIDTH,
+      PANEL_HEIGHT,
+    )
+    this.confirmDialog.add(pressBlocker.setOrigin(0).setInteractive())
 
     // Dialog background
     const dialogBg = this.scene.add.graphics()
@@ -532,20 +551,25 @@ export class SaveLoadPanel {
   }
 
   private refresh(): void {
+    // Drawn after the page is gone, the slots' cloud marks would stay on the page the player went to
+    if (!this.container.active) return
+
     // Clean up sync indicators
     for (const indicator of this.syncIndicators) {
       indicator?.destroy()
     }
     this.syncIndicators = []
 
-    // Remove old content except background
+    // Remove old content except background and an open question, since a cloud sync can end while the
+    // player reads it
     const children = this.container.getAll()
     for (let i = children.length - 1; i >= 2; i--) {
-      ;(children[i] as Phaser.GameObjects.GameObject).destroy()
+      if (children[i] !== this.confirmDialog) children[i].destroy()
     }
 
     this.createSlots()
     this.createCancelButton()
+    if (this.confirmDialog) this.container.bringToTop(this.confirmDialog)
 
     // Reload cloud info
     if (CLOUD_SAVE_ENABLED && isAuthenticated()) {

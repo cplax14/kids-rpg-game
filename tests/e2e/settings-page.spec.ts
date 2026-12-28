@@ -7,6 +7,7 @@ import {
   outside,
   overlaps,
   sceneBoxes,
+  signIn,
   waitForScene,
 } from './game-helpers'
 
@@ -109,28 +110,7 @@ test('saves, shows again and resets settings from the title screen', async ({ pa
 })
 
 test('saves and resets settings below the account of a signed-in player', async ({ page }) => {
-  // Cloud saves are set up when the server starts, and this one starts without them.
-  await page.route('**/src/config.ts*', async (route) => {
-    const response = await route.fetch()
-    const body = (await response.text()).replace(
-      'import.meta.env = {',
-      'import.meta.env = {"VITE_SUPABASE_URL": "http://cloud.test", "VITE_SUPABASE_ANON_KEY": "key", ',
-    )
-    await route.fulfill({ response, body })
-  })
-  await page.route('http://cloud.test/**', (route) => route.fulfill({ json: [] }))
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      'kids-rpg-auth',
-      JSON.stringify({
-        access_token: 'access',
-        refresh_token: 'refresh',
-        token_type: 'bearer',
-        expires_at: Date.now() / 1000 + 3600,
-        user: { id: 'player', email: 'player@example.com', app_metadata: {}, user_metadata: {} },
-      }),
-    ),
-  )
+  await signIn(page, (route) => route.fulfill({ json: [] }))
   await openSettings(page, 'MenuScene')
   await expectShown(page, 'MenuScene', 'Sign Out')
   await changeAndSave(page, 'MenuScene')

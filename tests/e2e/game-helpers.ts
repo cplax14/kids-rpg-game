@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { Page, expect } from '@playwright/test'
+import { Page, Route, expect } from '@playwright/test'
 
 /**
  * Helper functions for interacting with the Phaser game in E2E tests
@@ -510,6 +510,34 @@ export async function openMenuWith(page: Page, speciesId: string, level: number)
   )
   await waitForScene(page, 'MenuScene')
   return monster
+}
+
+/**
+ * Signs a player in, with `answer` standing in for the cloud service. Call it before the page opens.
+ * Cloud saves are set up when the server starts, and the tests' server starts without them.
+ */
+export async function signIn(page: Page, answer: (route: Route) => Promise<void>): Promise<void> {
+  await page.route('**/src/config.ts*', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.text()).replace(
+      'import.meta.env = {',
+      'import.meta.env = {"VITE_SUPABASE_URL": "http://cloud.test", "VITE_SUPABASE_ANON_KEY": "key", ',
+    )
+    await route.fulfill({ response, body })
+  })
+  await page.route('http://cloud.test/**', answer)
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'kids-rpg-auth',
+      JSON.stringify({
+        access_token: 'access',
+        refresh_token: 'refresh',
+        token_type: 'bearer',
+        expires_at: Date.now() / 1000 + 3600,
+        user: { id: 'player', email: 'player@example.com', app_metadata: {}, user_metadata: {} },
+      }),
+    ),
+  )
 }
 
 /** Every text and click area a scene is showing, in the game's own 1280 by 720 units. */
