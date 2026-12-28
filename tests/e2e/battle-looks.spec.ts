@@ -11,6 +11,8 @@ const TEAM = ['fireflamer', 'plant-grower', 'thunder-wave']
 const FOES = ['glue-globber', 'dirt-duster', 'lightning-electric']
 
 async function startFight(page: Page): Promise<void> {
+  // These fights are drawn without a graphics card
+  test.slow()
   await startNewGame(page)
   await page.evaluate(
     ({ team, foes }) => {
