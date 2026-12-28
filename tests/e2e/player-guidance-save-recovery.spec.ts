@@ -6,7 +6,6 @@ import {
   pressKey,
   waitForTestExports,
   resetTutorials,
-  getCanvasDimensions,
   clickBattleCommand,
 } from './game-helpers'
 
