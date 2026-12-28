@@ -141,7 +141,9 @@ export function createBossEncounter(bossId: string): BossEncounterResult | null 
   const species = getSpecies(boss.speciesId)
   if (!species) return null
 
-  const stats = calculateMonsterStats(species, boss.level)
+  const base = calculateMonsterStats(species, boss.level)
+  const maxHp = Math.round(base.maxHp * (boss.healthScale ?? 1))
+  const stats = { ...base, maxHp, currentHp: maxHp }
   const abilities = getLearnedAbilitiesAtLevel(species, boss.level)
 
   const combatant = createCombatantFromEnemy(

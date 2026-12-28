@@ -609,7 +609,10 @@
         "isOneTime": false,
         "message": [
           "WARNING! Dark Dragon is nearby!",
-          "Adventurers beware!"
+          "Adventurers beware!",
+          "Dodge his POWER BALL",
+          "Make his SPIKES crash early!",
+          "Hit his GIANT CLAW before it lands"
         ]
       }
     ],
