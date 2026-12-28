@@ -342,7 +342,7 @@ export class SaveLoadPanel {
           const success = await resolveConflict(slot, resolution)
           this.syncIndicators[slot]?.setStatus(success ? 'synced' : 'error')
 
-          if (success) {
+          if (success && this.container.active) {
             this.refresh()
             // Continue with loading if in load mode
             if (this.mode === 'load') {
