@@ -19,6 +19,7 @@ export class PreloaderScene extends Phaser.Scene {
 
   create(): void {
     this.loadingComplete = true
+    this.keepSheetNeighborsOut()
     this.createPlayerAnimations()
     this.createNPCAnimations()
     createBattleFxAnims(this)
@@ -423,6 +424,37 @@ export class PreloaderScene extends Phaser.Scene {
     this.load.audio('door-open', 'assets/audio/sfx/door-open.ogg')
     this.load.audio('item-pickup', 'assets/audio/sfx/item-pickup.ogg')
     this.load.audio('coin', 'assets/audio/sfx/coin.ogg')
+  }
+
+  /**
+   * When a picture's edge falls exactly on the middle of a screen pixel, WebGL draws the sheet's next row or
+   * column as well, and there it can be a piece of another picture. The map's 1.5 zoom makes that common, so
+   * each frame is read from a hundredth of a pixel inside its own edges.
+   */
+  private keepSheetNeighborsOut(): void {
+    const sheets = [
+      'tileset-trees-large',
+      'tileset-trees-small',
+      'tileset-bushes',
+      'tileset-rocks',
+      'tileset-rocks-large',
+      'tileset-stumps',
+    ]
+    const frames = sheets.flatMap(
+      (key): Phaser.Textures.Frame[] => Object.values(this.textures.get(key).frames),
+    )
+    for (const frame of frames) {
+      const insetX = 0.01 / frame.source.width
+      const insetY = 0.01 / frame.source.height
+      frame.setUVs(
+        frame.cutWidth,
+        frame.cutHeight,
+        frame.u0 + insetX,
+        frame.v0 + insetY,
+        frame.u1 - insetX,
+        frame.v1 - insetY,
+      )
+    }
   }
 
   private createPlayerAnimations(): void {
