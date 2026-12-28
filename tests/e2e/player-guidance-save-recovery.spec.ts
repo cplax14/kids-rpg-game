@@ -500,23 +500,30 @@ test.describe('Save System Awareness', () => {
   })
 
   test('save indicator fades after display duration', async ({ page }) => {
+    // Starting the game can take over a minute on a busy computer
+    test.slow()
     await waitForTestExports(page)
     await startNewGame(page)
 
     // Press F5 to trigger quick-save
     await pressKey(page, 'F5')
+    await expect.poll(() => isAutoSaveIndicatorVisible(page), 'indicator shows').toBe(true)
 
-    // Wait for indicator to appear
-    await page.waitForTimeout(300)
-    let isVisible = await isAutoSaveIndicatorVisible(page)
-    expect(isVisible).toBe(true)
-
-    // Wait for indicator to fade (2 seconds display + 500ms fade)
-    await page.waitForTimeout(2800)
-
-    // Verify indicator is no longer visible
-    isVisible = await isAutoSaveIndicatorVisible(page)
-    expect(isVisible).toBe(false)
+    // The indicator shows for 2 seconds on the clock of the scene's timers, then fades for 500ms on
+    // the clock of its tweens. On a busy computer both fall behind real time: a frame over 200ms
+    // can count for far less on the first, and one over 500ms counts for 33ms on the second. So
+    // this waits on the same two clocks, a little longer on each.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const { game } = window as unknown as { game: Phaser.Game }
+          const { time, tweens } = game.scene.getScene('WorldScene')
+          time.delayedCall(2200, () => {
+            tweens.addCounter({ duration: 600, onComplete: () => resolve() })
+          })
+        }),
+    )
+    expect(await isAutoSaveIndicatorVisible(page), 'indicator still shows').toBe(false)
   })
 
   test('save completes milestone save-game', async ({ page }) => {
