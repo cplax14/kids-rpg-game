@@ -735,7 +735,8 @@ test.describe('Death Recovery System', () => {
           items: [
             { item: { itemId: 'potion', category: 'consumable' }, quantity: 10 },
             { item: { itemId: 'capture-orb', category: 'capture_device' }, quantity: 5 },
-            { item: { itemId: 'key-item', category: 'key' }, quantity: 1 },
+            { item: { itemId: 'key-1', category: 'key_item' }, quantity: 1 },
+            { item: { itemId: 'key-2', category: 'key_item' }, quantity: 1 },
           ],
         },
         squad: [
@@ -758,7 +759,7 @@ test.describe('Death Recovery System', () => {
 
     expect(result).not.toBeNull()
     expect(result?.goldCost).toBe(0) // Free costs no gold
-    expect(result?.itemsToLoseCount).toBe(1) // Half of 2 consumables, never the key item
+    expect(result?.itemsToLoseCount).toBe(1) // Half of 2 consumables, never a key item
     expect(result?.monstersToLoseCount).toBe(1) // Half of 2 non-starters
     expect(result?.hpRestorePercent).toBe(0.1) // Wake at 10% HP
   })
@@ -1212,9 +1213,7 @@ test.describe('UI Components', () => {
     )
     const bounce = Math.max(...heights) - Math.min(...heights)
 
-    // Slow frames can miss the top and the bottom of the 12 pixels
-    expect(bounce).toBeGreaterThan(3)
-    expect(bounce).toBeLessThanOrEqual(12)
+    expect(bounce).toBe(12)
   })
 
   test('DefeatRecoveryScene has child-friendly language', async ({ page }) => {
