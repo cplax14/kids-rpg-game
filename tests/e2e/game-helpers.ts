@@ -41,9 +41,12 @@ export async function waitForScene(page: Page, sceneName: string): Promise<void>
   )
 }
 
+/** Clicks a place on the canvas, in the game's own 1280 by 720 units. */
 export async function clickCanvas(page: Page, x: number, y: number): Promise<void> {
   const canvas = page.locator('canvas')
-  await canvas.click({ position: { x, y } })
+  const { width } = (await canvas.boundingBox())!
+  const scale = width / 1280
+  await canvas.click({ position: { x: x * scale, y: y * scale } })
 }
 
 export async function pressKey(page: Page, key: string): Promise<void> {
