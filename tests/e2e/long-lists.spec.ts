@@ -5,14 +5,15 @@ import {
   clickText,
   expectAllReadable,
   sceneBoxes,
+  startNewGame,
   waitForScene,
   waitForTestExports,
 } from './game-helpers'
 
 /**
- * Intent: a player with many kinds of items or gear can see and pick every one in the shop's Sell
- * list and on the menu's Equipment and Inventory pages.
- * Source: a bug where later rows of all three ran off the bottom of the screen, and the box that
+ * Intent: a player with many kinds of items, gear or quests can see and pick every one in the shop's
+ * Sell list and on the menu's Equipment, Inventory and Quests pages.
+ * Source: a bug where later rows of all four ran off the bottom of the screen, and the box that
  * compares stats covered gear from the sixth row on.
  */
 
@@ -218,6 +219,63 @@ for (const half of ['first', 'second']) {
               .map((kind) => `${kind.name} x${kind.quantity}`),
           )
       }
+    }
+  })
+}
+
+/** Opens the menu's Quests page with every quest the game has, all active or all completed. */
+async function openWithEveryQuest(page: Page, tab: 'Active' | 'Completed') {
+  // The page looks quests up in a list that only entering the village fills.
+  await startNewGame(page)
+  const quests = await page.evaluate((tab) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game } = window as any
+    const { GameStateManager } = window.__TEST_EXPORTS__!
+    const quests: { questId: string; name: string; description: string }[] =
+      game.cache.json.get('quests-data')
+    const ids = quests.map(({ questId }) => questId)
+    GameStateManager.setGameState(game, {
+      ...GameStateManager.getGameState(game),
+      activeQuests:
+        tab === 'Active'
+          ? ids.map((questId) => ({
+              questId,
+              status: 'active' as const,
+              objectiveProgress: {},
+              acceptedAt: '2026-01-01T00:00:00.000Z',
+              completedAt: null,
+            }))
+          : [],
+      completedQuestIds: tab === 'Completed' ? ids : [],
+    })
+    game.scene.getScene('WorldScene').scene.start('MenuScene')
+    return quests
+  }, tab)
+  await waitForScene(page, 'MenuScene')
+  await clickText(page, 'Quests')
+  await clickText(page, tab)
+  return quests
+}
+
+for (const tab of ['Active', 'Completed'] as const) {
+  test(`the Quests page shows and opens every quest on the ${tab} tab`, async ({ page }) => {
+    const quests = await openWithEveryQuest(page, tab)
+    expect(quests.length).toBeGreaterThan(6)
+    const rows = await shownTexts(page, 'MenuScene')
+    expectAllReadable(rows)
+
+    for (const { name, description } of quests) {
+      const row = rows.find(({ text }) => text === name)
+      if (!row) throw new Error(`The page does not show ${name}`)
+      await clickMiddle(page, row)
+      let texts: Box[] = []
+      await expect
+        .poll(async () => {
+          texts = await shownTexts(page, 'MenuScene')
+          return texts.map(({ text }) => text)
+        }, `the page after a click on ${name}`)
+        .toContain(description)
+      expectAllReadable(texts)
     }
   })
 }

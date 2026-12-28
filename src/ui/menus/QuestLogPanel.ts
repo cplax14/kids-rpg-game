@@ -13,6 +13,9 @@ import { ProgressRing } from '../components/ProgressRing'
 const PANEL_WIDTH = 540
 const DETAIL_WIDTH = 500
 const LIST_HEIGHT = 400
+// Eight rows, one for each quest the game has, end inside the menu's frame.
+const ROW_HEIGHT = 52
+const ROW_GAP = 5
 
 type QuestTab = 'active' | 'completed'
 
@@ -155,7 +158,7 @@ export class QuestLogPanel {
       const entry = this.createQuestListEntry(quest, progress, yOffset)
       this.listContainer.add(entry)
 
-      yOffset += 78
+      yOffset += ROW_HEIGHT + ROW_GAP
     }
   }
 
@@ -168,6 +171,10 @@ export class QuestLogPanel {
     const isSelected = this.selectedQuestId === quest.questId
     const isCompleted = this.activeTab === 'completed' || progress?.status === 'completed'
     const isReadyToTurnIn = progress?.status === 'completed'
+    const hasProgressBar = progress?.status === 'active'
+    // The name and status stand in the middle of a row that has no bar below them.
+    const nameY = hasProgressBar ? 5 : 10
+    const statusY = nameY + 18
 
     // Get primary quest type from first objective
     const primaryType: QuestType = quest.objectives[0]?.type ?? 'defeat'
@@ -177,10 +184,10 @@ export class QuestLogPanel {
     // Background
     const bg = this.scene.add.graphics()
     bg.fillStyle(isSelected ? COLORS.PRIMARY : COLORS.PANEL_BG, isSelected ? 0.5 : 0.3)
-    bg.fillRoundedRect(0, 0, PANEL_WIDTH, 70, 8)
+    bg.fillRoundedRect(0, 0, PANEL_WIDTH, ROW_HEIGHT, 8)
     if (isSelected) {
       bg.lineStyle(2, COLORS.PRIMARY)
-      bg.strokeRoundedRect(0, 0, PANEL_WIDTH, 70, 8)
+      bg.strokeRoundedRect(0, 0, PANEL_WIDTH, ROW_HEIGHT, 8)
     }
     container.add(bg)
 
@@ -197,7 +204,7 @@ export class QuestLogPanel {
     container.add(iconText)
 
     // Quest name
-    const nameText = this.scene.add.text(52, 10, quest.name, {
+    const nameText = this.scene.add.text(52, nameY, quest.name, {
       ...TEXT_STYLES.BODY,
       fontSize: '15px',
       color: isCompleted ? '#66bb6a' : '#ffffff',
@@ -206,7 +213,7 @@ export class QuestLogPanel {
     container.add(nameText)
 
     // Level recommendation
-    const levelText = this.scene.add.text(PANEL_WIDTH - 50, 10, `Lv ${quest.recommendedLevel}`, {
+    const levelText = this.scene.add.text(PANEL_WIDTH - 56, nameY, `Lv ${quest.recommendedLevel}`, {
       ...TEXT_STYLES.SMALL,
       fontSize: '12px',
       color: '#b0bec5',
@@ -219,7 +226,7 @@ export class QuestLogPanel {
       const percent = getQuestProgressPercent(progress, quest)
       const ringColor = isReadyToTurnIn ? COLORS.SUCCESS : typeColor
 
-      const ring = new ProgressRing(this.scene, PANEL_WIDTH - 30, 35, percent, {
+      const ring = new ProgressRing(this.scene, PANEL_WIDTH - 30, ROW_HEIGHT / 2, percent, {
         radius: 18,
         thickness: 4,
         fillColor: ringColor,
@@ -227,7 +234,7 @@ export class QuestLogPanel {
         animate: false,
       })
       this.listContainer.add(ring.getContainer())
-      ring.getContainer().setPosition(PANEL_WIDTH - 30, yOffset + 35)
+      ring.getContainer().setPosition(PANEL_WIDTH - 30, yOffset + ROW_HEIGHT / 2)
       this.progressRings.push(ring)
 
       // Pulsing animation if ready to turn in
@@ -249,7 +256,7 @@ export class QuestLogPanel {
       const statusColor = isReadyToTurnIn ? '#66bb6a' : '#ffd54f'
       const statusText = isReadyToTurnIn ? '✓ Ready to turn in!' : `In Progress`
 
-      const progText = this.scene.add.text(52, 32, statusText, {
+      const progText = this.scene.add.text(52, statusY, statusText, {
         ...TEXT_STYLES.SMALL,
         fontSize: '12px',
         color: statusColor,
@@ -257,20 +264,20 @@ export class QuestLogPanel {
       container.add(progText)
 
       // Progress bar for active quests
-      if (progress.status === 'active') {
+      if (hasProgressBar) {
         const percent = getQuestProgressPercent(progress, quest)
         const barBg = this.scene.add.graphics()
         barBg.fillStyle(0x333333, 1)
-        barBg.fillRoundedRect(52, 50, 380, 8, 4)
+        barBg.fillRoundedRect(52, 40, 380, 6, 3)
         container.add(barBg)
 
         const barFill = this.scene.add.graphics()
         barFill.fillStyle(typeColor, 1)
-        barFill.fillRoundedRect(52, 50, 380 * (percent / 100), 8, 4)
+        barFill.fillRoundedRect(52, 40, 380 * (percent / 100), 6, 3)
         container.add(barFill)
       }
     } else if (this.activeTab === 'completed') {
-      const completedText = this.scene.add.text(52, 32, '✓ Completed', {
+      const completedText = this.scene.add.text(52, statusY, '✓ Completed', {
         ...TEXT_STYLES.SMALL,
         fontSize: '12px',
         color: '#66bb6a',
@@ -279,7 +286,7 @@ export class QuestLogPanel {
     }
 
     // Hit area for selection
-    const hitArea = this.scene.add.rectangle(PANEL_WIDTH / 2 - 25, 35, PANEL_WIDTH - 50, 70)
+    const hitArea = this.scene.add.rectangle(PANEL_WIDTH / 2 - 25, ROW_HEIGHT / 2, PANEL_WIDTH - 50, ROW_HEIGHT)
     hitArea.setInteractive({ useHandCursor: true })
     hitArea.on('pointerdown', () => {
       this.selectedQuestId = quest.questId
