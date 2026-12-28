@@ -12,6 +12,9 @@ import {
 // Intent: the Bestiary lists every attack a species can learn, up to six, without covering the
 // capture difficulty line below the list. The longest monster name stays inside its picture box.
 
+// The menu is drawn without a graphics card, and loading the game takes most of the time.
+test.slow()
+
 const PICTURE_BOX: Area = { left: 910, right: 1190, top: 175, bottom: 595 }
 
 test('lists all six attacks a species can learn clear of the capture line', async ({ page }) => {
