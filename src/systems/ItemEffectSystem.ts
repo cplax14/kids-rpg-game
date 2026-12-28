@@ -1,10 +1,14 @@
 import type {
   Item,
+  ItemEffect,
   BattleCombatant,
   PlayerCharacter,
   CharacterStats,
   ActiveStatusEffect,
 } from '../models/types'
+
+// The item data's magnitude for a full restore, far above any hero's most HP or MP.
+const FULL_RESTORE_MAGNITUDE = 9999
 
 // ── Result Types ──
 
@@ -175,6 +179,24 @@ function applyBuffCombatant(item: Item, target: BattleCombatant): CombatantItemR
   }
 }
 
+// ── Description ──
+
+export function describeItemEffect({ type, magnitude }: ItemEffect): string {
+  const amount = magnitude >= FULL_RESTORE_MAGNITUDE ? 'Full' : `+${magnitude}`
+  switch (type) {
+    case 'heal_hp':
+      return `${amount} HP`
+    case 'heal_mp':
+      return `${amount} MP`
+    case 'cure_status':
+      return 'Cures status in battle'
+    case 'buff':
+      return 'Boost in battle'
+    default:
+      return 'Special effect'
+  }
+}
+
 // ── Overworld Usage (on PlayerCharacter) ──
 
 export function useItemOnPlayer(item: Item, player: PlayerCharacter): PlayerItemResult {
@@ -190,6 +212,12 @@ export function useItemOnPlayer(item: Item, player: PlayerCharacter): PlayerItem
       return applyHealHpPlayer(item, player)
     case 'heal_mp':
       return applyHealMpPlayer(item, player)
+    case 'cure_status':
+    case 'buff':
+      return {
+        player,
+        result: { success: false, message: `${item.name} works only in battle.` },
+      }
     default:
       return {
         player,
@@ -202,6 +230,13 @@ function applyHealHpPlayer(item: Item, player: PlayerCharacter): PlayerItemResul
   const magnitude = item.useEffect!.magnitude
   const newHp = Math.min(player.stats.currentHp + magnitude, player.stats.maxHp)
   const actualHeal = newHp - player.stats.currentHp
+
+  if (actualHeal <= 0) {
+    return {
+      player,
+      result: { success: false, message: `${player.name}'s HP is already full.` },
+    }
+  }
 
   const updatedPlayer: PlayerCharacter = {
     ...player,
@@ -222,6 +257,13 @@ function applyHealMpPlayer(item: Item, player: PlayerCharacter): PlayerItemResul
   const magnitude = item.useEffect!.magnitude
   const newMp = Math.min(player.stats.currentMp + magnitude, player.stats.maxMp)
   const actualHeal = newMp - player.stats.currentMp
+
+  if (actualHeal <= 0) {
+    return {
+      player,
+      result: { success: false, message: `${player.name}'s MP is already full.` },
+    }
+  }
 
   const updatedPlayer: PlayerCharacter = {
     ...player,

@@ -3,7 +3,11 @@ import type { Inventory, InventorySlot, ItemCategory } from '../../models/types'
 import { COLORS, TEXT_STYLES, DEPTH } from '../../config'
 import { getGameState, setGameState, updateInventory, updatePlayer } from '../../systems/GameStateManager'
 import { useItem, sortInventory, removeItem } from '../../systems/InventorySystem'
-import { useItemOnPlayer } from '../../systems/ItemEffectSystem'
+import {
+  describeItemEffect,
+  useItemOnPlayer,
+  type ItemUseResult,
+} from '../../systems/ItemEffectSystem'
 
 // Six columns of five rows hold a full bag, and the fifth row ends inside the menu's frame.
 const GRID_COLS = 6
@@ -41,9 +45,11 @@ export class InventoryPanel {
   private selectedSlot: InventorySlot | null = null
   private activeFilter: CategoryFilter = 'all'
   private filterButtons: Phaser.GameObjects.Container[] = []
+  private onPlayerChanged: () => void
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  constructor(scene: Phaser.Scene, x: number, y: number, onPlayerChanged: () => void) {
     this.scene = scene
+    this.onPlayerChanged = onPlayerChanged
     this.container = scene.add.container(x, y)
     this.container.setDepth(DEPTH.OVERLAY + 2)
 
@@ -177,9 +183,9 @@ export class InventoryPanel {
     this.createFilterBar()
   }
 
-  refresh(): void {
+  refresh(useResult?: ItemUseResult): void {
     this.refreshGrid()
-    this.refreshDetail()
+    this.refreshDetail(useResult)
     this.updateHeader()
   }
 
@@ -318,7 +324,7 @@ export class InventoryPanel {
     this.gridContainer.add(emptyText)
   }
 
-  private refreshDetail(): void {
+  private refreshDetail(useResult?: ItemUseResult): void {
     this.detailContainer.removeAll(true)
 
     if (!this.selectedSlot) {
@@ -330,6 +336,12 @@ export class InventoryPanel {
       })
       hint.setOrigin(0.5)
       this.detailContainer.add(hint)
+      // Using up the last of a kind leaves nothing picked, and its answer still has to be read.
+      if (useResult) {
+        this.showUseResult(useResult, 150)
+          .setX(DETAIL_WIDTH / 2)
+          .setOrigin(0.5, 0)
+      }
       return
     }
 
@@ -386,7 +398,7 @@ export class InventoryPanel {
       effectBg.fillRoundedRect(15, yOffset, DETAIL_WIDTH - 30, 30, 6)
       this.detailContainer.add(effectBg)
 
-      const effectText = this.getEffectPreview(slot.item.useEffect)
+      const effectText = describeItemEffect(slot.item.useEffect)
       const effect = this.scene.add.text(25, yOffset + 7, `Effect: ${effectText}`, {
         ...TEXT_STYLES.BODY,
         fontSize: '13px',
@@ -431,6 +443,19 @@ export class InventoryPanel {
       })
       this.detailContainer.add(dropBtn)
     }
+
+    if (useResult) this.showUseResult(useResult, yOffset + 46)
+  }
+
+  private showUseResult({ success, message }: ItemUseResult, y: number): Phaser.GameObjects.Text {
+    const text = this.scene.add.text(15, y, message, {
+      ...TEXT_STYLES.BODY,
+      fontSize: '14px',
+      wordWrap: { width: DETAIL_WIDTH - 30 },
+      color: success ? '#66bb6a' : '#ffa726',
+    })
+    this.detailContainer.add(text)
+    return text
   }
 
   private createActionButton(
@@ -483,7 +508,10 @@ export class InventoryPanel {
 
     // Use on player in overworld
     const { player: updatedPlayer, result } = useItemOnPlayer(slot.item, state.player)
-    if (!result.success) return
+    if (!result.success) {
+      this.refresh(result)
+      return
+    }
 
     const newInventory = useItem(state.inventory, slot.item.itemId)
     if (!newInventory) return
@@ -498,7 +526,8 @@ export class InventoryPanel {
       this.selectedSlot = stillExists
     }
 
-    this.refresh()
+    this.refresh(result)
+    this.onPlayerChanged()
   }
 
   private handleDropItem(slot: InventorySlot): void {
@@ -538,21 +567,6 @@ export class InventoryPanel {
       line2 = line2.substring(0, maxChars - 2) + '..'
     }
     return line1 + (line2 ? '\n' + line2 : '')
-  }
-
-  private getEffectPreview(effect: { type: string; amount?: number }): string {
-    switch (effect.type) {
-      case 'heal_hp':
-        return `+${effect.amount ?? 0} HP`
-      case 'heal_mp':
-        return `+${effect.amount ?? 0} MP`
-      case 'heal_full':
-        return 'Full restore'
-      case 'cure_status':
-        return 'Cures status'
-      default:
-        return 'Special effect'
-    }
   }
 
   destroy(): void {
