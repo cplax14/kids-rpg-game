@@ -188,9 +188,8 @@ export class Interactable {
   }
 
   showPrompt(): void {
-    // Don't show prompt for already opened one-time interactables
-    if (this.isOpen && this.definition.isOneTime) return
-    this.promptText.setVisible(true)
+    // An opened chest has nothing left to use, also right after the hero opens it
+    this.promptText.setVisible(!(this.isOpen && this.definition.isOneTime))
   }
 
   hidePrompt(): void {

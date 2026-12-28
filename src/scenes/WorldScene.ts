@@ -489,10 +489,10 @@ export class WorldScene extends Phaser.Scene {
       this.createProceduralMap(this.currentArea)
     }
 
-    // Create player (must be before NPCs for overlap detection)
+    // Create player (must be before the exits, bosses and monsters, which detect overlap with it)
     this.createPlayer({ newGame: false }, spawnPosition)
 
-    // Create NPCs in village areas (after player for overlap detection)
+    // Create NPCs in village areas
     if (this.currentArea.terrainType === 'village') {
       this.createNPCs()
     }
