@@ -432,14 +432,7 @@ export class PreloaderScene extends Phaser.Scene {
    * each frame is read from a hundredth of a pixel inside its own edges.
    */
   private keepSheetNeighborsOut(): void {
-    const sheets = [
-      'tileset-trees-large',
-      'tileset-trees-small',
-      'tileset-bushes',
-      'tileset-rocks',
-      'tileset-rocks-large',
-      'tileset-stumps',
-    ]
+    const sheets = this.textures.getTextureKeys().filter((key) => key.startsWith('tileset-'))
     const frames = sheets.flatMap(
       (key): Phaser.Textures.Frame[] => Object.values(this.textures.get(key).frames),
     )

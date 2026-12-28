@@ -20,8 +20,8 @@ const KINDS: Record<string, string[]> = {
 }
 
 /**
- * The kinds of picture on the map, each one that is cut or passes the edge of the map, and each one
- * that can show a piece of its neighbor in the sheet.
+ * The kinds of picture on the map, each one of them that is cut or passes the edge of the map, and
+ * every map picture, paving and grass too, that can show a piece of its neighbor in the sheet.
  */
 async function readPictures(
   page: Page,
@@ -32,9 +32,10 @@ async function readPictures(
     const map: Phaser.Geom.Rectangle = world.physics.world.bounds
     const kindOf = (key: string): string | undefined =>
       key.match(/^tileset-(tree|bush|rock|stump)/)?.[1]
-    const pictures = (world.children.list as Phaser.GameObjects.Sprite[]).filter(
-      ({ type, texture }) => type === 'Sprite' && kindOf(texture.key),
+    const sheetPictures = (world.children.list as Phaser.GameObjects.Sprite[]).filter(
+      ({ type, texture }) => type === 'Sprite' && texture.key.startsWith('tileset-'),
     )
+    const pictures = sheetPictures.filter(({ texture }) => kindOf(texture.key))
 
     const sheets = new Map<string, ImageData>()
     const readSheet = ({ key, source }: Phaser.Textures.Texture): ImageData => {
@@ -115,7 +116,7 @@ async function readPictures(
     return {
       kinds: distinct(pictures.map(({ texture }) => kindOf(texture.key)!)),
       cut: named(pictures.filter((picture) => isCut(picture) || passesMapEdge(picture))),
-      besideNeighbor: named(pictures.filter(canShowNeighbor)),
+      besideNeighbor: named(sheetPictures.filter(canShowNeighbor)),
     }
   })
 }
