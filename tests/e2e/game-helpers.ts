@@ -411,23 +411,23 @@ export async function isCaptureButtonHighlighted(page: Page): Promise<boolean> {
 }
 
 /**
- * Clicks a place on the canvas. A locator's click takes about twelve frames, which is seconds on a
- * busy computer, since each of its questions to the page waits for a frame the game is drawing.
- * This asks one. A button can be clicked only from the game's next step after it appears, so that
- * question waits for a step.
+ * Clicks a place on the canvas, in the game's own 1280 by 720 units. A locator's click takes about
+ * twelve frames, which is seconds on a busy computer, since each of its questions to the page waits
+ * for a frame the game is drawing. This asks one. A button can be clicked only from the game's next
+ * step after it appears, so that question waits for a step.
  */
 async function clickDrawnCanvas(page: Page, x: number, y: number): Promise<void> {
   const canvas = await page.evaluate(
     () =>
-      new Promise<{ left: number; top: number }>((resolve) => {
+      new Promise<{ left: number; top: number; scale: number }>((resolve) => {
         const { game } = window as unknown as { game: Phaser.Game }
         game.events.once('poststep', () => {
-          const { left, top } = game.canvas.getBoundingClientRect()
-          resolve({ left, top })
+          const { left, top, width } = game.canvas.getBoundingClientRect()
+          resolve({ left, top, scale: width / 1280 })
         })
       }),
   )
-  await page.mouse.click(canvas.left + x, canvas.top + y)
+  await page.mouse.click(canvas.left + x * canvas.scale, canvas.top + y * canvas.scale)
 }
 
 /**
@@ -601,14 +601,7 @@ export function buttonOf(texts: Box[], name: string, button: string): Box {
 export async function clickText(page: Page, label: string, scene = 'MenuScene'): Promise<void> {
   const target = (await sceneBoxes(page, scene)).find(({ text }) => text === label)
   if (!target) throw new Error(`${scene} does not show ${label}`)
-  const canvas = page.locator('canvas')
-  const box = (await canvas.boundingBox())!
-  await canvas.click({
-    position: {
-      x: (((target.left + target.right) / 2) * box.width) / 1280,
-      y: (((target.top + target.bottom) / 2) * box.height) / 720,
-    },
-  })
+  await clickMiddle(page, target)
 }
 
 /**

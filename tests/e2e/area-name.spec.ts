@@ -7,6 +7,9 @@ import { clearMonsters, enterArea, startNewGame, type Area } from './game-helper
  * window and fades. Source: a bug where the map's zoom carried the name above the window.
  */
 
+// The map is drawn without a graphics card, and loading the game takes most of the time.
+test.slow()
+
 const AREAS: { areaId: string; name: string }[] = JSON.parse(
   readFileSync('public/assets/data/areas.json', 'utf8'),
 )
@@ -123,15 +126,20 @@ test('walking into the forest shows its name above the first visit tip, then fad
 
   expect(shown.text).toBe('Whispering Forest')
   expectAtTheTop(shown)
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
+  // From here the name has at most 2.5 seconds left. Its fade runs on the game's own clock, which falls
+  // behind real time when frames are slow, so this waits on that clock.
+  const alphaLater = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { game } = window as any
-        return game.scene.getScene('WorldScene').areaNameText.alpha
+        const world = (window as any).game.scene.getScene('WorldScene')
+        world.tweens.addCounter({
+          duration: 3000,
+          onComplete: () => resolve(world.areaNameText.alpha),
+        })
       }),
-    )
-    .toBe(0)
+  )
+  expect(alphaLater, 'the name still shows').toBe(0)
 })
 
 test('every area shows its own name between a full quest list and the milestones', async ({
