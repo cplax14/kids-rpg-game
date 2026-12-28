@@ -195,20 +195,22 @@ function placeForestObstacles(
       // Skip if already has obstacle or is on a path
       if (objectLayer[index] !== EMPTY_TILE) continue
 
-      // Skip reserved positions
+      // Skip reserved positions. A large tree is 113px tall and reaches the third row above its own,
+      // so the row below the usual clear space stays free of trees too
       if (isReservedTile(x, y, reservedPositions, tileSize)) continue
+      if (isReservedTile(x, y - 1, reservedPositions, tileSize)) continue
 
       // Skip edges for cleaner borders
-      // Large trees (64x96) need more clearance: 2 tiles from edges
-      // y <= 2 ensures the 96px tall tree canopy doesn't go off-screen
+      // Large trees are up to 95px wide, so they need more clearance: 2 tiles from edges
+      // y <= 2 ensures the 113px tall tree canopy doesn't go off-screen
       if (x <= 1 || x >= width - 2 || y <= 2 || y >= height - 1) continue
 
       // Check for nearby trees to create clustering
-      // With large 64x96 trees, we need to space them out more
+      // With large trees, we need to space them out more
       const hasNearbyTree = checkNearbyTile(objectLayer, x, y, width, height, [FOREST_TILES.TREE_1, FOREST_TILES.TREE_2])
 
       // Lower tree density for large sprites: 12% base, +10% if clustering
-      // Large trees (64x96) overlap naturally, so fewer tiles needed
+      // Large trees overlap naturally, so fewer tiles needed
       const treeProbability = hasNearbyTree ? 0.22 : 0.12
       const roll = Math.random()
 

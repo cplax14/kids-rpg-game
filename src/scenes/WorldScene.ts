@@ -692,6 +692,7 @@ export class WorldScene extends Phaser.Scene {
   private addVillageSquareDecorations(): void {
     const hasGround = this.textures.exists('tileset-ground')
     const hasRocks = this.textures.exists('tileset-rocks')
+    const hasLargeRocks = this.textures.exists('tileset-rocks-large')
     const hasStumps = this.textures.exists('tileset-stumps')
     const hasRuins = this.textures.exists('tileset-ruins')
 
@@ -711,7 +712,7 @@ export class WorldScene extends Phaser.Scene {
     // Various sized rocks
     const smallRockFrames = [8, 9, 10, 11, 20, 21, 22, 23] // Smaller rocks
 
-    // Stumps tileset: 12x2 grid (24 tiles)
+    // Stumps tileset: 64x64 frames
     // Frame 0: Large stump, Frame 1: Medium stump
     const stumpFrames = [0, 1]
 
@@ -795,12 +796,12 @@ export class WorldScene extends Phaser.Scene {
 
     // Add a central feature - maybe a small well or fountain marker
     // Using a rock formation in the center
-    if (hasRocks) {
+    if (hasLargeRocks) {
       const centerSprite = this.add.sprite(
         15 * TILE_SIZE + TILE_SIZE / 2,
         17 * TILE_SIZE + TILE_SIZE / 2,
-        'tileset-rocks',
-        0 // Large rock
+        'tileset-rocks-large',
+        0
       )
       centerSprite.setDepth(DEPTH.BELOW_PLAYER)
       this.decorationSprites.push(centerSprite)
@@ -923,7 +924,8 @@ export class WorldScene extends Phaser.Scene {
     map: { objectLayer: ReadonlyArray<number>; width: number; height: number },
     terrainType: 'village' | 'forest' | 'cave' | 'volcano' | 'grotto' | 'swamp',
   ): void {
-    const hasLargeTrees = this.textures.exists('tileset-trees-large')
+    const hasTrees =
+      this.textures.exists('tileset-trees-large') && this.textures.exists('tileset-trees-small')
     const hasRocks = this.textures.exists('tileset-rocks')
     const hasMushrooms = this.textures.exists('tileset-mushrooms')
     const hasNature = this.textures.exists('tileset-nature')
@@ -935,16 +937,18 @@ export class WorldScene extends Phaser.Scene {
       return n - Math.floor(n)
     }
 
-    // Large tree frames from tileset-trees-large (64x96 sprites)
-    // Tileset is 384x320, at 64x96 that's 6 columns x 3 rows
-    // Row 0 (frames 0-5): Full large trees with canopy and trunk
-    const largeTreeFrames = [0, 1, 2, 3, 4, 5]
+    // foot: how far down the frame the trunk ends, since the tree's shadow reaches below it.
+    // Small trees come twice, because a whole large tree can hide the player completely.
+    const treePictures = [
+      ...[0, 1, 2].map((frame) => ({ key: 'tileset-trees-large', frame, foot: 113 / 128 })),
+      ...[9, 10, 11, 9, 10, 11].map((frame) => ({ key: 'tileset-trees-small', frame, foot: 54 / 64 })),
+    ]
 
     // Small bush frames for undergrowth
     const smallBushFrames = [9, 10, 11]
 
-    // Rock frames from tileset-rocks (384x64 = 12x2 grid)
-    const rockFrames = [0, 1, 2, 3, 4, 5]
+    // The rocks that fit in the one square an obstacle takes up
+    const rockFrames = [8, 9, 10, 11, 20, 21, 22, 23]
 
     // Mushroom frames from tileset-mushrooms (384x64 = 12x2 grid)
     const mushroomFrames = [0, 1, 2, 3, 4, 5, 12, 13, 14]
@@ -966,17 +970,13 @@ export class WorldScene extends Phaser.Scene {
         const posY = y * TILE_SIZE + TILE_SIZE / 2
         const r = random(x, y, 12345)
 
-        // Trees (tiles 8, 9) - Use LARGE tree sprites (64x96)
-        if ((tile === 8 || tile === 9) && hasLargeTrees) {
-          const treeVariant = Math.floor(r * largeTreeFrames.length)
+        // Trees (tiles 8, 9)
+        if ((tile === 8 || tile === 9) && hasTrees) {
+          const { key, frame, foot } = treePictures[Math.floor(r * treePictures.length)]
 
-          // Large tree sprite (64x96) - anchor at bottom center
-          // The sprite is 64 wide x 96 tall, so we offset to align the trunk base with the tile
-          const treeSprite = this.add.sprite(posX, posY, 'tileset-trees-large', largeTreeFrames[treeVariant])
-          // Set origin to bottom-center so the trunk base aligns with the collision tile
-          treeSprite.setOrigin(0.5, 1)
-          // Position at bottom of the tile
-          treeSprite.setPosition(posX, posY + TILE_SIZE / 2)
+          // The trunk's foot stands on the bottom edge of the square the obstacle takes up
+          const treeSprite = this.add.sprite(posX, posY + TILE_SIZE / 2, key, frame)
+          treeSprite.setOrigin(0.5, foot)
           // Y-sort based on the trunk position (bottom of tree)
           treeSprite.setDepth(DEPTH.BELOW_PLAYER + y + 1)
           this.decorationSprites.push(treeSprite)

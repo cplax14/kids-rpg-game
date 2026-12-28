@@ -144,6 +144,20 @@ export async function enterWorld(page: Page): Promise<void> {
   await enterArea(page, 'sunlit-village')
 }
 
+/** Empties each area of monsters: one that starts on the player opens a fight, which hides the map. */
+export async function clearMonsters(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const world = (window as any).game.scene.getScene('WorldScene')
+    const clear = (): void => {
+      world.roamingMonsters.forEach((monster: { destroy: () => void }) => monster.destroy())
+      world.roamingMonsters = []
+    }
+    clear()
+    world.events.on('create', clear)
+  })
+}
+
 /**
  * Keeps every random roll the game makes during an action between two values.
  * Phaser names textures with Math.random, so a single fixed value must cover only
