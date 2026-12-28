@@ -3,6 +3,7 @@ import type { Inventory, InventorySlot, ItemCategory } from '../../models/types'
 import { COLORS, TEXT_STYLES, DEPTH } from '../../config'
 import { getGameState, setGameState, updateInventory, updatePlayer } from '../../systems/GameStateManager'
 import { useItem, sortInventory, removeItem } from '../../systems/InventorySystem'
+import { calculateItemSellPrice, getShopInventory } from '../../systems/ShopSystem'
 import {
   describeItemEffect,
   useItemOnPlayer,
@@ -416,9 +417,11 @@ export class InventoryPanel {
     this.detailContainer.add(qty)
     yOffset += 25
 
-    // Sell price
-    if (slot.item.sellPrice > 0) {
-      const price = this.scene.add.text(15, yOffset, `Sell Value: ${slot.item.sellPrice} gold`, {
+    // The village shop is the only one that buys, and it pays less than the item's own sellPrice.
+    const shop = getShopInventory('village-shop')
+    if (shop && slot.item.sellPrice > 0) {
+      const sellValue = calculateItemSellPrice(slot.item, shop)
+      const price = this.scene.add.text(15, yOffset, `Sell Value: ${sellValue} gold`, {
         ...TEXT_STYLES.BODY,
         fontSize: '14px',
         color: '#ffd54f',
