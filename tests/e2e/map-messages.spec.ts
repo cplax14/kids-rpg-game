@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import {
+  clearMonsters,
   enterArea,
   markTutorialComplete,
   outside,
@@ -287,6 +288,7 @@ test('what a boss gave waits until every level up it brought is closed', async (
 test('a chest shows what it held, and then that it is empty', async ({ page }) => {
   await startNewGame(page)
   await becomeSeasoned(page)
+  await clearMonsters(page)
   await enterArea(page, 'whispering-forest')
   await page.evaluate(
     () =>
@@ -294,9 +296,6 @@ test('a chest shows what it held, and then that it is empty', async ({ page }) =
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { game } = window as any
         const world = game.scene.getScene('WorldScene')
-        // A monster that reaches the hero opens a fight, which hides the map
-        for (const monster of world.roamingMonsters) monster.destroy()
-        world.roamingMonsters = []
         const chest = world.interactables.find(
           (object: { getDefinition(): { objectId: string } }) =>
             object.getDefinition().objectId === 'forest-chest-1',
@@ -318,6 +317,7 @@ test('a chest shows what it held, and then that it is empty', async ({ page }) =
 
 test('a save made on the way to another area shows once the player is there', async ({ page }) => {
   await startNewGame(page)
+  await clearMonsters(page)
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { player, currentArea } = (window as any).game.scene.getScene('WorldScene')
