@@ -378,7 +378,7 @@ export class TitleScene extends Phaser.Scene {
     const user = getUser()
     const displayName = getUserDisplayName()
 
-    this.userInfoContainer = this.add.container(GAME_WIDTH - 130, 25)
+    this.userInfoContainer = this.add.container(0, 25)
 
     // Avatar circle with initial
     const avatarBg = this.add.graphics()
@@ -406,14 +406,19 @@ export class TitleScene extends Phaser.Scene {
     this.userInfoContainer.add(nameText)
 
     // Cloud sync indicator
-    const cloudIcon = this.add.text(GAME_WIDTH - 30 - this.userInfoContainer.x, 15, '☁️', {
+    const cloudIcon = this.add.text(nameText.x + nameText.width + 6, 15, '☁️', {
       fontSize: '14px',
     })
-    cloudIcon.setOrigin(0.5)
+    cloudIcon.setOrigin(0, 0.5)
     this.userInfoContainer.add(cloudIcon)
 
+    // The row ends at the same place for every name, so a wide name grows to the left, away from the
+    // screen's edge.
+    const width = cloudIcon.x + cloudIcon.width
+    this.userInfoContainer.setX(GAME_WIDTH - 20 - width)
+
     // Make clickable to show auth panel
-    const hitArea = this.add.rectangle(70, 15, 140, 30)
+    const hitArea = this.add.rectangle(width / 2, 15, width, 30)
     hitArea.setInteractive({ useHandCursor: true })
     hitArea.on('pointerdown', () => {
       playSfx(SFX_KEYS.MENU_SELECT)

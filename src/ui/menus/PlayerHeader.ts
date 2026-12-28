@@ -33,11 +33,13 @@ export class PlayerHeader {
   }
 
   private createBackground(): void {
+    // The menu is centered on the screen, so equal gaps at both sides keep the box inside it.
+    const width = GAME_WIDTH - 2 * this.container.x
     const bg = this.scene.add.graphics()
     bg.fillStyle(COLORS.PANEL_BG, 0.8)
-    bg.fillRoundedRect(0, 0, GAME_WIDTH - 80, HEADER_HEIGHT, 10)
+    bg.fillRoundedRect(0, 0, width, HEADER_HEIGHT, 10)
     bg.lineStyle(1, COLORS.PRIMARY, 0.3)
-    bg.strokeRoundedRect(0, 0, GAME_WIDTH - 80, HEADER_HEIGHT, 10)
+    bg.strokeRoundedRect(0, 0, width, HEADER_HEIGHT, 10)
     this.container.add(bg)
   }
 

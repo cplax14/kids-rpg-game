@@ -71,31 +71,34 @@ export class MenuScene extends Phaser.Scene {
     // Player header with stats
     this.playerHeader = new PlayerHeader(this, 55, 40, this.playTime)
 
-    // Close button
-    const closeBtnBg = this.add.graphics()
-    closeBtnBg.fillStyle(COLORS.DANGER, 0.3)
-    closeBtnBg.fillRoundedRect(GAME_WIDTH - 115, 40, 70, 28, 6)
-    closeBtnBg.setDepth(DEPTH.OVERLAY + 1)
+    // Close button, in the header's top right corner and level with the player's name
+    const width = 70
+    const height = 28
+    const closeBtn = this.add.container(GAME_WIDTH - 135, 48)
+    closeBtn.setDepth(DEPTH.OVERLAY + 1)
 
-    const closeBtn = this.add.text(GAME_WIDTH - 80, 48, 'Close', {
+    const bg = this.add.graphics()
+    const drawBackground = (alpha: number): void => {
+      bg.clear()
+      bg.fillStyle(COLORS.DANGER, alpha)
+      bg.fillRoundedRect(0, 0, width, height, 6)
+    }
+    drawBackground(0.3)
+
+    const text = this.add.text(width / 2, height / 2, 'Close', {
       ...TEXT_STYLES.BODY,
       fontSize: '14px',
       color: '#ef5350',
     })
-    closeBtn.setOrigin(0.5, 0.5)
-    closeBtn.setDepth(DEPTH.OVERLAY + 1)
-    closeBtn.setInteractive({ useHandCursor: true })
-    closeBtn.on('pointerdown', () => this.closeMenu())
-    closeBtn.on('pointerover', () => {
-      closeBtnBg.clear()
-      closeBtnBg.fillStyle(COLORS.DANGER, 0.6)
-      closeBtnBg.fillRoundedRect(GAME_WIDTH - 115, 40, 70, 28, 6)
-    })
-    closeBtn.on('pointerout', () => {
-      closeBtnBg.clear()
-      closeBtnBg.fillStyle(COLORS.DANGER, 0.3)
-      closeBtnBg.fillRoundedRect(GAME_WIDTH - 115, 40, 70, 28, 6)
-    })
+    text.setOrigin(0.5)
+
+    const hitArea = this.add.rectangle(width / 2, height / 2, width, height)
+    hitArea.setInteractive({ useHandCursor: true })
+    hitArea.on('pointerdown', () => this.closeMenu())
+    hitArea.on('pointerover', () => drawBackground(0.6))
+    hitArea.on('pointerout', () => drawBackground(0.3))
+
+    closeBtn.add([bg, text, hitArea])
   }
 
   private createTabBar(): void {
