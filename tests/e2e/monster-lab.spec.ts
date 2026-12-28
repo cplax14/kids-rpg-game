@@ -174,3 +174,33 @@ test('the panels show the real numbers and change only what is edited', async ({
   await expect(page.locator('.limits')).not.toContainText('gone-attack')
   await expect(page.locator('.limits')).toContainText('not 400')
 })
+
+// Intent: the builder offers the battle's looks, and drafts saved without one
+// still open as they were.
+test('a built attack keeps the look chosen for it, and an older draft keeps its own', async ({
+  page,
+}) => {
+  await openLab(page, { entries: [entry(savedDraft)], unreadable: [] })
+  const rows = page.locator('.attack-list li')
+  const builder = page.locator('form.panel')
+  const [first] = savedDraft.customAbilities
+  await expect(rows.filter({ hasText: first.name })).toContainText('Bonk!')
+  await expect(page.locator('#save')).toBeDisabled()
+
+  await rows.filter({ hasText: first.name }).getByRole('button', { name: 'Change' }).click()
+  await expect(builder.getByLabel('Look')).toHaveValue('')
+  await builder.getByLabel('Look').selectOption('lightning')
+  await expect(builder).toContainText('You will see: Lightning strike')
+  await builder.getByRole('button', { name: 'Change it' }).click()
+  await expect(rows.filter({ hasText: first.name })).toContainText('Lightning strike')
+
+  await rows.filter({ hasText: first.name }).getByRole('button', { name: 'Change' }).click()
+  await expect(builder.getByLabel('Look')).toHaveValue('lightning')
+  await builder.getByRole('button', { name: 'Change it' }).click()
+
+  const request = page.waitForRequest((r) => r.method() === 'PUT')
+  await page.locator('#save').click()
+  const { draft } = (await request).postDataJSON()
+  expect(draft.customAbilities[0].animation).toBe('lightning')
+  expect(draft.customAbilities.slice(1)).toEqual(savedDraft.customAbilities.slice(1))
+})

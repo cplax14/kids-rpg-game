@@ -1,5 +1,9 @@
 import type { Ability, MonsterElement } from '../../src/models/types'
-import { selectBattleEffect, type HitEffect } from '../../src/ui/animations/battleEffectPlan'
+import {
+  selectBattleEffect,
+  type AttackLook,
+  type HitEffect,
+} from '../../src/ui/animations/battleEffectPlan'
 
 /**
  * Limits for attacks built in the lab, worked out from the game's own plain
@@ -88,11 +92,15 @@ export function attackNumbers(rules: AttackRules, wantedPower: number): AttackNu
   }
 }
 
-/** Which of the game's two hit animations an attack will play. */
-export function animationFor(element: MonsterElement, type: Ability['type']): HitEffect | null {
+/** Which hit animation an attack will play. `animation` is what its data names, if anything. */
+export function animationFor(
+  element: MonsterElement,
+  type: Ability['type'],
+  animation?: string,
+): HitEffect | null {
   if (type !== 'physical' && type !== 'magical') return null
   const plan = selectBattleEffect(
-    { element, type },
+    { element, type, animation },
     { damage: 1, isCritical: false, isEffective: 'normal' },
     1,
   )
@@ -107,6 +115,8 @@ export function buildAttack(
     readonly element: MonsterElement
     readonly type: BuiltAttackType
     readonly power: number
+    /** Left out, the element decides between Bonk! and the water splash. */
+    readonly look?: AttackLook
   },
 ): Ability {
   return {
@@ -118,6 +128,6 @@ export function buildAttack(
     ...attackNumbers(rules, input.power),
     targetType: 'single_enemy',
     statusEffect: null,
-    animation: animationFor(input.element, input.type) ?? 'bonk',
+    animation: animationFor(input.element, input.type, input.look) ?? 'bonk',
   }
 }

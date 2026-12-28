@@ -66,7 +66,7 @@
     "mpCost": 4,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "ember",
+    "animation": "fire",
     "cooldownTurns": 0
   },
   {
@@ -80,7 +80,7 @@
     "mpCost": 8,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "fireball",
+    "animation": "fire",
     "cooldownTurns": 2
   },
   {
@@ -94,7 +94,7 @@
     "mpCost": 12,
     "targetType": "all_enemies",
     "statusEffect": null,
-    "animation": "flame-burst",
+    "animation": "fire",
     "cooldownTurns": 3
   },
   {
@@ -192,7 +192,7 @@
     "mpCost": 4,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "vine-whip",
+    "animation": "leaf",
     "cooldownTurns": 0
   },
   {
@@ -220,7 +220,7 @@
     "mpCost": 11,
     "targetType": "all_enemies",
     "statusEffect": null,
-    "animation": "tornado",
+    "animation": "leaf",
     "cooldownTurns": 3
   },
   {
@@ -526,7 +526,7 @@
     "mpCost": 14,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "inferno",
+    "animation": "fire",
     "cooldownTurns": 4
   },
   {
@@ -624,7 +624,7 @@
     "mpCost": 7,
     "targetType": "adjacent_enemies",
     "statusEffect": null,
-    "animation": "flame-sweep",
+    "animation": "fire",
     "cooldownTurns": 2
   },
   {
@@ -638,7 +638,7 @@
     "mpCost": 6,
     "targetType": "random_enemies_2",
     "statusEffect": null,
-    "animation": "chain-lightning",
+    "animation": "lightning",
     "cooldownTurns": 2
   },
   {
@@ -652,7 +652,7 @@
     "mpCost": 2,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "leaf",
     "cooldownTurns": 0
   },
   {
@@ -666,7 +666,7 @@
     "mpCost": 5,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "leaf",
     "cooldownTurns": 1
   },
   {
@@ -680,7 +680,7 @@
     "mpCost": 8,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "leaf",
     "cooldownTurns": 2
   },
   {
@@ -736,7 +736,7 @@
     "mpCost": 4,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "fire",
     "cooldownTurns": 1
   },
   {
@@ -750,7 +750,7 @@
     "mpCost": 6,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "fire",
     "cooldownTurns": 1
   },
   {
@@ -764,7 +764,7 @@
     "mpCost": 8,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "fire",
     "cooldownTurns": 2
   },
   {
@@ -778,7 +778,7 @@
     "mpCost": 3,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "lightning",
     "cooldownTurns": 0
   },
   {
@@ -792,7 +792,7 @@
     "mpCost": 5,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "lightning",
     "cooldownTurns": 1
   },
   {
@@ -806,7 +806,7 @@
     "mpCost": 7,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "lightning",
     "cooldownTurns": 2
   },
   {
@@ -820,7 +820,7 @@
     "mpCost": 12,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "lightning",
     "cooldownTurns": 4
   },
   {
@@ -834,7 +834,7 @@
     "mpCost": 2,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "lightning",
     "cooldownTurns": 0
   },
   {
@@ -848,7 +848,7 @@
     "mpCost": 5,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "lightning",
     "cooldownTurns": 1
   },
   {
@@ -862,7 +862,7 @@
     "mpCost": 10,
     "targetType": "single_enemy",
     "statusEffect": null,
-    "animation": "bonk",
+    "animation": "lightning",
     "cooldownTurns": 2
   },
   {

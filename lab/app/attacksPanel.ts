@@ -10,6 +10,11 @@ import {
   type BuiltAttackType,
 } from '../shared/attackRules'
 import {
+  ATTACK_LOOKS,
+  isAttackLook,
+  type HitEffect,
+} from '../../src/ui/animations/battleEffectPlan'
+import {
   attackProblems,
   customAttackId,
   isBuiltAttack,
@@ -24,11 +29,17 @@ import {
 import { h } from './dom'
 import { elementChip, ELEMENTS } from './statsPanel'
 
-const ANIMATION_NAMES = { bonk: 'Bonk!', 'tidal-tiger-splash': 'Water splash' } as const
+const ANIMATION_NAMES: Readonly<Record<HitEffect, string>> = {
+  bonk: 'Bonk!',
+  'tidal-tiger-splash': 'Water splash',
+  fire: 'Fire burst',
+  leaf: 'Leaf swirl',
+  lightning: 'Lightning strike',
+}
 
 function describe(attack: Ability): string {
   const strength = attack.type === 'healing' ? 'heals' : 'power'
-  const animation = animationFor(attack.element, attack.type)
+  const animation = animationFor(attack.element, attack.type, attack.animation)
   return [
     attack.type,
     ...(attack.power > 0 ? [`${strength} ${attack.power}`] : []),
@@ -159,6 +170,15 @@ export function createAttacksPanel(
         'magical (uses Magic attack)',
       ),
     )
+    const look = h(
+      'select',
+      { onchange: show },
+      h('option', { value: '' }, 'usual (Bonk!, or a splash for water)'),
+      ...ATTACK_LOOKS.map((l) =>
+        h('option', { value: l, selected: old?.animation === l }, ANIMATION_NAMES[l]),
+      ),
+    )
+    const chosenLook = () => (isAttackLook(look.value) ? look.value : undefined)
     const slider = h('input', {
       type: 'range',
       min: String(rules.attacks.minPower),
@@ -177,7 +197,11 @@ export function createAttacksPanel(
       const wrong = wrongNumbers(rules, numbers)
       problem.hidden = wrong.length === 0
       problem.textContent = `Outside the lab's limits: ${wrong.join(', ')}. Move the power slider to fix it.`
-      const animation = animationFor(element.value as MonsterElement, type.value as BuiltAttackType)
+      const animation = animationFor(
+        element.value as MonsterElement,
+        type.value as BuiltAttackType,
+        chosenLook(),
+      )
       const rest =
         numbers.cooldownTurns === 0
           ? 'can be used every turn'
@@ -214,6 +238,7 @@ export function createAttacksPanel(
           element: element.value as MonsterElement,
           type: type.value as BuiltAttackType,
           power,
+          look: chosenLook(),
         }),
         power,
         mpCost,
@@ -232,6 +257,7 @@ export function createAttacksPanel(
       h('label', { className: 'field' }, h('span', {}, 'Name'), name),
       h('label', { className: 'field' }, h('span', {}, 'Element'), element),
       h('label', { className: 'field' }, h('span', {}, 'Kind'), type),
+      h('label', { className: 'field' }, h('span', {}, 'Look'), look),
       h('label', { className: 'slider' }, h('span', {}, 'Power'), slider),
       readout,
       problem,
