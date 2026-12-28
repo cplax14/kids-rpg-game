@@ -7,6 +7,7 @@ import {
   waitForTestExports,
   resetTutorials,
   clickBattleCommand,
+  sceneBoxes,
 } from './game-helpers'
 
 /**
@@ -28,6 +29,9 @@ import {
  * - ObjectiveMarker appears over targets
  * - Celebration on milestone completion
  */
+
+// Starting the game can take over a minute on a busy computer without a graphics card.
+test.slow()
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // HELPERS
@@ -127,6 +131,10 @@ async function isAutoSaveIndicatorVisible(page: Page): Promise<boolean> {
     return worldScene?.autoSaveIndicator?.getIsVisible?.() ?? false
   })
 }
+
+/** Every text a scene shows */
+const shownTexts = async (page: Page, scene: string): Promise<string[]> =>
+  (await sceneBoxes(page, scene)).map(({ text }) => text)
 
 /**
  * Get completed milestones count
@@ -466,18 +474,16 @@ test.describe('Save System Awareness', () => {
     await startNewGame(page)
 
     // Verify the indicator exists but is not visible initially
-    const indicatorExists = await page.evaluate(() => {
-      const game = (window as unknown as { game?: Phaser.Game }).game
-      if (!game) return false
-
+    const isDrawn = await page.evaluate(() => {
+      const { game } = window as unknown as { game: Phaser.Game }
       const worldScene = game.scene.getScene('WorldScene') as Phaser.Scene & {
-        autoSaveIndicator?: object
+        autoSaveIndicator: { container: Phaser.GameObjects.Container } | null
       }
 
-      return worldScene?.autoSaveIndicator !== undefined
+      return worldScene.autoSaveIndicator?.container.visible ?? 'no indicator'
     })
 
-    expect(indicatorExists).toBe(true)
+    expect(isDrawn).toBe(false)
   })
 
   test('F5 triggers quick-save and shows indicator', async ({ page }) => {
@@ -505,18 +511,23 @@ test.describe('Save System Awareness', () => {
 
     // Press F5 to trigger quick-save
     await pressKey(page, 'F5')
+    await expect.poll(() => isAutoSaveIndicatorVisible(page), 'indicator shows').toBe(true)
 
-    // Wait for indicator to appear
-    await page.waitForTimeout(300)
-    let isVisible = await isAutoSaveIndicatorVisible(page)
-    expect(isVisible).toBe(true)
-
-    // Wait for indicator to fade (2 seconds display + 500ms fade)
-    await page.waitForTimeout(2800)
-
-    // Verify indicator is no longer visible
-    isVisible = await isAutoSaveIndicatorVisible(page)
-    expect(isVisible).toBe(false)
+    // The indicator shows for 2 seconds on the clock of the scene's timers, then fades for 500ms on
+    // the clock of its tweens. On a busy computer both fall behind real time: a frame over 200ms
+    // can count for far less on the first, and one over 500ms counts for 33ms on the second. So
+    // this waits on the same two clocks, a little longer on each.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          const { game } = window as unknown as { game: Phaser.Game }
+          const { time, tweens } = game.scene.getScene('WorldScene')
+          time.delayedCall(2200, () => {
+            tweens.addCounter({ duration: 600, onComplete: () => resolve() })
+          })
+        }),
+    )
+    expect(await isAutoSaveIndicatorVisible(page), 'indicator still shows').toBe(false)
   })
 
   test('save completes milestone save-game', async ({ page }) => {
@@ -724,7 +735,8 @@ test.describe('Death Recovery System', () => {
           items: [
             { item: { itemId: 'potion', category: 'consumable' }, quantity: 10 },
             { item: { itemId: 'capture-orb', category: 'capture_device' }, quantity: 5 },
-            { item: { itemId: 'key-item', category: 'key' }, quantity: 1 },
+            { item: { itemId: 'key-1', category: 'key_item' }, quantity: 1 },
+            { item: { itemId: 'key-2', category: 'key_item' }, quantity: 1 },
           ],
         },
         squad: [
@@ -747,10 +759,8 @@ test.describe('Death Recovery System', () => {
 
     expect(result).not.toBeNull()
     expect(result?.goldCost).toBe(0) // Free costs no gold
-    expect(result?.itemsToLoseCount).toBeGreaterThanOrEqual(0) // Loses half of consumables
-    expect(result?.itemsToLoseCount).toBeLessThanOrEqual(2) // At most half of 2 consumables
-    expect(result?.monstersToLoseCount).toBeGreaterThanOrEqual(0) // Loses half of non-starter
-    expect(result?.monstersToLoseCount).toBeLessThanOrEqual(1) // At most 1 of 2 non-starters
+    expect(result?.itemsToLoseCount).toBe(1) // Half of 2 consumables, never a key item
+    expect(result?.monstersToLoseCount).toBe(1) // Half of 2 non-starters
     expect(result?.hpRestorePercent).toBe(0.1) // Wake at 10% HP
   })
 
@@ -802,7 +812,7 @@ test.describe('Death Recovery System', () => {
     })
 
     // Starter should never be lost
-    expect(results.every((lost) => lost === false)).toBe(true)
+    expect(results).toEqual(Array(20).fill(false))
   })
 
   test('recovery preview shows both options correctly', async ({ page }) => {
@@ -1082,21 +1092,7 @@ test.describe('Feature Integration', () => {
     const currentMilestone = await getCurrentMilestoneId(page)
     expect(currentMilestone).toBe('talk-to-npc')
 
-    // Verify that the ObjectiveMarker exists (may or may not have target)
-    const markerExists = await page.evaluate(() => {
-      const game = (window as unknown as { game?: Phaser.Game }).game
-      if (!game) return false
-
-      const worldScene = game.scene.getScene('WorldScene') as Phaser.Scene & {
-        objectiveMarker?: object
-      }
-
-      return worldScene?.objectiveMarker !== undefined
-    })
-
-    // ObjectiveMarker should be created (even if not always visible)
-    // The actual visibility depends on target availability
-    expect(markerExists).toBeDefined()
+    expect(await shownTexts(page, 'WorldScene')).toContain('⬇️')
   })
 
   test('completedGuidanceMilestones persists in save data', async ({ page }) => {
@@ -1165,103 +1161,84 @@ test.describe('UI Components', () => {
 
   test('AutoSaveIndicator displays correct text and icon', async ({ page }) => {
     await waitForTestExports(page)
+    await startNewGame(page)
 
-    // Verify the indicator component has correct structure
-    const indicatorConfig = await page.evaluate(() => {
-      // AutoSaveIndicator creates:
-      // - Background panel (120x40 pixels)
-      // - Floppy disk emoji icon
-      // - "Saved!" text
-      return {
-        expectedIcon: '💾',
-        expectedText: 'Saved!',
-        displayDurationMs: 2000,
-        fadeDurationMs: 500,
-      }
-    })
+    await pressKey(page, 'F5')
 
-    expect(indicatorConfig.expectedIcon).toBe('💾')
-    expect(indicatorConfig.expectedText).toBe('Saved!')
-    expect(indicatorConfig.displayDurationMs).toBe(2000)
-    expect(indicatorConfig.fadeDurationMs).toBe(500)
+    await expect
+      .poll(() => shownTexts(page, 'WorldScene'))
+      .toEqual(expect.arrayContaining(['💾', 'Saved!']))
   })
 
-  test('GuidanceHUD displays Step X of Y format', async ({ page }) => {
+  test('GuidanceHUD lists every step under Your Quest', async ({ page }) => {
     await waitForTestExports(page)
     await startNewGame(page)
 
-    // Wait for GuidanceHUD to initialize
-    await page.waitForTimeout(500)
+    const texts = await shownTexts(page, 'WorldScene')
 
-    // Verify step format is used
-    const stepFormat = await page.evaluate(() => {
-      const game = (window as unknown as { game?: Phaser.Game }).game
-      if (!game) return null
-
-      const worldScene = game.scene.getScene('WorldScene') as Phaser.Scene & {
-        guidanceHUD?: {
-          update: (
-            milestone: { id: string; message: string } | null,
-            progress: { current: number; total: number },
-          ) => void
-        }
-      }
-
-      // GuidanceHUD uses format "Step X of Y"
-      return {
-        expectedFormat: 'Step 1 of 8',
-        totalMilestones: 8,
-      }
-    })
-
-    expect(stepFormat?.totalMilestones).toBe(8)
-    expect(stepFormat?.expectedFormat).toBe('Step 1 of 8')
+    expect(texts).toContain('Your Quest')
+    expect(texts.filter((text) => /^\d+\. /.test(text))).toEqual([
+      '1. Talk to villagers (Press E)',
+      '2. Explore outside',
+      '3. Win a battle',
+      '4. Catch a monster',
+      '5. Open the menu (Press M)',
+      '6. Save your game (Press F5)',
+      '7. Visit the shop',
+      '8. Find new areas',
+    ])
   })
 
   test('ObjectiveMarker has bouncing animation', async ({ page }) => {
     await waitForTestExports(page)
+    await startNewGame(page)
 
-    // Verify ObjectiveMarker animation constants
-    const markerConfig = await page.evaluate(() => {
-      // ObjectiveMarker uses these constants
-      return {
-        bounceHeight: 12,
-        bounceDuration: 600,
-        fadeDistance: 80,
-        sparkleInterval: 1500,
-        arrowEmoji: '⬇️',
-      }
-    })
+    // One bounce takes 1.2 seconds up and down. A tween times it, since the bounce is a tween too
+    // and slow frames hold both back alike.
+    const heights = await page.evaluate(
+      () =>
+        new Promise<number[]>((resolve) => {
+          const { game } = window as unknown as { game: Phaser.Game }
+          const worldScene = game.scene.getScene('WorldScene') as Phaser.Scene & {
+            objectiveMarker: { container: Phaser.GameObjects.Container }
+          }
+          const marker = worldScene.objectiveMarker.container
+          const heights: number[] = []
+          worldScene.tweens.addCounter({
+            duration: 1200,
+            onUpdate: () => heights.push(marker.y),
+            onComplete: () => resolve(heights),
+          })
+        }),
+    )
+    const bounce = Math.max(...heights) - Math.min(...heights)
 
-    expect(markerConfig.bounceHeight).toBe(12)
-    expect(markerConfig.bounceDuration).toBe(600)
-    expect(markerConfig.arrowEmoji).toBe('⬇️')
+    expect(bounce).toBe(12)
   })
 
   test('DefeatRecoveryScene has child-friendly language', async ({ page }) => {
     await waitForTestExports(page)
+    await waitForScene(page, 'TitleScene')
 
-    // Verify the scene uses child-friendly messaging
-    const messages = await page.evaluate(() => {
-      // DefeatRecoveryScene content (from the scene file)
-      return {
-        title: 'Oh no! Your team needs to rest...',
-        subtitle: 'A kind villager found you and brought you back to Sunlit Village!',
-        starterProtectedMessage: '💝 Your starter monster will always stay with you!',
-        paidOptionTitle: 'Pay to Restore',
-        freeOptionTitle: 'Free Recovery',
-        paidButtonText: 'PAY & WAKE UP',
-        freeButtonText: 'WAKE UP',
-      }
+    await page.evaluate(() => {
+      const { game } = window as unknown as { game: Phaser.Game }
+      game.scene.getScene('TitleScene').scene.start('DefeatRecoveryScene', {
+        gameState: window.__TEST_EXPORTS__!.GameStateManager.createInitialGameState('Hero'),
+        defeatAreaId: 'whispering-forest',
+        defeatTimestamp: 1,
+      })
     })
+    await waitForScene(page, 'DefeatRecoveryScene')
+    const texts = await shownTexts(page, 'DefeatRecoveryScene')
 
-    // Verify child-friendly language (no "death", "game over", etc.)
-    expect(messages.title).not.toContain('died')
-    expect(messages.title).not.toContain('Game Over')
-    expect(messages.title).toContain('rest')
-
-    expect(messages.starterProtectedMessage).toContain('always stay with you')
-    expect(messages.paidButtonText).toContain('WAKE UP')
-    expect(messages.freeButtonText).toContain('WAKE UP')
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        'Oh no! Your team needs to rest...',
+        '💝 Your starter monster will always stay with you!',
+        'PAY & WAKE UP',
+        'WAKE UP',
+      ]),
+    )
+    expect(texts.join('\n')).not.toMatch(/died|dead|death|game over/i)
   })
 })
