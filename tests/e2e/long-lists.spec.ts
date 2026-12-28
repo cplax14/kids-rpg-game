@@ -5,8 +5,9 @@ import {
   clickMiddle,
   clickText,
   expectAllReadable,
+  openQuestsPage,
+  questData,
   sceneBoxes,
-  startNewGame,
   waitForScene,
   waitForTestExports,
 } from './game-helpers'
@@ -211,44 +212,17 @@ for (const half of ['first', 'second']) {
   })
 }
 
-/** Opens the menu's Quests page with every quest the game has, all active or all completed. */
-async function openWithEveryQuest(page: Page, tab: 'Active' | 'Completed') {
-  // The page looks quests up in a list that only entering the village fills.
-  await startNewGame(page)
-  const quests = await page.evaluate((tab) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { game } = window as any
-    const { GameStateManager } = window.__TEST_EXPORTS__!
-    const quests: { questId: string; name: string; description: string }[] =
-      game.cache.json.get('quests-data')
-    const ids = quests.map(({ questId }) => questId)
-    GameStateManager.setGameState(game, {
-      ...GameStateManager.getGameState(game),
-      activeQuests:
-        tab === 'Active'
-          ? ids.map((questId) => ({
-              questId,
-              status: 'active' as const,
-              objectiveProgress: {},
-              acceptedAt: '2026-01-01T00:00:00.000Z',
-              completedAt: null,
-            }))
-          : [],
-      completedQuestIds: tab === 'Completed' ? ids : [],
-    })
-    game.scene.getScene('WorldScene').scene.start('MenuScene')
-    return quests
-  }, tab)
-  await waitForScene(page, 'MenuScene')
-  await clickText(page, 'Quests')
-  await clickText(page, tab)
-  return quests
-}
-
 for (const tab of ['Active', 'Completed'] as const) {
   test(`the Quests page shows and opens every quest on the ${tab} tab`, async ({ page }) => {
-    const quests = await openWithEveryQuest(page, tab)
+    const quests = questData()
     expect(quests.length).toBeGreaterThan(6)
+    await openQuestsPage(
+      page,
+      tab === 'Active'
+        ? { active: quests.map(({ questId }) => ({ questId })) }
+        : { completed: quests.map(({ questId }) => questId) },
+    )
+    await clickText(page, tab)
     const rows = await shownTexts(page, 'MenuScene')
     expectAllReadable(rows)
 

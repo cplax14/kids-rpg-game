@@ -8,6 +8,7 @@ import {
   getObjectiveProgress,
   abandonQuest,
 } from '../../systems/QuestSystem'
+import { getItem } from '../../systems/InventorySystem'
 import { ProgressRing } from '../components/ProgressRing'
 
 const PANEL_WIDTH = 540
@@ -271,10 +272,13 @@ export class QuestLogPanel {
         barBg.fillRoundedRect(52, 40, 380, 6, 3)
         container.add(barBg)
 
-        const barFill = this.scene.add.graphics()
-        barFill.fillStyle(typeColor, 1)
-        barFill.fillRoundedRect(52, 40, 380 * (percent / 100), 6, 3)
-        container.add(barFill)
+        // A rounded bar 0 wide still draws its corners, a speck of color at the left end.
+        if (percent > 0) {
+          const barFill = this.scene.add.graphics()
+          barFill.fillStyle(typeColor, 1)
+          barFill.fillRoundedRect(52, 40, 380 * (percent / 100), 6, 3)
+          container.add(barFill)
+        }
       }
     } else if (this.activeTab === 'completed') {
       const completedText = this.scene.add.text(52, statusY, '✓ Completed', {
@@ -286,7 +290,12 @@ export class QuestLogPanel {
     }
 
     // Hit area for selection
-    const hitArea = this.scene.add.rectangle(PANEL_WIDTH / 2 - 25, ROW_HEIGHT / 2, PANEL_WIDTH - 50, ROW_HEIGHT)
+    const hitArea = this.scene.add.rectangle(
+      PANEL_WIDTH / 2,
+      ROW_HEIGHT / 2,
+      PANEL_WIDTH,
+      ROW_HEIGHT,
+    )
     hitArea.setInteractive({ useHandCursor: true })
     hitArea.on('pointerdown', () => {
       this.selectedQuestId = quest.questId
@@ -399,7 +408,8 @@ export class QuestLogPanel {
 
     // Item rewards
     for (const item of quest.rewards.items) {
-      const itemText = this.scene.add.text(0, yOffset, `${item.itemId} x${item.quantity}`, {
+      const name = getItem(item.itemId)?.name ?? item.itemId
+      const itemText = this.scene.add.text(0, yOffset, `${name} x${item.quantity}`, {
         ...TEXT_STYLES.BODY,
         fontSize: '13px',
         color: '#cccccc',
