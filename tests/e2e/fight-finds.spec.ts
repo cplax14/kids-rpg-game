@@ -85,10 +85,7 @@ const enemiesLeft = (page: Page): Promise<number> =>
     ).length
   })
 
-const ENEMY_SPRITES = [
-  { x: 192, y: 180 },
-  { x: 452, y: 180 },
-]
+const FIRST_ENEMY = { x: 192, y: 180 }
 
 // Loot rolls that give a shard and a bone from the Pebblit and one fur from the Mossbun
 const LOOT = [0.21, 0.3] as const
@@ -105,7 +102,7 @@ test('what a fight gives counts toward the quests that ask for it, on the map an
 
   await waitForPlayerTurn(page)
   await clickBattleCommand(page, 'attack')
-  await clickCanvas(page, ENEMY_SPRITES[0].x, ENEMY_SPRITES[0].y)
+  await clickCanvas(page, FIRST_ENEMY.x, FIRST_ENEMY.y)
   await expect.poll(() => enemiesLeft(page)).toBe(1)
   await waitForPlayerTurn(page)
   await withRolls(page, LOOT, async () => {
