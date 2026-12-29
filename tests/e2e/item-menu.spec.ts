@@ -23,6 +23,10 @@ import {
  * not cost the turn, and an Elixir restores up to 100 HP and up to 50 MP.
  * Source: a bug where a fighter at full HP lost the potion and the turn, and one where an Elixir left
  * MP as it was.
+ *
+ * Intent: an item that would do nothing, such as a cure the fighter does not need, says so, is kept and
+ * does not cost the turn.
+ * Source: a bug where a cure or a Monster Treat that did nothing cost the turn.
  */
 
 /** What using an item would change: the bag, and whose turn it is. */
@@ -95,7 +99,7 @@ test.describe('The battle Item list', () => {
     })
   }
 
-  test('keeps an item that would restore nothing, and the turn', async ({ page }) => {
+  test('keeps an item that would do nothing, and the turn', async ({ page }) => {
     await startFullTeamFight(page, 'every kind', { isRested: true })
     const before = await bagAndTurn(page)
     expect(await useItem(page, 'Small Potion')).toMatch(/'s HP is already full\.$/)
@@ -103,6 +107,10 @@ test.describe('The battle Item list', () => {
     expect(await useItem(page, 'Small Ether')).toMatch(/'s MP is already full\.$/)
     expect(await bagAndTurn(page)).toEqual(before)
     expect(await useItem(page, 'Elixir')).toMatch(/'s HP and MP are already full\.$/)
+    expect(await bagAndTurn(page)).toEqual(before)
+    expect(await useItem(page, 'Wake Herb')).toMatch(/ is not asleep\.$/)
+    expect(await bagAndTurn(page)).toEqual(before)
+    expect(await useItem(page, 'Monster Treat')).toBe('Monster Treat has no effect.')
     expect(await bagAndTurn(page)).toEqual(before)
 
     await clickBattleCommand(page, 'defend')

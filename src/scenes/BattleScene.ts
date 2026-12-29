@@ -1336,7 +1336,7 @@ export class BattleScene extends Phaser.Scene {
       }
 
       this.hud.showMessage(result.message).then(() => {
-        if (result.alreadyFull) {
+        if (!result.success) {
           this.phase = 'player_input'
           this.hud.showCommandMenu()
           return

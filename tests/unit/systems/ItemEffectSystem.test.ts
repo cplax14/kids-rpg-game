@@ -8,6 +8,7 @@ import {
   useItemOnPlayer,
 } from '../../../src/systems/ItemEffectSystem'
 import type {
+  Ability,
   Item,
   BattleCombatant,
   PlayerCharacter,
@@ -24,12 +25,16 @@ import type {
 // Intent: an Elixir restores up to 100 HP and up to 50 MP, as its description says, and in battle too an
 // item is refused when nothing it restores is missing.
 // Source: a bug where an Elixir left MP as it was, and a fighter at full HP lost the potion and the turn.
+// Intent: a cure used in battle on a fighter without what it cures says so and is kept.
+// Source: a bug where a Wake Herb used on a poisoned fighter said Sleep was cured, cured nothing and was
+// spent, and a Remedy took a fighter's boosts away.
 
 vi.mock('../../../src/events/EventBus', () => ({ EventBus: { emit: vi.fn() } }))
 
-const ITEMS: Item[] = JSON.parse(
-  readFileSync(path.resolve(__dirname, '../../../public/assets/data/items.json'), 'utf8'),
-)
+const gameData = (file: string) =>
+  JSON.parse(readFileSync(path.resolve(__dirname, '../../../public/assets/data', file), 'utf8'))
+const ITEMS: Item[] = gameData('items.json')
+const ABILITIES: Ability[] = gameData('abilities.json')
 
 // ── Helpers ──
 
@@ -149,28 +154,35 @@ describe('useItemOnCombatant', () => {
 
     const { combatant, result } = useItemOnCombatant(item(itemId), target)
 
-    expect(result).toEqual({ success: false, alreadyFull: true, message })
+    expect(result).toEqual({ success: false, message })
     expect(combatant).toEqual(target)
   })
 
   describe('cure_status', () => {
-    const poisonEffect: ActiveStatusEffect = {
-      effect: { id: 'poison', name: 'Poison', type: 'poison', duration: 3, magnitude: 5 },
-      turnsRemaining: 3,
-      appliedBy: 'enemy-1',
+    /** The effect an attack leaves on a fighter. */
+    const effectOf = (abilityId: string): ActiveStatusEffect => {
+      const effect = ABILITIES.find((ability) => ability.abilityId === abilityId)!.statusEffect!
+      return { effect, turnsRemaining: effect.duration, appliedBy: 'enemy-1' }
     }
+    const poisonEffect = effectOf('poison-sting')
+    const sleepEffect = effectOf('lullaby')
+    const slowEffect = effectOf('slow-fog')
+    const boostEffect = effectOf('war-cry')
 
-    const sleepEffect: ActiveStatusEffect = {
-      effect: { id: 'sleep', name: 'Sleep', type: 'sleep', duration: 2, magnitude: 0 },
-      turnsRemaining: 2,
-      appliedBy: 'enemy-1',
-    }
+    it.each([
+      ['antidote', 'no effects', [], 'Hero is not poisoned.'],
+      ['antidote', 'only Sleep', [sleepEffect], 'Hero is not poisoned.'],
+      ['wake-herb', 'no effects', [], 'Hero is not asleep.'],
+      ['wake-herb', 'only Poison', [poisonEffect], 'Hero is not asleep.'],
+      ['remedy', 'no effects', [], 'Hero has nothing to cure.'],
+      ['remedy', 'only Attack Up', [boostEffect], 'Hero has nothing to cure.'],
+    ])('should refuse %s for a fighter with %s', (itemId, _had, statusEffects, message) => {
+      const target = makeCombatant({ statusEffects })
 
-    it('should return failure when combatant has no status effects', () => {
-      const { result } = useItemOnCombatant(item('antidote'), makeCombatant({ statusEffects: [] }))
+      const { combatant, result } = useItemOnCombatant(item(itemId), target)
 
-      expect(result.success).toBe(false)
-      expect(result.message).toContain('no status effects to cure')
+      expect(result).toEqual({ success: false, message })
+      expect(combatant.statusEffects).toEqual(statusEffects)
     })
 
     it('should cure poison specifically with magnitude 0', () => {
@@ -203,6 +215,15 @@ describe('useItemOnCombatant', () => {
       expect(result.success).toBe(true)
       expect(result.statusCured).toBe('all status effects')
       expect(combatant.statusEffects).toHaveLength(0)
+    })
+
+    it('should cure slow with a remedy', () => {
+      const target = makeCombatant({ statusEffects: [slowEffect] })
+
+      const { combatant, result } = useItemOnCombatant(item('remedy'), target)
+
+      expect(result.message).toBe('Hero was cured of all status effects!')
+      expect(combatant.statusEffects).toEqual([])
     })
   })
 
