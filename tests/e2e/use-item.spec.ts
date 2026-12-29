@@ -22,8 +22,10 @@ import {
  * Intent: an Elixir restores up to 100 HP and up to 50 MP, and its details say both.
  * Source: a bug where it left MP as it was, and was refused at full HP with MP missing.
  *
- * Intent: a key item's kind is easy to read on its yellow badge, in the grid and in the details.
- * Source: a bug where Key and Key Item were white on yellow, about 2 to 1.
+ * Intent: the words for an item's kind on its badge, in the grid, picked or not, and in the details,
+ * and the word Key on its filter while that is on, are easy to read, at 4.5 to 1 or more.
+ * Source: a bug where they were white on yellow, green and blue, at 1.8 to 3.7 to 1, and on the lit
+ * filter at 4.4.
  */
 
 // The game is drawn without a graphics card, and loading it takes most of the time.
@@ -139,7 +141,14 @@ test("an item's details show its kind in the middle of the badge", async ({ page
     bottom: Math.ceil(bottom) + 20,
   }
   const badge = edgesOf(colorAt, nearby, ([red, green, blue]) => green > Math.max(red, blue) + 20)
-  const word = edgesOf(colorAt, badge, ([red]) => red > 160)
+  // The page is as dark as the word, and shows at the badge's rounded corners.
+  const withinCorners = {
+    left: badge.left + 3,
+    right: badge.right - 3,
+    top: badge.top + 3,
+    bottom: badge.bottom - 3,
+  }
+  const word = edgesOf(colorAt, withinCorners, ([, green]) => green < 90)
   const off = offMiddle(word, badge)
   expect(Math.abs(off.across), `Consumable is ${off.across} off the middle`).toBeLessThan(2)
   expect(Math.abs(off.down), `Consumable is ${off.down} off the middle`).toBeLessThan(2)
@@ -156,20 +165,36 @@ test('an Elixir shows and restores both HP and MP, and is kept once both are ful
   expect(await hpAndBag(page)).toEqual({ hp: 120, bag: { Elixir: 1 } })
 })
 
-test("a key item's kind is easy to read on its badge in the grid and in its details", async ({
-  page,
-}) => {
-  await openBag(page, { 'Old Key': 1 })
-  // The filter above the grid is named Key too.
-  const inGrid = (await shownTexts(page))
-    .filter(({ text }) => text === 'Key')
-    .sort((a, b) => b.top - a.top)[0]
-  const [notPicked] = await contrasts(page, [inGrid])
-  expect(notPicked, 'Key in the grid').toBeGreaterThan(4.5)
+test("an item's kind and the lit Key filter are easy to read", async ({ page }) => {
+  const kinds = [
+    ['Small Potion', 'Item', 'Consumable'],
+    ['Capture Capsule', 'Capture', 'Capture'],
+    ['Old Key', 'Key', 'Key Item'],
+  ] as const
+  await openBag(page, Object.fromEntries(kinds.map(([name]) => [name, 1])))
+  // Capture and Key are each the word on a filter too, above the grid.
+  const inGrid = async (word: string) =>
+    (await shownTexts(page)).filter(({ text }) => text === word).sort((a, b) => b.top - a.top)[0]
 
-  await clickAndRead(page, 'Old Key', ['^Key Item$'])
-  const inDetails = (await shownTexts(page)).find(({ text }) => text === 'Key Item')!
-  const [picked, details] = await contrasts(page, [inGrid, inDetails])
-  expect(picked, 'Key in the grid, once picked').toBeGreaterThan(4.5)
-  expect(details, 'Key Item in the details').toBeGreaterThan(4.5)
+  for (const [name, short, kind] of kinds) {
+    const badge = await inGrid(short)
+    const [notPicked] = await contrasts(page, [badge])
+    expect.soft(notPicked, `${short} in the grid`).toBeGreaterThanOrEqual(4.5)
+
+    await clickMiddle(page, badge)
+    const inDetails = async () =>
+      (await shownTexts(page)).find(({ text, left }) => text === kind && left > 750)
+    await expect.poll(inDetails, `the details of ${name}`).toBeDefined()
+    const [picked, details] = await contrasts(page, [badge, (await inDetails())!])
+    expect.soft(picked, `${short} in the grid, once picked`).toBeGreaterThanOrEqual(4.5)
+    expect.soft(details, `${kind} in the details`).toBeGreaterThanOrEqual(4.5)
+  }
+
+  const [filter] = (await shownTexts(page))
+    .filter(({ text }) => text === 'Key')
+    .sort((a, b) => a.top - b.top)
+  await clickMiddle(page, filter)
+  await expect.poll(() => inGrid('Small Potion'), 'the Key filter').toBeUndefined()
+  const [lit] = await contrasts(page, [filter])
+  expect.soft(lit, 'Key on its lit filter').toBeGreaterThanOrEqual(4.5)
 })
