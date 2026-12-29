@@ -486,16 +486,16 @@ describe('CloudSaveSystem', () => {
         expect(row.save_data).toEqual(last)
       })
 
-      it('keeps it once the player picks it, also from a save already on its way', async () => {
+      it('keeps it once the player picks it, also from a sync already under way', async () => {
         row = cloudRow(other)
         const question = await askedAbout(here)
         mockFrom.mockClear()
         const release = holdBack('*')
-        const saving = play(savedAt('11:03:00.000'))
+        const syncing = syncSlot(0)
         await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(1))
-        await resolveConflict(question, 'use_cloud')
+        const picking = resolveConflict(question, 'use_cloud')
         release()
-        await saving
+        await Promise.all([syncing, picking])
         expect([loadSaveGame(0), row.save_data]).toEqual([other, other])
       })
     })

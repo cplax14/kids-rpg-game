@@ -28,7 +28,8 @@ function rowToCloudSaveInfo(row: CloudSaveRow): CloudSaveInfo {
 }
 
 // A sync reads the save before it waits for the cloud. Beside a delete it would bring the deleted save back,
-// so each slot's syncs, uploads and deletes run one after another.
+// and beside the player's pick of the cloud's save it would upload the other one over that. So all cloud
+// work on a slot runs one after another.
 const lastWork = new Map<number, Promise<unknown>>()
 
 function inTurn<T>(slot: number, work: () => Promise<T>): Promise<T> {
@@ -295,7 +296,7 @@ async function send(slot: number): Promise<SyncResult> {
 
   try {
     const cloudInfo = await getCloudSaveInfo(slot)
-    // Read after the wait, in which the player can have saved again or picked the cloud's save
+    // Read after the wait, in which the player can have saved again
     const save = loadSaveGame(slot)
 
     if (!save || save.timestamp === cloudInfo?.savedAt) {
@@ -393,7 +394,7 @@ export async function resolveConflict(
   }
 
   if (resolution === 'use_cloud') {
-    return take(slot, cloudSave)
+    return inTurn(slot, async () => take(slot, cloudSave))
   }
   seeToo(slot, cloudSave.timestamp)
   return uploadSave(slot)
