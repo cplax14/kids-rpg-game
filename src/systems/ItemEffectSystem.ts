@@ -106,20 +106,29 @@ export function useItemOnCombatant(item: Item, target: BattleCombatant): Combata
   }
 }
 
-/** The effects a cure is for, and what to say about a fighter with none of them. */
+/** The effects a cure is for, their name, and what to say about a fighter with none of them. */
 function cureFor(magnitude: number): {
   readonly types: ReadonlyArray<StatusEffectType>
+  readonly curedName: string
   readonly notNeeded: string
 } {
-  if (magnitude === 0) return { types: ['poison'], notNeeded: 'is not poisoned' }
-  if (magnitude === 1) return { types: ['sleep'], notNeeded: 'is not asleep' }
-  // Only the harmful effects, since a fighter who has just a boost would lose it to a Remedy.
-  return { types: ['poison', 'sleep', 'slow'], notNeeded: 'has nothing to cure' }
+  if (magnitude === 0) {
+    return { types: ['poison'], curedName: 'Poison', notNeeded: 'is not poisoned' }
+  }
+  if (magnitude === 1) {
+    return { types: ['sleep'], curedName: 'Sleep', notNeeded: 'is not asleep' }
+  }
+  return {
+    // Only the harmful effects, since a fighter who has just a boost would lose it to a Remedy.
+    types: ['poison', 'sleep', 'slow'],
+    curedName: 'all status effects',
+    notNeeded: 'has nothing to cure',
+  }
 }
 
 function applyCureStatusCombatant(item: Item, target: BattleCombatant): CombatantItemResult {
   const magnitude = item.useEffect!.magnitude
-  const { types, notNeeded } = cureFor(magnitude)
+  const { types, curedName, notNeeded } = cureFor(magnitude)
 
   if (!target.statusEffects.some(({ effect }) => types.includes(effect.type))) {
     return {
@@ -128,33 +137,14 @@ function applyCureStatusCombatant(item: Item, target: BattleCombatant): Combatan
     }
   }
 
-  let clearedEffects: ReadonlyArray<ActiveStatusEffect>
-  let curedName: string
-
-  if (magnitude >= 99) {
-    // Cure all
-    curedName = 'all status effects'
-    clearedEffects = []
-  } else if (magnitude === 0) {
-    // Cure poison specifically
-    curedName = 'Poison'
-    clearedEffects = target.statusEffects.filter((se) => se.effect.type !== 'poison')
-  } else if (magnitude === 1) {
-    // Cure sleep specifically
-    curedName = 'Sleep'
-    clearedEffects = target.statusEffects.filter((se) => se.effect.type !== 'sleep')
-  } else {
-    curedName = 'status effects'
-    clearedEffects = []
-  }
-
-  const updatedCombatant: BattleCombatant = {
-    ...target,
-    statusEffects: clearedEffects,
-  }
+  // A Remedy that is needed clears every effect, boosts too.
+  const isRemedy = magnitude > 1
+  const statusEffects = isRemedy
+    ? []
+    : target.statusEffects.filter(({ effect }) => !types.includes(effect.type))
 
   return {
-    combatant: updatedCombatant,
+    combatant: { ...target, statusEffects },
     result: {
       success: true,
       message: `${target.name} was cured of ${curedName}!`,
