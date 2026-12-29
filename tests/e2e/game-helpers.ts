@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { Page, Route, expect } from '@playwright/test'
 import sharp from 'sharp'
+import type { QuestDefinition, QuestProgress } from '../../src/models/types'
 
 /**
  * Helper functions for interacting with the Phaser game in E2E tests
@@ -528,6 +529,43 @@ export async function openMenuWith(page: Page, speciesId: string, level: number)
   )
   await waitForScene(page, 'MenuScene')
   return monster
+}
+
+type TakenQuest = Pick<QuestProgress, 'questId'> & Partial<QuestProgress>
+
+/** Every quest in the game's own data. */
+export const questData = (): QuestDefinition[] =>
+  JSON.parse(readFileSync('public/assets/data/quests.json', 'utf8'))
+
+/** Opens the menu's Quests page in a new game with these quests taken, at no progress unless given. */
+export async function openQuestsPage(
+  page: Page,
+  { active = [], completed = [] }: { active?: TakenQuest[]; completed?: string[] },
+): Promise<void> {
+  // The page looks quests and items up in lists that only entering the village fills.
+  await startNewGame(page)
+  await page.evaluate(
+    ({ active, completed }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { game } = window as any
+      const { GameStateManager } = window.__TEST_EXPORTS__!
+      GameStateManager.setGameState(game, {
+        ...GameStateManager.getGameState(game),
+        activeQuests: active.map((quest) => ({
+          status: 'active' as const,
+          objectiveProgress: {},
+          acceptedAt: '2026-01-01T00:00:00.000Z',
+          completedAt: null,
+          ...quest,
+        })),
+        completedQuestIds: completed,
+      })
+      game.scene.getScene('WorldScene').scene.start('MenuScene')
+    },
+    { active, completed },
+  )
+  await waitForScene(page, 'MenuScene')
+  await clickText(page, 'Quests')
 }
 
 /**
