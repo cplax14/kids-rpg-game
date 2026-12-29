@@ -36,9 +36,14 @@ const CATEGORY_LABELS: Record<ItemCategory, string> = {
   key_item: 'Key Item',
 }
 
-// White, as on the other badges, reads at only 2 to 1 on the key items' yellow.
-const badgeTextColor = (category: ItemCategory): string =>
-  category === 'key_item' ? '#1a1a2e' : '#ffffff'
+// Each reads at 4.5 to 1 or more on its badge, also where a picked box's blue shows through.
+const BADGE_TEXT_COLORS: Record<ItemCategory, string> = {
+  consumable: '#1a1a2e',
+  capture_device: '#1a1a2e',
+  material: '#ffffff',
+  evolution_item: '#ffffff',
+  key_item: '#1a1a2e',
+}
 
 export class InventoryPanel {
   private scene: Phaser.Scene
@@ -172,7 +177,9 @@ export class InventoryPanel {
 
   private drawFilterButton(graphics: Phaser.GameObjects.Graphics, isActive: boolean, filter: CategoryFilter): void {
     const color = filter === 'all' ? COLORS.PRIMARY : CATEGORY_COLORS[filter as ItemCategory] ?? COLORS.PRIMARY
-    graphics.fillStyle(color, isActive ? 0.5 : 0.15)
+    // The white word reads at only 4.4 to 1 on a yellow half this strong.
+    const litAlpha = filter === 'key_item' ? 0.4 : 0.5
+    graphics.fillStyle(color, isActive ? litAlpha : 0.15)
     graphics.fillRoundedRect(0, 0, 64, 24, 4)
     if (isActive) {
       graphics.lineStyle(1, color, 0.8)
@@ -248,7 +255,7 @@ export class InventoryPanel {
       const categoryText = this.scene.add.text(29, 6, categoryShort, {
         ...TEXT_STYLES.SMALL,
         fontSize: '9px',
-        color: badgeTextColor(slot.item.category),
+        color: BADGE_TEXT_COLORS[slot.item.category],
         fontStyle: 'bold',
       })
       categoryText.setOrigin(0.5, 0)
@@ -371,7 +378,7 @@ export class InventoryPanel {
     const categoryText = this.scene.add.text(60, 27, categoryLabel, {
       ...TEXT_STYLES.SMALL,
       fontSize: '12px',
-      color: badgeTextColor(slot.item.category),
+      color: BADGE_TEXT_COLORS[slot.item.category],
       fontStyle: 'bold',
     })
     categoryText.setOrigin(0.5)
