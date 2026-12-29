@@ -14,11 +14,8 @@ import {
  * the map's camera and stopped the whole game, and one where the game kept its old size after a turn.
  */
 
-// These games are drawn without a graphics card.
-test.slow()
-
-// The first frames after a resize can be slow on a busy computer
-const eventually = expect.configure({ timeout: 15_000 })
+// The first frames after a resize can be slow on a busy computer, so these waits end only with the test's own limit
+const eventually = expect.configure({ timeout: 0 })
 
 const readFrame = (page: Page): Promise<number> =>
   page.evaluate(() => (window as unknown as { game: Phaser.Game }).game.loop.frame)

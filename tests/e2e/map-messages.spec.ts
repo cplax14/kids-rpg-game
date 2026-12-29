@@ -23,9 +23,6 @@ import {
 // Turns the game's touch buttons on, so every panel the map can show is on it
 test.use({ hasTouch: true })
 
-// The whole game is loaded, and drawn without a graphics card.
-test.slow()
-
 // A busy computer draws few frames, and the game's own clock then runs slow
 const eventually = expect.configure({ timeout: 40_000 })
 

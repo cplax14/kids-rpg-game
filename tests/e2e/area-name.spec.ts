@@ -7,9 +7,6 @@ import { clearMonsters, enterArea, startNewGame, type Area } from './game-helper
  * window and fades. Source: a bug where the map's zoom carried the name above the window.
  */
 
-// The map is drawn without a graphics card, and loading the game takes most of the time.
-test.slow()
-
 const AREAS: { areaId: string; name: string }[] = JSON.parse(
   readFileSync('public/assets/data/areas.json', 'utf8'),
 )

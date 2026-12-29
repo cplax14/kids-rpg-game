@@ -92,9 +92,6 @@ async function bagAndWeapon(page: Page) {
 const shownTexts = async (page: Page, scene: string): Promise<Box[]> =>
   (await sceneBoxes(page, scene)).filter(({ text }) => text !== 'click area')
 
-// These lists are drawn without a graphics card.
-test.slow()
-
 test('the Sell list shows and sells every kind of item in a full bag', async ({ page }) => {
   const { items } = await openWithFullBag(page, 'ShopScene')
   expect(items.length).toBeGreaterThan(12)

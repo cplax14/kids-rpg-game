@@ -72,9 +72,6 @@ async function expectClearOfTeam(
 }
 
 test.describe("With a full team, no name or health bar is under a battle list's panel", () => {
-  // These fights are drawn without a graphics card.
-  test.slow()
-
   test('four kinds of item, and every capsule', async ({ page }) => {
     await startFullTeamFight(page, 4)
     expect(await nameAndBarPlaces(page)).toHaveLength(5)

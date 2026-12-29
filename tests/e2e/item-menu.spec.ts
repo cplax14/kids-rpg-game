@@ -63,9 +63,6 @@ async function useItem(page: Page, name: string): Promise<string> {
 }
 
 test.describe('The battle Item list', () => {
-  // These fights are drawn without a graphics card.
-  test.slow()
-
   for (const kindCount of [5, 'every kind'] as const) {
     test(`shows and picks every item, and goes back, with ${kindCount === 5 ? 'five kinds' : kindCount} in the bag`, async ({
       page,

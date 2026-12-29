@@ -15,9 +15,6 @@ const inBag = (page: Page, itemId: string): Promise<number> =>
     return inventory.items.find(({ item }) => item.itemId === itemId)?.quantity ?? 0
   }, itemId)
 
-// The whole game is loaded, and the village drawn once, without a graphics card.
-test.slow()
-
 test('Monster Friendship can be taken and finished, and adds its Stardust Charm to a full stack', async ({
   page,
 }) => {

@@ -93,9 +93,6 @@ async function startFight(page: Page, fighter: Fighter): Promise<{ id: string; n
 }
 
 test.describe('The battle attack menu', () => {
-  // These fights play in real time, drawn without a graphics card.
-  test.slow()
-
   const fighters: { who: string; fighter: Fighter; attackCount: number }[] = [
     { who: 'a monster with six attacks', fighter: SIX_ATTACK_MONSTER, attackCount: 6 },
     { who: 'a level 20 hero with ten attacks', fighter: { heroLevel: 20 }, attackCount: 10 },

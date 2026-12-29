@@ -64,9 +64,6 @@ async function startChoosingTarget(page: Page): Promise<Box> {
 }
 
 test.describe('The battle message', () => {
-  // These fights are drawn without a graphics card.
-  test.slow()
-
   test.beforeEach(async ({ page }) => {
     // The longest name has the highest turn tag, on two lines, and the widest prompt.
     const { speciesId } = longestNamedMonster()

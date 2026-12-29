@@ -8,9 +8,6 @@ import { clickMiddle, edgesOf, offMiddle, openMenuWith, readFrame } from './game
  * of its button and was the only part of it that took a press.
  */
 
-// The game is drawn without a graphics card, and loading it takes most of the time.
-test.slow()
-
 test("keeps the menu's top box inside the menu, and closes from the red beside the word Close", async ({
   page,
 }) => {

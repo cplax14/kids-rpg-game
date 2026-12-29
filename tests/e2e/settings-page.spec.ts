@@ -26,9 +26,6 @@ const SETTINGS_PAGE: Area = { left: 340, right: 900, top: 160, bottom: 598 }
 const DEFAULTS = { musicVolume: 0.7, sfxVolume: 0.8, textSpeed: 'normal', screenShake: true }
 const CHANGED = { ...DEFAULTS, musicVolume: 0.25, textSpeed: 'fast', screenShake: false }
 
-// This page is drawn without a graphics card, and loading the game takes most of the time.
-test.slow()
-
 /** The lowest text with these words, since the menu also has a tab called Save. */
 const lowest = (boxes: Box[], words: string): Box => {
   const [found] = boxes.filter(({ text }) => text === words).sort((a, b) => b.top - a.top)

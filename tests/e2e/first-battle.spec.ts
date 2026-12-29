@@ -59,8 +59,8 @@ const COMMAND_GRID = [
   ['Defend', 'Flee'],
 ]
 
-// Popups are slow to load on a busy machine, so each popup check waits 15 seconds
-const eventually = expect.configure({ timeout: 15_000 })
+// Popups are slow to load on a busy machine, so these waits end only with the test's own limit
+const eventually = expect.configure({ timeout: 0 })
 
 /** Every text a scene is showing, inside its panels too. */
 async function drawnTexts(page: Page, scene = 'BattleScene'): Promise<DrawnText[]> {
@@ -162,7 +162,7 @@ test('game loads successfully and test exports are available', async ({ page }) 
   await expect(page.locator('canvas')).toBeVisible()
   await expect
     .poll(async () => (await drawnTexts(page, 'TitleScene')).map((t) => t.text), {
-      timeout: 45_000,
+      timeout: 0,
     })
     .toContain('New Game')
 
@@ -174,9 +174,6 @@ test('game loads successfully and test exports are available', async ({ page }) 
 })
 
 test.describe('First Battle Tutorial Experience', () => {
-  // These fights play in real time, drawn without a graphics card.
-  test.slow()
-
   test.beforeEach(({ page }) => startNewGame(page))
 
   test('first battle has exactly 1 enemy (not 2)', async ({ page }) => {
@@ -280,8 +277,6 @@ test.describe('First Battle Tutorial Experience', () => {
 })
 
 test.describe('Capture hint', () => {
-  test.slow()
-
   test.beforeEach(({ page }) => startNewGame(page))
 
   test('capture hint appears when enemy HP drops below 50%', async ({ page }) => {
@@ -416,8 +411,6 @@ test.describe('Capture hint', () => {
 })
 
 test.describe('Battle Command System', () => {
-  test.slow()
-
   test.beforeEach(async ({ page }) => {
     await startNewGame(page)
     await startFirstBattle(page)

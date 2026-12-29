@@ -13,9 +13,6 @@ import {
   waitForScene,
 } from './game-helpers'
 
-// Starting the game can take over a minute on a busy computer without a graphics card.
-test.slow()
-
 // Intent: pressing Delete on a save in the menu's Save page asks whether to delete it, and Confirm
 // removes that save and leaves the others alone.
 

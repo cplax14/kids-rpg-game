@@ -81,9 +81,6 @@ async function choose(page: Page, place: Box, press: 'click' | 'tap' = 'click'):
 const HEALERS = ['glowmoth', 'mossbun', 'emberbun', 'glowjelly']
 
 test.describe('Choosing a teammate to heal', () => {
-  // These fights are drawn without a graphics card.
-  test.slow()
-
   test('Heal marks each living teammate and heals the one clicked', async ({ page }) => {
     await startFullTeamFight(page, 1, { monsters: HEALERS, knockedOut: 'mossbun' })
     const places = await teammatePlaces(page)

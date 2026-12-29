@@ -85,9 +85,6 @@ async function playTurn(page: Page, command: 'attack' | 'defend') {
   return turn
 }
 
-// These games are drawn without a graphics card.
-test.slow()
-
 test('types a conversation at the saved text speed', async ({ page }) => {
   await startNewGame(page)
   const sign = 'Welcome to Sunlit Village!' // 26 letters

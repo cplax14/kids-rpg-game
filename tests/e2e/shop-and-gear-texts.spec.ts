@@ -21,9 +21,6 @@ import {
  * row stayed lit beside the one pointed at, and the next row was lit after an item's last sale.
  */
 
-// The game is drawn without a graphics card, and loading it takes most of the time.
-test.slow()
-
 async function openShop(page: Page, mode: 'buy' | 'sell'): Promise<void> {
   await startNewGame(page)
   await page.evaluate((mode) => {

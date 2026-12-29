@@ -9,9 +9,6 @@ import { startNewGame } from './game-helpers'
  * before the player could read the area's first tip.
  */
 
-// These maps are drawn without a graphics card.
-test.slow()
-
 interface Spot {
   readonly x: number
   readonly y: number

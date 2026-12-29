@@ -11,7 +11,9 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
   reporter: [['html'], ['list']],
-  timeout: 60000,
+  // Browser tests share a busy computer's time, and loading the game can take most of a minute, so each
+  // test may take three minutes. Set here once, so no test needs its own mark.
+  timeout: 180_000,
   use: {
     baseURL: BASE_URL,
     trace: 'on-first-retry',
