@@ -2665,6 +2665,9 @@ export class WorldScene extends Phaser.Scene {
 
     this.events.once('resume', () => {
       this.inputSystem.setEnabled(true)
+      // A quest may have been abandoned in the menu
+      this.updateQuestTracker()
+      this.updateNpcQuestIndicators()
       // Check if player saved while in menu
       this.updateGuidance()
     })

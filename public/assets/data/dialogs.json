@@ -242,7 +242,7 @@
         "choices": [
           { "text": "Slime Slayer (Lv.1)", "nextNodeId": "quest-slime-offer" },
           { "text": "Monster Friendship (Lv.1)", "nextNodeId": "quest-friendship-offer" },
-          { "text": "More quests...", "nextNodeId": "quest-hub-2" },
+          { "text": "More quests...", "nextNodeId": "quest-hub-2", "action": "more_quests" },
           { "text": "Turn in a quest", "nextNodeId": "quest-turnin" }
         ],
         "isEnd": false
