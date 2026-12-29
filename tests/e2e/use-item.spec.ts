@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import {
   clickMiddle,
+  contrasts,
   edgesOf,
   expectAllReadable,
   menuBoxes,
@@ -20,6 +21,9 @@ import {
  *
  * Intent: an Elixir restores up to 100 HP and up to 50 MP, and its details say both.
  * Source: a bug where it left MP as it was, and was refused at full HP with MP missing.
+ *
+ * Intent: a key item's kind is easy to read on its yellow badge, in the grid and in the details.
+ * Source: a bug where Key and Key Item were white on yellow, about 2 to 1.
  */
 
 // The game is drawn without a graphics card, and loading it takes most of the time.
@@ -150,4 +154,22 @@ test('an Elixir shows and restores both HP and MP, and is kept once both are ful
   await clickAndRead(page, 'Use Item', ['Hero recovered 10 HP and 35 MP!', '120/120', '90/90'])
   await clickAndRead(page, 'Use Item', [/HP and MP are already full/])
   expect(await hpAndBag(page)).toEqual({ hp: 120, bag: { Elixir: 1 } })
+})
+
+test("a key item's kind is easy to read on its badge in the grid and in its details", async ({
+  page,
+}) => {
+  await openBag(page, { 'Old Key': 1 })
+  // The filter above the grid is named Key too.
+  const inGrid = (await shownTexts(page))
+    .filter(({ text }) => text === 'Key')
+    .sort((a, b) => b.top - a.top)[0]
+  const [notPicked] = await contrasts(page, [inGrid])
+  expect(notPicked, 'Key in the grid').toBeGreaterThan(4.5)
+
+  await clickAndRead(page, 'Old Key', ['^Key Item$'])
+  const inDetails = (await shownTexts(page)).find(({ text }) => text === 'Key Item')!
+  const [picked, details] = await contrasts(page, [inGrid, inDetails])
+  expect(picked, 'Key in the grid, once picked').toBeGreaterThan(4.5)
+  expect(details, 'Key Item in the details').toBeGreaterThan(4.5)
 })
