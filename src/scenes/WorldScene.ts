@@ -949,6 +949,7 @@ export class WorldScene extends Phaser.Scene {
     const hasMushrooms = this.textures.exists('tileset-mushrooms')
     const hasNature = this.textures.exists('tileset-nature')
     const hasBushes = this.textures.exists('tileset-bushes')
+    const hasRuins = this.textures.exists('tileset-ruins')
 
     // Seeded random for sprite variation
     const random = (x: number, y: number, seed: number) => {
@@ -977,6 +978,13 @@ export class WorldScene extends Phaser.Scene {
 
     // Tall grass frames from tileset-nature (row 0-1)
     const tallGrassFrames = [0, 1, 2, 3, 12, 13, 14]
+
+    // One stretch of brick two squares wide and two high. Placed by row and column, not at random,
+    // so the bricks run on from one wall square to the next.
+    const wallFrames = [
+      [24, 25],
+      [36, 37],
+    ]
 
     for (let y = 0; y < map.height; y++) {
       for (let x = 0; x < map.width; x++) {
@@ -1035,6 +1043,16 @@ export class WorldScene extends Phaser.Scene {
           sprite.setDepth(DEPTH.BELOW_PLAYER)
           this.decorationSprites.push(sprite)
         }
+        // Cave walls (tiles 13, 14)
+        else if ((tile === 13 || tile === 14) && hasRuins) {
+          const sprite = this.add.sprite(posX, posY, 'tileset-ruins', wallFrames[y % 2][x % 2])
+          sprite.setDepth(DEPTH.BELOW_PLAYER)
+          this.decorationSprites.push(sprite)
+        }
+        // Stalagmites (tile 30)
+        else if (tile === 30) {
+          this.renderStalagmite(x * TILE_SIZE, y * TILE_SIZE)
+        }
         // Cave crystals (tile 22) - keep as graphics for glow effect
         else if (tile === 22 && this.proceduralMapGraphics) {
           this.proceduralMapGraphics.fillStyle(0x00bcd4, 0.8)
@@ -1060,6 +1078,32 @@ export class WorldScene extends Phaser.Scene {
           this.renderSwampTile(tile, posX, posY, y)
         }
       }
+    }
+  }
+
+  private renderStalagmite(left: number, top: number): void {
+    const graphics = this.proceduralMapGraphics
+    if (!graphics) return
+
+    // The outline is the one around the rocks in the picture sheet, so both look like one set
+    const OUTLINE = 0x543e1b
+    const LIT_SIDE = 0xc9b79c
+    const SHADED_SIDE = 0x8f7d66
+
+    // Back to front: the tall spike stands before the two short ones
+    const spikes = [
+      { x: 8, tip: 13, base: 27, halfWidth: 5 },
+      { x: 25, tip: 16, base: 28, halfWidth: 4 },
+      { x: 16, tip: 3, base: 30, halfWidth: 7 },
+    ]
+    for (const { x, tip, base, halfWidth } of spikes) {
+      const [middle, tipY, baseY] = [left + x, top + tip, top + base]
+      graphics.fillStyle(OUTLINE, 1)
+      graphics.fillTriangle(middle, tipY - 3, middle - halfWidth - 2, baseY + 1, middle + halfWidth + 2, baseY + 1)
+      graphics.fillStyle(LIT_SIDE, 1)
+      graphics.fillTriangle(middle, tipY, middle - halfWidth, baseY, middle, baseY)
+      graphics.fillStyle(SHADED_SIDE, 1)
+      graphics.fillTriangle(middle, tipY, middle, baseY, middle + halfWidth, baseY)
     }
   }
 
