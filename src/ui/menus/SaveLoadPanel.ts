@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { COLORS, TEXT_STYLES, DEPTH, SAVE_SLOTS, CLOUD_SAVE_ENABLED } from '../../config'
 import {
-  getAllSaveSlotInfo,
+  getSaveSlotInfo,
   loadSaveGame,
   saveGame,
   deleteSave,
@@ -15,14 +15,12 @@ import { loadSettings } from '../../systems/SettingsManager'
 import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
 import { isAuthenticated } from '../../systems/AuthSystem'
 import {
-  getAllCloudSaveInfo,
   syncSlot,
-  syncAllSlots,
   uploadSave,
   deleteCloudSave,
   resolveConflict,
 } from '../../systems/CloudSaveSystem'
-import type { CloudSaveSlotInfo, SyncResult, ConflictInfo } from '../../models/auth-types'
+import type { SyncResult, SyncStatus, ConflictInfo } from '../../models/auth-types'
 import { ConflictResolutionPanel } from './ConflictResolutionPanel'
 import { SyncStatusIndicator } from '../components/SyncStatusIndicator'
 
@@ -44,6 +42,12 @@ const SLOT_HEIGHT = 90
 const QUESTION_X = PANEL_WIDTH / 2 - 150
 const QUESTION_Y = 285
 
+// Two saves that differ are not a failure: loading the slot asks the player which one to use
+const markAfterSync = ({ success, action }: SyncResult): SyncStatus =>
+  success ? 'synced' : action === 'conflict' ? 'idle' : 'error'
+
+const markAfterUpload = (done: boolean): SyncStatus => (done ? 'synced' : 'error')
+
 export class SaveLoadPanel {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
@@ -54,8 +58,12 @@ export class SaveLoadPanel {
   private selectedSlot: number = -1
   private confirmDialog: Phaser.GameObjects.Container | null = null
   private conflictPanel: ConflictResolutionPanel | null = null
-  private syncIndicators: SyncStatusIndicator[] = []
-  private cloudSaveInfo: ReadonlyArray<CloudSaveSlotInfo> = []
+  private slots: Phaser.GameObjects.Container
+  private slotRows: Phaser.GameObjects.Container[] = []
+  private cloudMarks: (SyncStatusIndicator | undefined)[] = []
+  private cloudStatus: SyncStatus[] = Array(SAVE_SLOTS).fill('idle')
+  private cloudWork: Promise<unknown>[] = []
+  private savedWords: Phaser.GameObjects.Text | null = null
   private isSyncing = false
 
   constructor(scene: Phaser.Scene, x: number, y: number, options: SaveLoadPanelOptions) {
@@ -67,47 +75,43 @@ export class SaveLoadPanel {
 
     this.container = scene.add.container(x, y)
     this.container.setDepth(DEPTH.OVERLAY + 2)
-    // A cloud answer can come after the page and its marks are gone
-    this.container.once(Phaser.GameObjects.Events.DESTROY, () => {
-      this.syncIndicators = []
-    })
 
     this.createBackground()
-    this.createSlots()
+    // The slots keep their own layer, so that one drawn again stays under an open question
+    this.slots = scene.add.container(0, 0)
+    this.container.add(this.slots)
     this.createCancelButton()
 
-    // Load cloud save info and sync down any cloud-only saves
-    if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
-      this.syncCloudSaves()
+    for (let slot = 0; slot < SAVE_SLOTS; slot++) {
+      this.drawSlot(slot)
+      if (CLOUD_SAVE_ENABLED && isAuthenticated()) this.syncOnOpening(slot)
     }
   }
 
-  private async syncCloudSaves(): Promise<void> {
-    // Sync all slots - this downloads cloud-only saves to local storage
-    await syncAllSlots()
-
-    // Refresh cloud info for indicators
-    this.cloudSaveInfo = await getAllCloudSaveInfo()
-    this.updateCloudIndicators()
-
-    // Refresh the panel to show newly downloaded saves
-    this.refresh()
+  private async syncOnOpening(slot: number): Promise<void> {
+    await this.markCloudWork(slot, syncSlot(slot), markAfterSync)
+    // The sync can bring a save that was only in the cloud
+    this.drawSlot(slot)
   }
 
-  private async loadCloudInfoOnly(): Promise<void> {
-    this.cloudSaveInfo = await getAllCloudSaveInfo()
-    this.updateCloudIndicators()
+  /** Shows on the slot's mark that the cloud works on its save, and then how that ended. */
+  private async markCloudWork<T>(
+    slot: number,
+    work: Promise<T>,
+    markAfter: (result: T) => SyncStatus,
+  ): Promise<T> {
+    this.cloudWork[slot] = work
+    this.setCloudStatus(slot, 'syncing')
+    const result = await work
+    // The end of an older sync says nothing about a save made since
+    if (this.cloudWork[slot] === work) this.setCloudStatus(slot, markAfter(result))
+    return result
   }
 
-  private updateCloudIndicators(): void {
-    for (let i = 0; i < this.syncIndicators.length; i++) {
-      const cloudInfo = this.cloudSaveInfo[i]
-      if (cloudInfo?.exists) {
-        this.syncIndicators[i].setStatus('synced')
-      } else {
-        this.syncIndicators[i].setStatus('idle')
-      }
-    }
+  private setCloudStatus(slot: number, status: SyncStatus): void {
+    this.cloudStatus[slot] = status
+    // A cloud answer can come after the page and its marks are gone
+    if (this.container.active) this.cloudMarks[slot]?.setStatus(status)
   }
 
   private createBackground(): void {
@@ -145,18 +149,19 @@ export class SaveLoadPanel {
     }
   }
 
-  private createSlots(): void {
-    const slots = getAllSaveSlotInfo()
+  /** Draws a slot as it is stored now, in place of what its row showed before. */
+  private drawSlot(slot: number): void {
+    // Drawn after the page is gone, the row would stay on the page the player went to
+    if (!this.container.active) return
 
-    for (let i = 0; i < SAVE_SLOTS; i++) {
-      const slotY = 60 + i * (SLOT_HEIGHT + 10)
-      this.createSlot(i, slotY, slots[i])
-    }
+    this.slotRows[slot]?.destroy()
+    this.cloudMarks[slot] = undefined
+    this.slotRows[slot] = this.createSlot(slot, getSaveSlotInfo(slot))
   }
 
-  private createSlot(slotIndex: number, y: number, info: SaveSlotInfo): void {
-    const slotContainer = this.scene.add.container(20, y)
-    this.container.add(slotContainer)
+  private createSlot(slotIndex: number, info: SaveSlotInfo): Phaser.GameObjects.Container {
+    const slotContainer = this.scene.add.container(20, 60 + slotIndex * (SLOT_HEIGHT + 10))
+    this.slots.add(slotContainer)
 
     // Background
     const bg = this.scene.add.graphics()
@@ -173,20 +178,19 @@ export class SaveLoadPanel {
     })
     slotContainer.add(slotLabel)
 
-    // Cloud sync indicator (if authenticated)
-    if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
-      const syncIndicator = new SyncStatusIndicator(this.scene, PANEL_WIDTH - 80, 15, {
-        size: 'small',
-      })
-      syncIndicator.setDepth(DEPTH.OVERLAY + 3)
-      this.syncIndicators[slotIndex] = syncIndicator
-
-      // Position relative to container
-      const indicatorContainer = this.scene.add.container(PANEL_WIDTH - 80, 15)
-      slotContainer.add(indicatorContainer)
-    }
-
     if (info.exists) {
+      // Cloud mark, beside the slot's name since Delete has the row's other end
+      if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
+        const mark = new SyncStatusIndicator(
+          slotContainer,
+          slotLabel.x + slotLabel.width + 24,
+          slotLabel.y + slotLabel.height / 2,
+          { showLabel: true },
+        )
+        mark.setStatus(this.cloudStatus[slotIndex])
+        this.cloudMarks[slotIndex] = mark
+      }
+
       // Player name and level
       const playerInfo = this.scene.add.text(15, 35, `${info.playerName} - Lv.${info.level}`, {
         ...TEXT_STYLES.BODY,
@@ -298,16 +302,15 @@ export class SaveLoadPanel {
       deleteBtn.on('pointerout', () => deleteBtn.setColor('#ef5350'))
       slotContainer.add(deleteBtn)
     }
+
+    return slotContainer
   }
 
   private async handleLoad(slot: number): Promise<void> {
     if (CLOUD_SAVE_ENABLED && isAuthenticated() && !this.isSyncing) {
       // Check for sync/conflict before loading
       this.isSyncing = true
-      this.syncIndicators[slot]?.setStatus('syncing')
-
-      const result = await syncSlot(slot)
-
+      const result = await this.markCloudWork(slot, syncSlot(slot), markAfterSync)
       this.isSyncing = false
       if (!this.container.active) return
 
@@ -315,8 +318,6 @@ export class SaveLoadPanel {
         this.showConflictResolution(slot, result.conflictInfo)
         return
       }
-
-      this.syncIndicators[slot]?.setStatus(result.success ? 'synced' : 'error')
     }
 
     this.onSelect?.(slot)
@@ -333,17 +334,16 @@ export class SaveLoadPanel {
           this.conflictPanel?.destroy()
           this.conflictPanel = null
 
-          if (resolution === 'cancel') {
-            this.syncIndicators[slot]?.setStatus('idle')
-            return
-          }
+          if (resolution === 'cancel') return
 
-          this.syncIndicators[slot]?.setStatus('syncing')
-          const success = await resolveConflict(slot, resolution)
-          this.syncIndicators[slot]?.setStatus(success ? 'synced' : 'error')
+          const success = await this.markCloudWork(
+            slot,
+            resolveConflict(slot, resolution),
+            markAfterUpload,
+          )
 
           if (success && this.container.active) {
-            this.refresh()
+            this.drawSlot(slot)
             // Continue with loading if in load mode
             if (this.mode === 'load') {
               this.onSelect?.(slot)
@@ -361,14 +361,13 @@ export class SaveLoadPanel {
   }
 
   private confirmDelete(slot: number): void {
-    this.showConfirmDialog(`Delete the save in slot ${slot + 1}?`, async () => {
+    this.showConfirmDialog(`Delete the save in slot ${slot + 1}?`, () => {
       deleteSave(slot)
-      this.refresh()
+      this.drawSlot(slot)
 
       // Also delete cloud save if authenticated
       if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
-        await deleteCloudSave(slot)
-        this.refresh()
+        deleteCloudSave(slot)
       }
     })
   }
@@ -480,16 +479,13 @@ export class SaveLoadPanel {
 
       if (success) {
         playSfx(SFX_KEYS.MENU_CONFIRM)
+        this.drawSlot(slot)
+        this.showSaveSuccess()
 
         // Upload to cloud if authenticated
         if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
-          this.syncIndicators[slot]?.setStatus('syncing')
-          const uploaded = await uploadSave(slot, save)
-          this.syncIndicators[slot]?.setStatus(uploaded ? 'synced' : 'error')
+          await this.markCloudWork(slot, uploadSave(slot, save), markAfterUpload)
         }
-
-        this.showSaveSuccess()
-        this.refresh()
       }
     } catch {
       // Game state not available
@@ -497,6 +493,7 @@ export class SaveLoadPanel {
   }
 
   private showSaveSuccess(): void {
+    this.savedWords?.destroy()
     const text = this.scene.add.text(PANEL_WIDTH / 2, PANEL_HEIGHT - 30, 'Game saved!', {
       ...TEXT_STYLES.BODY,
       fontSize: '16px',
@@ -504,12 +501,13 @@ export class SaveLoadPanel {
     })
     text.setOrigin(0.5)
     this.container.add(text)
+    this.savedWords = text
 
     this.scene.tweens.add({
       targets: text,
       alpha: 0,
-      duration: 2000,
-      delay: 500,
+      duration: 500,
+      delay: 2000,
       ease: 'Power2',
       onComplete: () => text.destroy(),
     })
@@ -550,42 +548,12 @@ export class SaveLoadPanel {
     this.container.add(hitArea)
   }
 
-  private refresh(): void {
-    // Drawn after the page is gone, the slots' cloud marks would stay on the page the player went to
-    if (!this.container.active) return
-
-    // Clean up sync indicators
-    for (const indicator of this.syncIndicators) {
-      indicator?.destroy()
-    }
-    this.syncIndicators = []
-
-    // Remove old content except background and an open question, since a cloud sync can end while the
-    // player reads it
-    const children = this.container.getAll()
-    for (let i = children.length - 1; i >= 2; i--) {
-      if (children[i] !== this.confirmDialog) children[i].destroy()
-    }
-
-    this.createSlots()
-    this.createCancelButton()
-    if (this.confirmDialog) this.container.bringToTop(this.confirmDialog)
-
-    // Reload cloud info
-    if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
-      this.loadCloudInfoOnly()
-    }
-  }
-
   destroy(): void {
     if (this.confirmDialog) {
       this.confirmDialog.destroy()
     }
     if (this.conflictPanel) {
       this.conflictPanel.destroy()
-    }
-    for (const indicator of this.syncIndicators) {
-      indicator?.destroy()
     }
     this.container.destroy()
   }

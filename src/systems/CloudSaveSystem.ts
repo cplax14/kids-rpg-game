@@ -1,11 +1,5 @@
 import type { SaveGame } from '../models/types'
-import type {
-  CloudSaveInfo,
-  CloudSaveSlotInfo,
-  CloudSaveRow,
-  SyncResult,
-  ConflictInfo,
-} from '../models/auth-types'
+import type { CloudSaveInfo, CloudSaveRow, SyncResult, ConflictInfo } from '../models/auth-types'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase'
 import { isAuthenticated, getUser } from './AuthSystem'
 import { loadSaveGame, saveGame as saveLocalGame } from './SaveSystem'
@@ -24,6 +18,7 @@ function rowToCloudSaveInfo(row: CloudSaveRow): CloudSaveInfo {
     playerLevel: row.player_level,
     playTime: row.play_time,
     currentAreaId: row.current_area_id,
+    savedAt: row.save_data.timestamp as string,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -180,21 +175,6 @@ export async function getCloudSaveInfo(slot: number): Promise<CloudSaveInfo | nu
   }
 }
 
-export async function getAllCloudSaveInfo(): Promise<ReadonlyArray<CloudSaveSlotInfo>> {
-  const result: CloudSaveSlotInfo[] = []
-
-  for (let i = 0; i < SAVE_SLOTS; i++) {
-    const info = await getCloudSaveInfo(i)
-    result.push({
-      slotNumber: i,
-      exists: info !== null,
-      info,
-    })
-  }
-
-  return result
-}
-
 async function deleteRow(slot: number): Promise<boolean> {
   if (!isSupabaseConfigured() || !isAuthenticated()) {
     return false
@@ -294,6 +274,12 @@ async function sync(slot: number): Promise<SyncResult> {
 
     // Case 4: Both exist - check for conflict
     if (localSave && cloudInfo) {
+      // The cloud's own time is that of the upload. A save uploaded long after it was made would
+      // conflict with its own copy.
+      if (localSave.timestamp === cloudInfo.savedAt) {
+        return { success: true, action: 'skipped' }
+      }
+
       const conflict = detectConflict(localSave, cloudInfo)
 
       if (conflict) {

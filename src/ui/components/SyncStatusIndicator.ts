@@ -8,10 +8,10 @@ interface SyncStatusIndicatorOptions {
 }
 
 const STATUS_CONFIG: Record<SyncStatus, { icon: string; color: number; label: string }> = {
-  idle: { icon: '☁️', color: COLORS.TEXT_LIGHT, label: 'Cloud' },
+  idle: { icon: '☁️', color: COLORS.TEXT_LIGHT, label: 'Not synced' },
   syncing: { icon: '🔄', color: COLORS.PRIMARY, label: 'Syncing...' },
   synced: { icon: '✓', color: COLORS.SUCCESS, label: 'Synced' },
-  error: { icon: '⚠', color: COLORS.DANGER, label: 'Sync Error' },
+  error: { icon: '⚠', color: COLORS.DANGER, label: 'Sync failed' },
   offline: { icon: '📴', color: COLORS.WARNING, label: 'Offline' },
 }
 
@@ -26,16 +26,20 @@ export class SyncStatusIndicator {
   private size: 'small' | 'medium'
 
   constructor(
-    scene: Phaser.Scene,
+    parent: Phaser.GameObjects.Container,
     x: number,
     y: number,
     options: SyncStatusIndicatorOptions = {},
   ) {
+    const scene = parent.scene
     this.scene = scene
     this.showLabel = options.showLabel ?? false
     this.size = options.size ?? 'medium'
 
     this.container = scene.add.container(x, y)
+    parent.add(this.container)
+    // The spin repeats forever, so it has to end with the mark
+    this.container.once(Phaser.GameObjects.Events.DESTROY, () => this.stopSpinAnimation())
 
     const fontSize = this.size === 'small' ? '14px' : '18px'
 
@@ -70,11 +74,14 @@ export class SyncStatusIndicator {
     this.currentStatus = status
     const config = STATUS_CONFIG[status]
 
+    const color = `#${config.color.toString(16).padStart(6, '0')}`
+
     this.statusIcon.setText(config.icon)
+    this.statusIcon.setColor(color)
 
     if (this.statusLabel) {
       this.statusLabel.setText(config.label)
-      this.statusLabel.setColor(`#${config.color.toString(16).padStart(6, '0')}`)
+      this.statusLabel.setColor(color)
     }
 
     // Handle spin animation for syncing
@@ -126,14 +133,5 @@ export class SyncStatusIndicator {
 
   setVisible(visible: boolean): void {
     this.container.setVisible(visible)
-  }
-
-  setDepth(depth: number): void {
-    this.container.setDepth(depth)
-  }
-
-  destroy(): void {
-    this.stopSpinAnimation()
-    this.container.destroy()
   }
 }
