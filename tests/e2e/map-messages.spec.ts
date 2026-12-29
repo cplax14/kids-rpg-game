@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import {
+  answer,
   clearMonsters,
   clickCanvas,
   clickText,
@@ -12,6 +13,7 @@ import {
   resetTutorials,
   sceneBoxes,
   startNewGame,
+  talkTo,
   waitForScene,
   type Box,
 } from './game-helpers'
@@ -25,9 +27,10 @@ import {
  * its message listed the items' ids, such as potion-large x3.
  *
  * Intent: praise for a finished milestone names that milestone and stays for as long as it takes to
- * read. A monster's level up shows clear of the panels. Neither shows while a level up or a tip
- * covers the map. Source: a bug where praise was drawn above the window and named the first milestone
- * still open, and where the level up line crossed the quest list and showed behind LEVEL UP!.
+ * read. A monster's level up shows clear of the panels. Neither shows while a level up, a tip or
+ * another screen covers the map. Source: a bug where praise was drawn above the window and named the
+ * first milestone still open, and where the level up line crossed the quest list and showed behind
+ * LEVEL UP!.
  */
 
 // Turns the game's touch buttons on, so every panel the map can show is on it
@@ -537,6 +540,40 @@ test('praise waits for a tip to close and stays for as long as it takes to read'
   // Eight words, at the two a second of a child who has just learned to read
   expect(praise.fullMs).toBeGreaterThanOrEqual(4000)
 })
+
+for (const { npcId, choice, screen, praise } of [
+  {
+    npcId: 'shopkeeper',
+    choice: 'Buy items',
+    screen: 'ShopScene',
+    praise: ['Great job talking to the villagers!', 'Shopping unlocked!'],
+  },
+  {
+    npcId: 'evolution-sage',
+    choice: 'I want to evolve a monster!',
+    screen: 'EvolutionScene',
+    praise: ['Great job talking to the villagers!'],
+  },
+]) {
+  test(`praise waits until the ${screen} that a talk opens is closed`, async ({ page }) => {
+    await startNewGame(page)
+    const news = await followNews(page)
+    await talkTo(page, npcId)
+    await answer(page, choice)
+    await waitForScene(page, screen)
+    await page.evaluate(
+      (screen) =>
+        new Promise((resolve) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          ;(window as any).game.scene.getScene(screen).time.delayedCall(1000, resolve)
+        }),
+      screen,
+    )
+    expect(await news()).toEqual([])
+    await clickText(page, 'X Close', screen)
+    await expectNews(news, praise)
+  })
+}
 
 test('milestones finished on the way out are praised on the next map, and a cut line again', async ({
   page,

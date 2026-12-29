@@ -10,8 +10,8 @@ export interface NewsLine {
 }
 
 /**
- * Middle of the line, in window pixels: under the Saved! badge, and high enough that the reward and
- * chest messages below it do not reach it as they rise.
+ * Middle of the line, in window pixels: under the Saved! badge, and high enough that the map's lower
+ * row of messages does not reach it as it rises. The upper row does, so the map waits for that one.
  */
 const WINDOW_Y = 560
 /** Two words a second, the pace of a child who has just learned to read. */
