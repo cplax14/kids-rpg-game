@@ -131,10 +131,12 @@ import type { QuestDefinition, AchievementDefinition } from '../models/types'
 import { QuestTrackerHUD } from '../ui/hud/QuestTrackerHUD'
 import { AutoSaveIndicator } from '../ui/components/AutoSaveIndicator'
 import { GuidanceHUD } from '../ui/hud/GuidanceHUD'
+import { MapNews } from '../ui/hud/MapNews'
 import { ObjectiveMarker } from '../ui/components/ObjectiveMarker'
 import {
   loadGuidanceData,
   getAllMilestones,
+  getMilestone,
   getCurrentMilestone,
   isMilestoneComplete,
   getAutoCompletableMilestones,
@@ -200,7 +202,9 @@ export class WorldScene extends Phaser.Scene {
   private autoSaveIndicator: AutoSaveIndicator | null = null
   private guidanceHUD: GuidanceHUD | null = null
   private objectiveMarker: ObjectiveMarker | null = null
-  private tutorialActive: boolean = false
+  private readonly news = new MapNews(this)
+  /** Level ups and tips that are open or on their way. */
+  private readonly covers = new Set<Promise<unknown>>()
   private levelUpsClosed: Promise<unknown> = Promise.resolve()
   private readonly rowMessages = new Map<MessageRow, Phaser.GameObjects.Text>()
 
@@ -213,6 +217,7 @@ export class WorldScene extends Phaser.Scene {
     this.transitionInProgress = false
     this.bossEncounterInProgress = false
     this.levelUpsClosed = Promise.resolve()
+    this.covers.clear()
 
     this.cameras.main.fadeIn(500, 0, 0, 0)
     writeTextsAtShownSize(this)
@@ -283,6 +288,8 @@ export class WorldScene extends Phaser.Scene {
     this.guidanceHUD = new GuidanceHUD(this)
     this.guidanceHUD.setMilestones(getAllMilestones())
     this.updateGuidance()
+    // What a loaded hero did long ago is no news, nor is what is left of the game played before
+    if (data.newGame || data.savedState) this.news.clear()
 
     // Add quick-save hotkey (F5)
     this.setupQuickSaveHotkey()
@@ -387,6 +394,8 @@ export class WorldScene extends Phaser.Scene {
     if (!this.player || !this.inputSystem) {
       return
     }
+
+    this.showNews()
 
     const input = this.inputSystem.getState()
     this.player.update(input)
@@ -1953,6 +1962,19 @@ export class WorldScene extends Phaser.Scene {
     })
   }
 
+  /** Lets the next line of news show once the whole map does and the boss's reward beside it has gone. */
+  private showNews(): void {
+    // A map that has faded out stays black for one more step, with no fade running
+    const { isRunning, isComplete, direction: toBlack } = this.cameras.main.fadeEffect
+    const isCovered = this.covers.size > 0 || isRunning || (isComplete && toBlack)
+    if (!isCovered && !this.rowMessages.get('upper')?.active) this.news.update()
+  }
+
+  private coverMapUntil(closed: Promise<unknown>): void {
+    this.covers.add(closed)
+    void closed.finally(() => this.covers.delete(closed))
+  }
+
   /** Calls back once no level up is open or on its way, since it covers the whole map. */
   private async onceLevelUpsClose(show: () => void): Promise<void> {
     // The boss's message comes first, and the fight's own rewards can then still bring a level up
@@ -2026,6 +2048,7 @@ export class WorldScene extends Phaser.Scene {
       const autoCompletable = getAutoCompletableMilestones(state)
       for (const milestoneId of autoCompletable) {
         state = addCompletedGuidanceMilestone(state, milestoneId)
+        this.praiseMilestone(milestoneId)
       }
       if (autoCompletable.length > 0) {
         setGameState(this, state)
@@ -2048,20 +2071,11 @@ export class WorldScene extends Phaser.Scene {
         return // Already complete
       }
 
-      const milestone = getCurrentMilestone(state)
-      const celebrationMessage = milestone?.celebrationMessage ?? 'Great job!'
-
       // Mark milestone as complete
       state = addCompletedGuidanceMilestone(state, milestoneId)
       setGameState(this, state)
 
-      // Play celebration (skip if a tutorial overlay is active to avoid double feedback)
-      if (!this.tutorialActive) {
-        playSfx(SFX_KEYS.LEVEL_UP)
-        if (this.guidanceHUD) {
-          this.guidanceHUD.celebrate(celebrationMessage)
-        }
-      }
+      this.praiseMilestone(milestoneId)
 
       // Update guidance HUD with next milestone
       this.time.delayedCall(500, () => {
@@ -2070,6 +2084,17 @@ export class WorldScene extends Phaser.Scene {
     } catch {
       // No game state yet
     }
+  }
+
+  private praiseMilestone(milestoneId: GuidanceMilestoneId): void {
+    this.news.add({
+      text: getMilestone(milestoneId)?.celebrationMessage ?? 'Great job!',
+      color: '#ffd54f',
+      onShow: () => {
+        playSfx(SFX_KEYS.LEVEL_UP)
+        this.guidanceHUD?.celebrate()
+      },
+    })
   }
 
   /**
@@ -2083,14 +2108,14 @@ export class WorldScene extends Phaser.Scene {
       return false
     }
 
-    this.tutorialActive = true
     if (this.guidanceHUD) {
       this.guidanceHUD.hide()
     }
 
-    await showTutorial(this, tutorial)
+    const closed = showTutorial(this, tutorial)
+    this.coverMapUntil(closed)
+    await closed
 
-    this.tutorialActive = false
     if (this.guidanceHUD) {
       this.guidanceHUD.show()
     }
@@ -2491,59 +2516,15 @@ export class WorldScene extends Phaser.Scene {
       this.showPlayerLevelUpDisplay(playerXpResult, 500)
     }
 
-    // Show level-up notifications for monsters (after player display dismisses or immediately if no player level-up)
-    if (monsterLevelUps.length > 0) {
-      const monsterDelay = playerXpResult.didLevelUp ? 3500 : 500
-      this.time.delayedCall(monsterDelay, () => {
-        this.showMonsterLevelUpNotifications(monsterLevelUps)
+    for (const { name, previousLevel, newLevel } of monsterLevelUps) {
+      this.news.add({
+        text: `${name} leveled up! Lv.${previousLevel} → Lv.${newLevel}`,
+        color: '#4fc3f7',
       })
     }
 
     // Auto-save after battle victory (show indicator and first save tutorial)
     this.performAutoSave(true, true)
-  }
-
-  private showMonsterLevelUpNotifications(
-    levelUps: Array<{ name: string; previousLevel: number; newLevel: number }>,
-  ): void {
-    // Show each level-up with staggered timing
-    levelUps.forEach((levelUp, index) => {
-      this.time.delayedCall(500 + index * 800, () => {
-        const levelUpText = this.add.text(
-          GAME_WIDTH / 2,
-          GAME_HEIGHT / 2 - 50 + index * 30,
-          `${levelUp.name} leveled up! Lv.${levelUp.previousLevel} → Lv.${levelUp.newLevel}`,
-          {
-            ...TEXT_STYLES.BODY,
-            fontSize: '18px',
-            color: '#4fc3f7',
-            stroke: '#000000',
-            strokeThickness: 4,
-          },
-        )
-        levelUpText.setOrigin(0.5)
-        levelUpText.setScrollFactor(0)
-        levelUpText.setDepth(DEPTH.UI + 10)
-
-        // Bounce and fade animation
-        this.tweens.add({
-          targets: levelUpText,
-          y: levelUpText.y - 20,
-          duration: 300,
-          ease: 'Back.easeOut',
-          yoyo: false,
-        })
-
-        this.tweens.add({
-          targets: levelUpText,
-          alpha: 0,
-          delay: 2000,
-          duration: 500,
-          ease: 'Power2',
-          onComplete: () => levelUpText.destroy(),
-        })
-      })
-    })
   }
 
   private showPlayerLevelUpDisplay(levelUpResult: PlayerLevelUpResult, delay: number): void {
@@ -2568,6 +2549,7 @@ export class WorldScene extends Phaser.Scene {
       })
     })
     this.levelUpsClosed = Promise.all([this.levelUpsClosed, closed])
+    this.coverMapUntil(closed)
   }
 
   private createNPCs(): void {
@@ -2783,9 +2765,13 @@ export class WorldScene extends Phaser.Scene {
 
       if (showTutorial) {
         // Show save tutorial after first battle victory
-        this.time.delayedCall(500, () => {
-          this.showTutorialCoordinated('first_save_reminder')
-        })
+        this.coverMapUntil(
+          new Promise((resolve) => {
+            this.time.delayedCall(500, () =>
+              resolve(this.showTutorialCoordinated('first_save_reminder')),
+            )
+          }),
+        )
       }
 
       // Complete save-game milestone

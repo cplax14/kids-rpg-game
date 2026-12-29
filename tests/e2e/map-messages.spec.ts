@@ -2,12 +2,17 @@ import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import {
   clearMonsters,
+  clickCanvas,
+  clickText,
   enterArea,
+  longestNamedMonster,
   markTutorialComplete,
   outside,
   overlaps,
+  resetTutorials,
   sceneBoxes,
   startNewGame,
+  waitForScene,
   type Box,
 } from './game-helpers'
 
@@ -18,6 +23,11 @@ import {
  *
  * Intent: a chest names what it held as the bag does, such as Large Potion x3. Source: a bug where
  * its message listed the items' ids, such as potion-large x3.
+ *
+ * Intent: praise for a finished milestone names that milestone and stays for as long as it takes to
+ * read. A monster's level up shows clear of the panels. Neither shows while a level up or a tip
+ * covers the map. Source: a bug where praise was drawn above the window and named the first milestone
+ * still open, and where the level up line crossed the quest list and showed behind LEVEL UP!.
  */
 
 // Turns the game's touch buttons on, so every panel the map can show is on it
@@ -264,8 +274,80 @@ function expectClear({ messages, panels }: Shown): void {
   }
 }
 
+const PRAISE: string[] = JSON.parse(readFileSync('public/assets/data/guidance.json', 'utf8')).map(
+  ({ celebrationMessage }: { celebrationMessage: string }) => celebrationMessage,
+)
+const COVERS = ['LEVEL UP!', 'Game Saved!', 'Game Menu', 'Exploring New Areas']
+
+interface News {
+  readonly text: string
+  /** How long it stayed up before it began to fade. */
+  readonly fullMs: number
+  readonly wasCovered: boolean
+}
+
+/** Notes every line of praise and every monster's level up the map shows from now on, in turn. */
+async function followNews(page: Page): Promise<() => Promise<News[]>> {
+  const news = await page.evaluateHandle(
+    ({ praise, covers }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { game } = window as any
+      const world = game.scene.getScene('WorldScene')
+      const news: { text: string; fullMs: number; wasCovered: boolean }[] = []
+      const seen = new Map<Phaser.GameObjects.Text, { entry: (typeof news)[number]; from: number }>()
+      let stepFrom = 0
+      game.events.on('prestep', () => (stepFrom = performance.now()))
+      game.events.on('poststep', () => {
+        const texts: Phaser.GameObjects.Text[] = world.children.list
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          .flatMap((object: any) => object.list ?? [object])
+          .filter(({ type, visible }: Phaser.GameObjects.Text) => type === 'Text' && visible)
+        const isCovered = texts.some(({ text }) => covers.includes(text))
+        for (const line of texts) {
+          if (!praise.includes(line.text) && !line.text.includes(' leveled up! ')) continue
+          const known = seen.get(line)
+          const { entry, from } = known ?? {
+            entry: { text: line.text, fullMs: 0, wasCovered: false },
+            from: stepFrom,
+          }
+          if (!known) {
+            news.push(entry)
+            seen.set(line, { entry, from })
+          }
+          entry.wasCovered ||= isCovered
+          if (line.alpha < 1 && entry.fullMs === 0) entry.fullMs = performance.now() - from
+        }
+      })
+      return news
+    },
+    { praise: PRAISE, covers: COVERS },
+  )
+  return () => news.jsonValue()
+}
+
 const mapTexts = async (page: Page): Promise<string[]> =>
   (await sceneBoxes(page, 'WorldScene')).map(({ text }) => text)
+
+const coversOpen = async (page: Page): Promise<string[]> =>
+  (await mapTexts(page)).filter((text) => COVERS.includes(text))
+
+/** Presses a key, as the level ups and tips ask, until none is left. */
+const closeCovers = (page: Page): Promise<void> =>
+  expect(async () => {
+    await page.keyboard.press('KeyQ')
+    expect(await coversOpen(page)).toEqual([])
+  }).toPass()
+
+/** Walks the hero out of the village. */
+const walkOut = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { player, currentArea } = (window as any).game.scene.getScene('WorldScene')
+    const [{ x, y, width, height }] = currentArea.transitions.map(
+      ({ triggerBounds }: { triggerBounds: object }) => triggerBounds,
+    )
+    player.sprite.body.reset(x + width / 2, y + height / 2)
+  })
 
 test('a won fight shows what it gave and that it was saved, with the tip a first save opens', async ({
   page,
@@ -304,20 +386,14 @@ test('what a boss gave waits until every level up it brought is closed', async (
   await returnFromFight(page, rewards, bossId)
 
   // The boss's reward and the fight's own each level a new hero up
-  const levelUps = async () => (await mapTexts(page)).filter((text) => text === 'LEVEL UP!').length
-  await eventually.poll(levelUps).toBe(2)
+  await eventually.poll(() => coversOpen(page)).toEqual(['LEVEL UP!', 'LEVEL UP!'])
   expect((await mapTexts(page)).filter((text) => /XP|Saved!/.test(text))).toEqual([])
-  const closeLevelUps = () =>
-    expect(async () => {
-      await page.keyboard.press('KeyQ')
-      expect(await levelUps()).toBe(0)
-    }).toPass()
   expectClear(
     await readWindow(
       page,
       ['Boss defeated! +250 XP', '+250 XP', 'Saved!'],
       'Your Quest',
-      closeLevelUps,
+      () => closeCovers(page),
     ),
   )
 })
@@ -367,17 +443,8 @@ test('a chest names what it held, and then shows that it is empty', async ({ pag
 test('a save made on the way to another area shows once the player is there', async ({ page }) => {
   await startNewGame(page)
   await clearMonsters(page)
-  const walkOut = () =>
-    page.evaluate(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { player, currentArea } = (window as any).game.scene.getScene('WorldScene')
-      const [{ x, y, width, height }] = currentArea.transitions.map(
-        ({ triggerBounds }: { triggerBounds: object }) => triggerBounds,
-      )
-      player.sprite.body.reset(x + width / 2, y + height / 2)
-    })
   // The tip a first visit opens
-  expectClear(await readWindow(page, ['Saved!'], 'Exploring New Areas', walkOut))
+  expectClear(await readWindow(page, ['Saved!'], 'Exploring New Areas', () => walkOut(page)))
 
   // What choosing a place at a travel stone does
   const travelHome = () =>
@@ -428,4 +495,126 @@ test('a save made while the last badge fades shows as long as any other', async 
       }),
   )
   expect(badge).toEqual({ visible: true, alpha: 1 })
+})
+
+test('a milestone finished out of turn is praised in its own words', async ({ page }) => {
+  await startNewGame(page)
+  const news = await followNews(page)
+  expectClear(
+    await readWindow(page, ['Your progress is safe!', 'Saved!'], 'Your Quest', () =>
+      page.keyboard.press('F5'),
+    ),
+  )
+  expect((await news()).map(({ text }) => text)).toEqual(['Your progress is safe!'])
+})
+
+test('praise waits for a tip to close and stays for as long as it takes to read', async ({
+  page,
+}) => {
+  await startNewGame(page)
+  const news = await followNews(page)
+  await page.keyboard.press('Escape')
+  await waitForScene(page, 'MenuScene')
+  await page.keyboard.press('Escape')
+  await eventually.poll(() => coversOpen(page)).toEqual(['Game Menu'])
+  const words = 'Now you know how to manage your team!'
+  expectClear(await readWindow(page, [words], 'Your Quest', () => closeCovers(page)))
+  await eventually.poll(async () => (await news()).some(({ fullMs }) => fullMs > 0)).toBe(true)
+  const [praise, ...others] = await news()
+  expect(others).toEqual([])
+  expect(praise).toMatchObject({ text: words, wasCovered: false })
+  // Eight words, at the two a second of a child who has just learned to read
+  expect(praise.fullMs).toBeGreaterThanOrEqual(4000)
+})
+
+test('milestones finished on the way out are praised on the next map, and a cut line again', async ({
+  page,
+}) => {
+  await startNewGame(page)
+  await clearMonsters(page)
+  const news = await followNews(page)
+  const lines = async () => (await news()).map(({ text }) => text)
+  await walkOut(page)
+  await eventually.poll(() => coversOpen(page)).toEqual(['Exploring New Areas'])
+  await closeCovers(page)
+  await eventually.poll(lines).toEqual(['Your progress is safe!'])
+  // The way a fight takes the map away and brings it back
+  await enterArea(page, 'whispering-forest')
+  await eventually
+    .poll(lines)
+    .toEqual([
+      'Your progress is safe!',
+      'Your progress is safe!',
+      'Adventure awaits!',
+      'Keep exploring to find rare monsters!',
+    ])
+  expect((await news()).filter(({ wasCovered }) => wasCovered)).toEqual([])
+})
+
+test('an old save is not praised for what its hero did long ago', async ({ page }) => {
+  // From before the milestones, so all that its hero has done still waits to be ticked
+  const stored = JSON.parse(readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'))
+  const slot = 'kids-rpg:save-slot-0'
+  const save = JSON.parse(stored[slot])
+  stored[slot] = JSON.stringify({
+    ...save,
+    completedGuidanceMilestones: undefined,
+    visitedAreas: ['sunlit-village', 'whispering-forest'],
+    achievementStats: { ...save.achievementStats, battlesWon: 7, monstersCaptured: 2 },
+  })
+  await page.addInitScript((entries: Record<string, string>) => {
+    for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value)
+  }, stored)
+  await page.goto('/')
+  await waitForScene(page, 'TitleScene')
+  const news = await followNews(page)
+  await clickText(page, 'Continue', 'TitleScene')
+  await clickCanvas(page, 600, 260) // Slot 1
+  await waitForScene(page, 'WorldScene')
+  // The first line up is for the save made now, not for the steps ticked as the map opened
+  expectClear(
+    await readWindow(page, ['Your progress is safe!'], 'Your Quest', () =>
+      page.keyboard.press('F5'),
+    ),
+  )
+  expect((await news()).map(({ text }) => text)).toEqual(['Your progress is safe!'])
+})
+
+test('monsters that level up show one by one, clear of the panels, once nothing covers the map', async ({
+  page,
+}) => {
+  await startNewGame(page)
+  await becomeSeasoned(page)
+  await resetTutorials(page)
+  const { speciesId, name } = longestNamedMonster()
+  await page.evaluate((speciesId) => {
+    const { GameStateManager, MonsterSystem } = window.__TEST_EXPORTS__!
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game } = window as any
+    const state = GameStateManager.getGameState(game)
+    GameStateManager.setGameState(game, {
+      ...state,
+      player: { ...state.player, level: 1, experience: 0 },
+      squad: [MonsterSystem.createMonsterInstance(speciesId, 3)!, ...state.squad],
+    })
+  }, speciesId)
+  const news = await followNews(page)
+  // Enough for the hero's next level and, shared by two, for level 4 from level 3
+  await returnFromFight(page, { experience: 600, gold: 20, stardust: 10 })
+  await eventually.poll(() => coversOpen(page)).toContain('LEVEL UP!')
+  // A player looks at the new numbers for a while
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ;(window as any).game.scene.getScene('WorldScene').time.delayedCall(5000, resolve)
+      }),
+  )
+  const first = `${name} leveled up! Lv.3 → Lv.4`
+  expectClear(await readWindow(page, [first], 'Fire and Water', () => closeCovers(page)))
+  const second = 'Clover leveled up! Lv.3 → Lv.4'
+  expectClear(await readWindow(page, [second], 'Fire and Water', async () => {}))
+  const lines = await news()
+  expect(lines.map(({ text }) => text)).toEqual([first, second])
+  expect(lines.filter(({ wasCovered }) => wasCovered)).toEqual([])
 })
