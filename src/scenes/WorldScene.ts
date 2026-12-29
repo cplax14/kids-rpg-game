@@ -2246,13 +2246,15 @@ export class WorldScene extends Phaser.Scene {
 
     const walkable = getWalkablePositions(this.lastGeneratedMap, area.terrainType)
     const filtered = filterSafeZones(walkable, area.areaId)
-    const safeZone = getSafeZone(area.areaId)
-    const candidates = safeZone
-      ? filterNearPlayerAndExits(filtered, this.player.getPosition(), area.transitions)
-      : filtered
+    const candidates = filterNearPlayerAndExits(
+      filtered,
+      this.player.getPosition(),
+      area.transitions,
+    )
     const spawnPositions = pickSpawnPositions(candidates, MAX_ROAMING_MONSTERS)
     const spawns = generateRoamingMonsters(area, spawnPositions)
 
+    const safeZone = getSafeZone(area.areaId)
     if (safeZone) {
       // Solid to monsters only: they get colliders below, the player never does
       const barrier = this.add.zone(
