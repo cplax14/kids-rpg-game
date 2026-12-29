@@ -31,6 +31,10 @@ import {
  * another screen covers the map. Source: a bug where praise was drawn above the window and named the
  * first milestone still open, and where the level up line crossed the quest list and showed behind
  * LEVEL UP!.
+ *
+ * Intent: F5 never loads the page again during a game. Source: a bug where F5 saved, and the browser
+ * then took the praise for it away with the page. F5 does not save in a shop, so there a new load
+ * would also lose what was just bought.
  */
 
 // Turns the game's touch buttons on, so every panel the map can show is on it
@@ -574,6 +578,27 @@ for (const { npcId, choice, screen, praise } of [
     await expectNews(news, praise)
   })
 }
+
+test('F5 does not load the page again, on the map or in the shop', async ({ page }) => {
+  await startNewGame(page)
+  // A test's key press never reaches the browser's own shortcuts, so this reads whether the game
+  // kept the key from them
+  await page.evaluate(() => {
+    const kept: boolean[] = []
+    Object.assign(window, { kept })
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'F5') kept.push(event.defaultPrevented)
+    })
+  })
+  const kept = () => page.evaluate(() => (window as unknown as { kept: boolean[] }).kept)
+  await page.keyboard.press('F5')
+  expect(await kept()).toEqual([true])
+  await talkTo(page, 'shopkeeper')
+  await answer(page, 'Buy items')
+  await waitForScene(page, 'ShopScene')
+  await page.keyboard.press('F5')
+  expect(await kept()).toEqual([true, true])
+})
 
 test('milestones finished on the way out are praised on the next map, and a cut line again', async ({
   page,

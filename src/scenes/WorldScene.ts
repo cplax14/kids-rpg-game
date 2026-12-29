@@ -2739,6 +2739,9 @@ export class WorldScene extends Phaser.Scene {
   private setupQuickSaveHotkey(): void {
     if (!this.input.keyboard) return
 
+    // The browser's own F5 loads the page again, which loses all since the last save. A capture
+    // holds in every scene, so also in a shop or a fight, where this map does not hear the key.
+    this.input.keyboard.addCapture('F5')
     this.input.keyboard.on('keydown-F5', () => {
       this.performAutoSave(true) // true = show indicator
     })
