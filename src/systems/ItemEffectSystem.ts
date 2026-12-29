@@ -15,7 +15,10 @@ const FULL_RESTORE_MAGNITUDE = 9999
 export interface ItemUseResult {
   readonly success: boolean
   readonly message: string
+  /** The HP and MP recovered, added up. */
   readonly healAmount?: number
+  /** The item was refused because nothing it restores is missing. */
+  readonly alreadyFull?: boolean
   readonly statusCured?: string
   readonly buffApplied?: string
 }
@@ -30,6 +33,53 @@ export interface PlayerItemResult {
   readonly result: ItemUseResult
 }
 
+// ── Restoring HP and MP ──
+
+function restoredBy({ type, magnitude, mpMagnitude = 0 }: ItemEffect): { hp: number; mp: number } {
+  return type === 'heal_hp' ? { hp: magnitude, mp: mpMagnitude } : { hp: 0, mp: magnitude }
+}
+
+const joinWords = (...words: ReadonlyArray<string | false>): string =>
+  words.filter(Boolean).join(' and ')
+
+function restoreStats(
+  effect: ItemEffect,
+  name: string,
+  stats: CharacterStats,
+): { readonly stats: CharacterStats; readonly result: ItemUseResult } {
+  const { hp, mp } = restoredBy(effect)
+  // Never below zero, since an item must not take away HP or MP above the most.
+  const hpGain = Math.max(0, Math.min(hp, stats.maxHp - stats.currentHp))
+  const mpGain = Math.max(0, Math.min(mp, stats.maxMp - stats.currentMp))
+
+  if (hpGain + mpGain === 0) {
+    const full = joinWords(hp > 0 && 'HP', mp > 0 && 'MP')
+    const verb = hp > 0 && mp > 0 ? 'are' : 'is'
+    return {
+      stats,
+      result: {
+        success: false,
+        message: `${name}'s ${full} ${verb} already full.`,
+        alreadyFull: true,
+      },
+    }
+  }
+
+  const gained = joinWords(hpGain > 0 && `${hpGain} HP`, mpGain > 0 && `${mpGain} MP`)
+  return {
+    stats: {
+      ...stats,
+      currentHp: stats.currentHp + hpGain,
+      currentMp: stats.currentMp + mpGain,
+    },
+    result: {
+      success: true,
+      message: `${name} recovered ${gained}!`,
+      healAmount: hpGain + mpGain,
+    },
+  }
+}
+
 // ── Battle Usage (on BattleCombatant) ──
 
 export function useItemOnCombatant(item: Item, target: BattleCombatant): CombatantItemResult {
@@ -42,9 +92,10 @@ export function useItemOnCombatant(item: Item, target: BattleCombatant): Combata
 
   switch (item.useEffect.type) {
     case 'heal_hp':
-      return applyHealHpCombatant(item, target)
-    case 'heal_mp':
-      return applyHealMpCombatant(item, target)
+    case 'heal_mp': {
+      const { stats, result } = restoreStats(item.useEffect, target.name, target.stats)
+      return { combatant: { ...target, stats }, result }
+    }
     case 'cure_status':
       return applyCureStatusCombatant(item, target)
     case 'buff':
@@ -54,42 +105,6 @@ export function useItemOnCombatant(item: Item, target: BattleCombatant): Combata
         combatant: target,
         result: { success: false, message: `${item.name} cannot be used in battle.` },
       }
-  }
-}
-
-function applyHealHpCombatant(item: Item, target: BattleCombatant): CombatantItemResult {
-  const magnitude = item.useEffect!.magnitude
-  const newHp = Math.min(target.stats.currentHp + magnitude, target.stats.maxHp)
-  const actualHeal = newHp - target.stats.currentHp
-
-  const updatedStats: CharacterStats = { ...target.stats, currentHp: newHp }
-  const updatedCombatant: BattleCombatant = { ...target, stats: updatedStats }
-
-  return {
-    combatant: updatedCombatant,
-    result: {
-      success: true,
-      message: `${target.name} recovered ${actualHeal} HP!`,
-      healAmount: actualHeal,
-    },
-  }
-}
-
-function applyHealMpCombatant(item: Item, target: BattleCombatant): CombatantItemResult {
-  const magnitude = item.useEffect!.magnitude
-  const newMp = Math.min(target.stats.currentMp + magnitude, target.stats.maxMp)
-  const actualHeal = newMp - target.stats.currentMp
-
-  const updatedStats: CharacterStats = { ...target.stats, currentMp: newMp }
-  const updatedCombatant: BattleCombatant = { ...target, stats: updatedStats }
-
-  return {
-    combatant: updatedCombatant,
-    result: {
-      success: true,
-      message: `${target.name} recovered ${actualHeal} MP!`,
-      healAmount: actualHeal,
-    },
   }
 }
 
@@ -181,13 +196,16 @@ function applyBuffCombatant(item: Item, target: BattleCombatant): CombatantItemR
 
 // ── Description ──
 
-export function describeItemEffect({ type, magnitude }: ItemEffect): string {
-  const amount = magnitude >= FULL_RESTORE_MAGNITUDE ? 'Full' : `+${magnitude}`
-  switch (type) {
+const describeAmount = (amount: number): string =>
+  amount >= FULL_RESTORE_MAGNITUDE ? 'Full' : `+${amount}`
+
+export function describeItemEffect(effect: ItemEffect): string {
+  switch (effect.type) {
     case 'heal_hp':
-      return `${amount} HP`
-    case 'heal_mp':
-      return `${amount} MP`
+    case 'heal_mp': {
+      const { hp, mp } = restoredBy(effect)
+      return joinWords(hp > 0 && `${describeAmount(hp)} HP`, mp > 0 && `${describeAmount(mp)} MP`)
+    }
     case 'cure_status':
       return 'Cures status in battle'
     case 'buff':
@@ -209,9 +227,10 @@ export function useItemOnPlayer(item: Item, player: PlayerCharacter): PlayerItem
 
   switch (item.useEffect.type) {
     case 'heal_hp':
-      return applyHealHpPlayer(item, player)
-    case 'heal_mp':
-      return applyHealMpPlayer(item, player)
+    case 'heal_mp': {
+      const { stats, result } = restoreStats(item.useEffect, player.name, player.stats)
+      return { player: { ...player, stats }, result }
+    }
     case 'cure_status':
     case 'buff':
       return {
@@ -223,59 +242,5 @@ export function useItemOnPlayer(item: Item, player: PlayerCharacter): PlayerItem
         player,
         result: { success: false, message: `${item.name} cannot be used here.` },
       }
-  }
-}
-
-function applyHealHpPlayer(item: Item, player: PlayerCharacter): PlayerItemResult {
-  const magnitude = item.useEffect!.magnitude
-  const newHp = Math.min(player.stats.currentHp + magnitude, player.stats.maxHp)
-  const actualHeal = newHp - player.stats.currentHp
-
-  if (actualHeal <= 0) {
-    return {
-      player,
-      result: { success: false, message: `${player.name}'s HP is already full.` },
-    }
-  }
-
-  const updatedPlayer: PlayerCharacter = {
-    ...player,
-    stats: { ...player.stats, currentHp: newHp },
-  }
-
-  return {
-    player: updatedPlayer,
-    result: {
-      success: true,
-      message: `${player.name} recovered ${actualHeal} HP!`,
-      healAmount: actualHeal,
-    },
-  }
-}
-
-function applyHealMpPlayer(item: Item, player: PlayerCharacter): PlayerItemResult {
-  const magnitude = item.useEffect!.magnitude
-  const newMp = Math.min(player.stats.currentMp + magnitude, player.stats.maxMp)
-  const actualHeal = newMp - player.stats.currentMp
-
-  if (actualHeal <= 0) {
-    return {
-      player,
-      result: { success: false, message: `${player.name}'s MP is already full.` },
-    }
-  }
-
-  const updatedPlayer: PlayerCharacter = {
-    ...player,
-    stats: { ...player.stats, currentMp: newMp },
-  }
-
-  return {
-    player: updatedPlayer,
-    result: {
-      success: true,
-      message: `${player.name} recovered ${actualHeal} MP!`,
-      healAmount: actualHeal,
-    },
   }
 }

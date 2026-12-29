@@ -1278,6 +1278,12 @@ export class BattleScene extends Phaser.Scene {
       }
 
       this.hud.showMessage(result.message).then(() => {
+        if (result.alreadyFull) {
+          this.phase = 'player_input'
+          this.hud.showCommandMenu()
+          return
+        }
+
         this.hud.updatePlayerStats(this.battle.playerSquad)
         this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
         this.advanceToNextTurn()

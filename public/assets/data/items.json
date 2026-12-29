@@ -163,7 +163,7 @@
     "iconKey": "icon-elixir",
     "stackable": true,
     "maxStack": 5,
-    "useEffect": { "type": "heal_hp", "magnitude": 100, "targetType": "single_ally" },
+    "useEffect": { "type": "heal_hp", "magnitude": 100, "mpMagnitude": 50, "targetType": "single_ally" },
     "buyPrice": 800,
     "sellPrice": 400
   },

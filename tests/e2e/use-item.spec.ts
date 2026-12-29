@@ -17,6 +17,9 @@ import {
  * Source: a bug where every potion read +0 HP, Use Item did nothing for battle items without a word,
  * and a potion at full HP was spent for nothing. Another where the word Consumable sat against the
  * top edge of its badge.
+ *
+ * Intent: an Elixir restores up to 100 HP and up to 50 MP, and its details say both.
+ * Source: a bug where it left MP as it was, and was refused at full HP with MP missing.
  */
 
 // The game is drawn without a graphics card, and loading it takes most of the time.
@@ -26,7 +29,7 @@ test.slow()
 async function openBag(
   page: Page,
   bag: Record<string, number>,
-  stats: { currentHp?: number } = {},
+  stats: { currentHp?: number; currentMp?: number; maxMp?: number } = {},
 ) {
   await page.goto('/')
   await waitForScene(page, 'TitleScene')
@@ -136,4 +139,15 @@ test("an item's details show its kind in the middle of the badge", async ({ page
   const off = offMiddle(word, badge)
   expect(Math.abs(off.across), `Consumable is ${off.across} off the middle`).toBeLessThan(2)
   expect(Math.abs(off.down), `Consumable is ${off.down} off the middle`).toBeLessThan(2)
+})
+
+test('an Elixir shows and restores both HP and MP, and is kept once both are full', async ({
+  page,
+}) => {
+  await openBag(page, { Elixir: 3 }, { currentHp: 10, currentMp: 5, maxMp: 90 })
+  await clickAndRead(page, 'Elixir', [/\+100 HP and \+50 MP$/])
+  await clickAndRead(page, 'Use Item', ['Hero recovered 100 HP and 50 MP!', '110/120', '55/90'])
+  await clickAndRead(page, 'Use Item', ['Hero recovered 10 HP and 35 MP!', '120/120', '90/90'])
+  await clickAndRead(page, 'Use Item', [/HP and MP are already full/])
+  expect(await hpAndBag(page)).toEqual({ hp: 120, bag: { Elixir: 1 } })
 })
