@@ -48,6 +48,8 @@ import {
   getGameState,
   setGameState,
   hasGameState,
+  getSaveSlot,
+  setSaveSlot,
   updatePlayer,
   updateInventory,
   updateSquad,
@@ -141,6 +143,7 @@ import type { QuestIndicatorType } from '../entities/NPC'
 
 interface WorldSceneData {
   readonly newGame: boolean
+  /** Set when a save is loaded. Without it the game being played goes on in the slot it has. */
   readonly saveSlot?: number
   readonly areaId?: string
   readonly spawnPosition?: { x: number; y: number }
@@ -194,7 +197,6 @@ export class WorldScene extends Phaser.Scene {
   private decorationSprites: Phaser.GameObjects.Sprite[] = []
   private playTime: number = 0
   private playTimeStart: number = 0
-  private currentSaveSlot: number = 0
   private questTrackerHUD: QuestTrackerHUD | null = null
   private autoSaveIndicator: AutoSaveIndicator | null = null
   private guidanceHUD: GuidanceHUD | null = null
@@ -222,7 +224,9 @@ export class WorldScene extends Phaser.Scene {
     // Track play time
     this.playTime = data.playTime ?? 0
     this.playTimeStart = Date.now()
-    this.currentSaveSlot = data.saveSlot ?? 0
+
+    const saveSlot = data.newGame ? 0 : data.saveSlot
+    if (saveSlot !== undefined) setSaveSlot(this, saveSlot)
 
     const isNewGame = !hasGameState(this)
 
@@ -1578,7 +1582,6 @@ export class WorldScene extends Phaser.Scene {
         areaId: transition.targetAreaId,
         spawnPosition: transition.targetPosition,
         playTime: this.getCurrentPlayTime(),
-        saveSlot: this.currentSaveSlot,
         justSaved,
       })
     })
@@ -1762,7 +1765,6 @@ export class WorldScene extends Phaser.Scene {
         areaId: targetAreaId,
         spawnPosition,
         playTime: this.getCurrentPlayTime(),
-        saveSlot: this.currentSaveSlot,
         justSaved,
       })
     })
@@ -2770,7 +2772,7 @@ export class WorldScene extends Phaser.Scene {
    * @param showTutorial Whether to show the first-save tutorial (only after first battle)
    */
   private performAutoSave(showIndicator: boolean = false, showTutorial: boolean = false): boolean {
-    const success = autoSave(this, this.currentSaveSlot, this.getCurrentPlayTime())
+    const success = autoSave(this, getSaveSlot(this), this.getCurrentPlayTime())
 
     if (success) {
       if (showIndicator) this.showSavedBadge()
