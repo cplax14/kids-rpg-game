@@ -28,6 +28,7 @@ export type SaveLoadMode = 'save' | 'load'
 
 interface SaveLoadPanelOptions {
   readonly mode: SaveLoadMode
+  /** The slot to play: the one loaded, or on the Save page the one the player gave to the cloud's save. */
   readonly onSelect?: (slot: number) => void
   readonly onCancel?: () => void
   readonly playTime?: number
@@ -45,11 +46,9 @@ const QUESTION_Y = 285
 // The longest time between the two presses of a double click, as Windows has it unless changed
 const DOUBLE_CLICK_MS = 500
 
-// Two saves that differ are not a failure: loading the slot asks the player which one to use
+// Two saves that differ are not a failure: loading or saving the slot asks the player which one to use
 const markAfterSync = ({ success, action }: SyncResult): SyncStatus =>
   success ? 'synced' : action === 'conflict' ? 'idle' : 'error'
-
-const markAfterUpload = (done: boolean): SyncStatus => (done ? 'synced' : 'error')
 
 export class SaveLoadPanel {
   private scene: Phaser.Scene
@@ -272,6 +271,7 @@ export class SaveLoadPanel {
     })
 
     hitArea.on('pointerdown', () => {
+      if (this.isSecondPress()) return
       playSfx(SFX_KEYS.MENU_SELECT)
 
       if (this.mode === 'load') {
@@ -322,8 +322,6 @@ export class SaveLoadPanel {
   }
 
   private async handleLoad(slot: number): Promise<void> {
-    if (this.isSecondPress()) return
-
     if (CLOUD_SAVE_ENABLED && isAuthenticated() && !this.isSyncing) {
       // Check for sync/conflict before loading
       this.isSyncing = true
@@ -331,8 +329,8 @@ export class SaveLoadPanel {
       this.isSyncing = false
       if (!this.container.active) return
 
-      if (result.action === 'conflict' && result.conflictInfo) {
-        this.showConflictResolution(slot, result.conflictInfo)
+      if (result.conflictInfo) {
+        this.showConflictResolution(result.conflictInfo)
         return
       }
     }
@@ -340,7 +338,11 @@ export class SaveLoadPanel {
     this.onSelect?.(slot)
   }
 
-  private showConflictResolution(slot: number, conflict: ConflictInfo): void {
+  private showConflictResolution(conflict: ConflictInfo): void {
+    // Two saves made in quick succession can both be in conflict. The second then stays Not synced.
+    if (this.conflictPanel) return
+
+    const slot = conflict.slotNumber
     this.conflictPanel = new ConflictResolutionPanel(
       this.container,
       PANEL_WIDTH / 2,
@@ -355,16 +357,18 @@ export class SaveLoadPanel {
 
           if (resolution === 'cancel') return
 
-          const success = await this.markCloudWork(
+          const result = await this.markCloudWork(
             slot,
-            resolveConflict(slot, resolution),
-            markAfterUpload,
+            resolveConflict(conflict, resolution),
+            markAfterSync,
           )
+          if (!this.container.active) return
 
-          if (success && this.container.active) {
+          if (result.conflictInfo) {
+            this.showConflictResolution(result.conflictInfo)
+          } else if (result.success) {
             this.drawSlot(slot)
-            // Continue with loading if in load mode
-            if (this.mode === 'load') {
+            if (this.mode === 'load' || resolution === 'use_cloud') {
               this.onSelect?.(slot)
             }
           }
@@ -503,7 +507,8 @@ export class SaveLoadPanel {
 
         // Upload to cloud if authenticated
         if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
-          await this.markCloudWork(slot, uploadSave(slot, save), markAfterUpload)
+          const { conflictInfo } = await this.markCloudWork(slot, uploadSave(slot), markAfterSync)
+          if (conflictInfo && this.container.active) this.showConflictResolution(conflictInfo)
         }
       }
     } catch {

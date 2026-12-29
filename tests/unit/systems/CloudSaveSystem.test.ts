@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { SaveGame } from '../../../src/models/types'
-import type { CloudSaveInfo } from '../../../src/models/auth-types'
+import type { CloudSaveInfo, ConflictInfo } from '../../../src/models/auth-types'
 
 // Mock Phaser before any imports that depend on it
 vi.mock('phaser', () => ({
@@ -76,6 +76,7 @@ vi.mock('../../../src/utils/storage', () => ({
 import {
   deleteCloudSave,
   detectConflict,
+  resolveConflict,
   syncSlot,
   uploadSave,
 } from '../../../src/systems/CloudSaveSystem'
@@ -149,6 +150,7 @@ describe('CloudSaveSystem', () => {
     savedAt: '2024-06-15T10:00:00.000Z',
     createdAt: '2024-06-15T10:00:00.000Z',
     updatedAt: '2024-06-15T10:00:00.000Z',
+    save: mockSaveGame,
   }
 
   beforeEach(() => {
@@ -156,8 +158,8 @@ describe('CloudSaveSystem', () => {
     Object.keys(mockStorage).forEach((key) => delete mockStorage[key])
   })
 
-  // Intent: a sync never puts the cloud's older save over the save here. It asks about two saves unless
-  // the one here was made after the cloud's by a few minutes.
+  // Intent: a sync never puts the cloud's older save over the save here. When this computer has had the
+  // cloud's save, it asks unless the one here was made after that by a few minutes.
   describe('detectConflict', () => {
     it('should return null when the save here is a few minutes newer', () => {
       const localSave = {
@@ -233,24 +235,33 @@ describe('CloudSaveSystem', () => {
   })
 
   describe('a slot and its copy in the cloud', () => {
-    type Row = { save_data: SaveGame; updated_at: string; player_name: string }
+    type Row = { slot_number: number; save_data: SaveGame; updated_at: string; player_name: string }
     let row: Row | undefined
     /** What a read of the cloud's copy answers in place of the truth. */
     let misread: unknown
     let held: { kind: string; answer: Promise<void> } | undefined
+    let answersLost = false
 
     /**
      * One request to the cloud. While its kind is held back, a write waits to be done, and a read waits
      * with the answer it had when it was sent.
      */
-    const request = (kind: string, act: () => unknown, writes = false) => {
+    const request = (
+      kind: string,
+      act: (filters: Record<string, unknown>) => unknown,
+      writes = false,
+    ) => {
+      const filters: Record<string, unknown> = {}
       const send = async () => {
-        const read = writes || act()
+        const read = writes || act(filters)
         if (held?.kind === kind) await held.answer
-        return writes ? act() : read
+        const answer = writes ? act(filters) : read
+        if (writes && answersLost) throw new TypeError('Failed to fetch')
+        return answer
       }
       const query = {
-        eq: () => query,
+        eq: (column: string, value: unknown) => ((filters[column] = value), query),
+        select: () => query,
         single: send,
         then: (...then: Parameters<Promise<unknown>['then']>) => send().then(...then),
       }
@@ -268,10 +279,17 @@ describe('CloudSaveSystem', () => {
       timestamp: `2024-06-15T${time}Z`,
     })
     const cloudRow = (save: SaveGame): Row => ({
+      slot_number: 0,
       save_data: save,
       updated_at: save.timestamp,
       player_name: save.player.name,
     })
+
+    /** The player saves, and the save goes to the cloud. */
+    const play = (save: SaveGame): ReturnType<typeof uploadSave> => {
+      saveGame(0, save)
+      return uploadSave(0)
+    }
 
     const remove = (): Promise<boolean> => {
       deleteSave(0)
@@ -282,17 +300,32 @@ describe('CloudSaveSystem', () => {
       row = undefined
       misread = undefined
       held = undefined
+      answersLost = false
       mockFrom.mockReturnValue({
         select: (columns: string) =>
           request(columns, () => {
             if (misread) return misread
             return row ? { data: row, error: null } : { data: null, error: { code: 'PGRST116' } }
           }),
-        upsert: (next: Row) => request('upload', () => ((row = next), { error: null }), true),
+        update: (next: Row) =>
+          request(
+            'upload',
+            // Without a filter on it, an update replaces whatever save is there
+            ({ 'save_data->>timestamp': replaced = row?.save_data.timestamp }) => {
+              if (!row || row.save_data.timestamp !== replaced) return { data: [], error: null }
+              row = next
+              return { data: [{ slot_number: 0 }], error: null }
+            },
+            true,
+          ),
         insert: (next: Row) =>
           request(
             'upload',
-            () => (row ? { error: { code: '23505' } } : ((row = next), { error: null })),
+            () => {
+              if (row) return { data: null, error: { code: '23505' } }
+              row = next
+              return { data: [{ slot_number: 0 }], error: null }
+            },
             true,
           ),
         delete: () => request('delete', () => ((row = undefined), { error: null }), true),
@@ -306,8 +339,9 @@ describe('CloudSaveSystem', () => {
       ['uploads the save', 'upload', undefined],
       ['uploads it over an older copy', 'upload', savedAt('09:58:00.000')],
     ])('stays deleted when its sync %s', async (_, kind, cloudSave) => {
+      if (cloudSave) await play(cloudSave)
       saveGame(0, savedAt('10:00:00.000'))
-      row = cloudSave && cloudRow(cloudSave)
+      mockFrom.mockClear()
       const release = holdBack(kind)
       const syncing = syncSlot(0)
       await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(kind === '*' ? 1 : 2))
@@ -330,17 +364,17 @@ describe('CloudSaveSystem', () => {
       expect([loadSaveGame(0), row]).toEqual([null, undefined])
     })
 
-    it('keeps a save made while its sync downloads an older one', async () => {
-      const played = savedAt('10:04:00.000')
-      row = cloudRow(savedAt('10:02:00.000'))
+    it('keeps a save made while its sync downloads another, and asks about the two', async () => {
+      const [other, played] = [savedAt('10:02:00.000'), savedAt('10:04:00.000')]
+      row = cloudRow(other)
       const release = holdBack('save_data')
       const syncing = syncSlot(0)
       await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(2))
-      saveGame(0, played)
-      const uploading = uploadSave(0, played)
+      const uploading = play(played)
       release()
-      await Promise.all([syncing, uploading])
-      expect([loadSaveGame(0), row?.save_data]).toEqual([played, played])
+      await syncing
+      expect(await uploading).toMatchObject({ action: 'conflict' })
+      expect([loadSaveGame(0), row.save_data]).toEqual([played, other])
     })
 
     // Intent: each save's cloud mark says how that save fares in the cloud. A save that reached the cloud
@@ -372,21 +406,119 @@ describe('CloudSaveSystem', () => {
     // one, even when the older one reached the cloud late or this computer's clock is behind.
     it('uploads the save here when an older one reached the cloud after it was made', async () => {
       const here = savedAt('10:04:00.000')
+      await play(savedAt('10:00:00.000'))
+      row!.updated_at = '2024-06-15T10:06:00.000Z'
       saveGame(0, here)
-      row = { ...cloudRow(savedAt('10:00:00.000')), updated_at: '2024-06-15T10:06:00.000Z' }
       expect(await syncSlot(0)).toEqual({ success: true, action: 'uploaded' })
-      expect([loadSaveGame(0), row.save_data]).toEqual([here, here])
+      expect([loadSaveGame(0), row?.save_data]).toEqual([here, here])
     })
 
     it('asks when the save here looks a little older, as with a clock that is behind', async () => {
       const [here, other] = [savedAt('09:58:00.000'), savedAt('10:00:00.000')]
-      saveGame(0, here)
       row = { ...cloudRow(other), updated_at: '2024-06-15T10:01:00.000Z' }
+      await syncSlot(0)
+      saveGame(0, here)
       expect(await syncSlot(0)).toMatchObject({
         action: 'conflict',
         conflictInfo: { localTimestamp: here.timestamp, cloudTimestamp: other.timestamp },
       })
       expect([loadSaveGame(0), row.save_data]).toEqual([here, other])
+    })
+
+    // Intent: when a player saves to a slot whose cloud save was made on another computer and never
+    // reached this one, the game asks which to keep before the cloud's is replaced. Every save went over
+    // the cloud's, so a game played on a second computer was gone.
+    describe('with a save from another computer in the cloud', () => {
+      const [before, other, here] = ['10:00', '11:00', '11:02'].map((time) =>
+        savedAt(`${time}:00.000`),
+      )
+
+      it.each([
+        ['had no cloud save', undefined],
+        ['had an earlier cloud save', before],
+      ])('asks when a computer that %s saves', async (_, earlier) => {
+        if (earlier) await play(earlier)
+        row = cloudRow(other)
+        expect(await play(here)).toMatchObject({
+          action: 'conflict',
+          conflictInfo: { localTimestamp: here.timestamp, cloudSave: other },
+        })
+        expect([loadSaveGame(0), row.save_data]).toEqual([here, other])
+      })
+
+      it('asks in the next sync as well', async () => {
+        row = cloudRow(other)
+        await play(here)
+        expect(await syncSlot(0)).toMatchObject({ action: 'conflict' })
+        expect(row.save_data).toEqual(other)
+      })
+
+      it('leaves it when it lands while a save is on its way', async () => {
+        await play(before)
+        mockFrom.mockClear()
+        const release = holdBack('upload')
+        const saving = play(here)
+        await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(2))
+        row = cloudRow(other)
+        release()
+        expect(await saving).toMatchObject({ success: false })
+        expect(row.save_data).toEqual(other)
+      })
+
+      const askedAbout = async (save: SaveGame): Promise<ConflictInfo> => {
+        const { conflictInfo } = await play(save)
+        if (!conflictInfo) throw new Error('The save went to the cloud without a question')
+        return conflictInfo
+      }
+
+      it('replaces it once the player picks the save here, but not one that came after', async () => {
+        const [third, last] = [savedAt('11:03:00.000'), savedAt('11:04:00.000')]
+        row = cloudRow(other)
+        const question = await askedAbout(here)
+        row = cloudRow(third)
+        const again = await resolveConflict(question, 'use_local')
+        expect(again.conflictInfo?.cloudSave).toEqual(third)
+        expect(row.save_data).toEqual(third)
+
+        await resolveConflict(again.conflictInfo!, 'use_local')
+        expect(row.save_data).toEqual(here)
+        await play(last)
+        expect(row.save_data).toEqual(last)
+      })
+
+      it('keeps it once the player picks it, also from a save already on its way', async () => {
+        row = cloudRow(other)
+        const question = await askedAbout(here)
+        mockFrom.mockClear()
+        const release = holdBack('*')
+        const saving = play(savedAt('11:03:00.000'))
+        await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(1))
+        await resolveConflict(question, 'use_cloud')
+        release()
+        await saving
+        expect([loadSaveGame(0), row.save_data]).toEqual([other, other])
+      })
+    })
+
+    // Intent: a player is asked only about a save this computer never had. Asked about their own save, or
+    // one it brought from the cloud, a child could pick the wrong one.
+    it.each<[string, (save: SaveGame) => Promise<unknown>]>([
+      ['a save made here', play],
+      ['a save a sync brought here', (save) => ((row = cloudRow(save)), syncSlot(0))],
+      [
+        'a save made here whose answer was lost',
+        async (save) => {
+          answersLost = true
+          await play(save)
+          answersLost = false
+        },
+      ],
+    ])('saves over %s without asking', async (_, reachCloud) => {
+      const [earlier, here] = [savedAt('10:00:00.000'), savedAt('12:00:00.000')]
+      await reachCloud(earlier)
+      expect(row?.save_data).toEqual(earlier)
+      expect(await play(here)).toEqual({ success: true, action: 'uploaded' })
+      expect(row?.save_data).toEqual(here)
     })
   })
 })

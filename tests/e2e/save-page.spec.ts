@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page, type Route } from '@playwright/test'
+import type { CloudSaveRow } from '../../src/models/auth-types'
+import type { SaveGame } from '../../src/models/types'
 import {
   type Area,
   type Box,
+  clearMonsters,
   clickMiddle,
   clickText,
   edgesOf,
@@ -132,12 +135,17 @@ test('keeps a press on an open question from the empty slots under it', async ({
   expect(await storedSaves(page)).toEqual([ada, null, null])
 })
 
+type CloudRow = Omit<CloudSaveRow, 'id' | 'user_id' | 'created_at' | 'save_data'> & {
+  save_data: SaveGame
+}
+
 /**
  * Signs in to a stand-in cloud, which holds back its answers about some slots until released. It
- * refuses every upload to the slots in `refused`, and every read of those in `unreadable`.
+ * refuses every upload to the slots in `refused`, and every read of those in `unreadable`. Like the
+ * service, it adds a save only to an empty slot, and updates only the save that the request names.
  */
 async function signInToCloud(page: Page, heldSlots: number[] = []) {
-  const cloud = new Map<number, unknown>()
+  const cloud = new Map<number, CloudRow>()
   const refused = new Set<number>()
   const unreadable = new Set<number>()
   let release = () => {}
@@ -145,26 +153,36 @@ async function signInToCloud(page: Page, heldSlots: number[] = []) {
   await signIn(page, async (route: Route) => {
     const request = route.request()
     const method = request.method()
-    const row = method === 'POST' && request.postDataJSON()
-    const filter = new URL(request.url()).searchParams.get('slot_number')
-    const slot = row ? row.slot_number : Number(filter?.replace('eq.', ''))
+    const row: CloudRow | null = ['POST', 'PATCH'].includes(method) ? request.postDataJSON() : null
+    const query = new URL(request.url()).searchParams
+    const slot = row?.slot_number ?? Number(query.get('slot_number')?.replace('eq.', ''))
     if (heldSlots.includes(slot)) await released
-    if ((method === 'POST' && refused.has(slot)) || (method === 'GET' && unreadable.has(slot))) {
+    if ((row && refused.has(slot)) || (method === 'GET' && unreadable.has(slot))) {
       return route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
     }
-    if (method === 'POST') cloud.set(slot, row)
-    else if (method === 'DELETE') cloud.delete(slot)
-    else {
-      const json = cloud.get(slot)
-      // The service's own answer when a slot has no save
-      return route.fulfill(json ? { json } : { status: 406, json: { code: 'PGRST116' } })
+    const held = cloud.get(slot)
+    if (method === 'DELETE') {
+      cloud.delete(slot)
+      return route.fulfill({ status: 204 })
     }
-    return route.fulfill({ status: 204 })
+    if (!row) {
+      // The service's own answer when a slot has no save
+      return route.fulfill(held ? { json: held } : { status: 406, json: { code: 'PGRST116' } })
+    }
+    if (method === 'POST' && held) {
+      return route.fulfill({ status: 409, json: { code: '23505' } })
+    }
+    const named = query.get('save_data->>timestamp')
+    if (method === 'PATCH' && named !== `eq.${held?.save_data.timestamp}`) {
+      return route.fulfill({ json: [] })
+    }
+    cloud.set(slot, row)
+    return route.fulfill({ json: [{ slot_number: slot }] })
   })
   return { cloud, refused, unreadable, release }
 }
 
-const slotsIn = (cloud: Map<number, unknown>): number[] => [...cloud.keys()].sort()
+const slotsIn = (cloud: Map<number, CloudRow>): number[] => [...cloud.keys()].sort()
 
 test('keeps the question open when a cloud sync ends, and deletes the cloud copy too', async ({
   page,
@@ -172,7 +190,7 @@ test('keeps the question open when a cloud sync ends, and deletes the cloud copy
   const { cloud, release } = await signInToCloud(page, [2])
   const [, robin, juno] = await openMenuWithSaves(page, ['Ada', 'Robin', 'Juno'])
   // Juno's save is only in the cloud, so the page shows it once its sync has ended
-  cloud.set(2, { slot_number: 2, save_data: JSON.parse(juno!) })
+  cloud.set(2, rowOf(2, JSON.parse(juno!)))
   await page.evaluate(() => window.__TEST_EXPORTS__!.SaveSystem.deleteSave(2))
   await press(page, 'Save')
   await press(page, 'Delete', 1)
@@ -240,6 +258,27 @@ const storedSave: string = JSON.parse(
   readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'),
 )['kids-rpg:save-slot-0']
 
+function saveNamed(name: string, timestamp?: string): SaveGame {
+  const save: SaveGame = JSON.parse(storedSave)
+  return {
+    ...save,
+    timestamp: timestamp ?? save.timestamp,
+    player: { ...save.player, name },
+  }
+}
+
+/** A save as the cloud holds it. */
+const rowOf = (slot: number, save: SaveGame): CloudRow => ({
+  slot_number: slot,
+  save_data: save,
+  version: save.version,
+  player_name: save.player.name,
+  player_level: save.player.level,
+  play_time: save.playTime,
+  current_area_id: save.currentAreaId,
+  updated_at: save.timestamp,
+})
+
 /** Opens the title screen's Load page with these saves of the signed-in player, from slot 1 on. */
 async function openLoadPage(page: Page, saves = [storedSave]): Promise<string[]> {
   await page.addInitScript(
@@ -276,13 +315,8 @@ test('marks the saves on the Load page', async ({ page }) => {
 // mark reads Sync failed. When it cannot tell which save was made last, it asks and does not guess.
 test('keeps both saves when the cloud cannot be read, and asks once it can', async ({ page }) => {
   const { cloud, unreadable } = await signInToCloud(page)
-  const other = {
-    slot_number: 0,
-    player_name: 'Robin',
-    play_time: 60,
-    // Two minutes after the save here, by the clock of the computer it was made on
-    save_data: { timestamp: '2026-12-27T17:46:17.804Z' },
-  }
+  // Two minutes after the save here, by the clock of the computer it was made on
+  const other = rowOf(0, saveNamed('Robin', '2026-12-27T17:46:17.804Z'))
   cloud.set(0, other)
   unreadable.add(0)
   const [here] = await openLoadPage(page)
@@ -310,22 +344,10 @@ test('keeps both saves when the cloud cannot be read, and asks once it can', asy
 async function openConflictingSaves(page: Page) {
   const heldSlots: number[] = []
   const { cloud } = await signInToCloud(page, heldSlots)
-  const saves = ['Ada', 'Robin', 'Juno'].map((name) => {
-    const save = JSON.parse(storedSave)
-    return { ...save, player: { ...save.player, name } }
-  })
+  const saves = ['Ada', 'Robin', 'Juno'].map((name) => saveNamed(name))
   saves.forEach((save, slot) => {
     const timestamp = slot === 1 ? save.timestamp : '2026-12-27T19:44:17.804Z'
-    cloud.set(slot, {
-      slot_number: slot,
-      save_data: { ...save, timestamp },
-      version: save.version,
-      player_name: save.player.name,
-      player_level: save.player.level,
-      play_time: save.playTime,
-      current_area_id: save.currentAreaId,
-      updated_at: timestamp,
-    })
+    cloud.set(slot, rowOf(slot, { ...save, timestamp }))
   })
   await openLoadPage(
     page,
@@ -343,8 +365,8 @@ async function frameIn(page: Page, color: number): Promise<Area> {
 }
 
 /** Where the open box has these words. It is drawn last, over a page that has a Cancel too. */
-async function onBox(page: Page, words: string): Promise<Box> {
-  return (await sceneBoxes(page, 'TitleScene')).findLast(({ text }) => text === words)!
+async function onBox(page: Page, words: string, scene = 'TitleScene'): Promise<Box> {
+  return (await sceneBoxes(page, scene)).findLast(({ text }) => text === words)!
 }
 
 /**
@@ -368,11 +390,16 @@ async function pressAtTime(page: Page, place: Area, time: number): Promise<void>
   )
 }
 
-/** Opens the box for the first save, and answers a time well after the press that opened it. */
+/** Waits for the box, and answers a time well after the press that opened it. */
+async function boxOpens(page: Page, scene: string): Promise<number> {
+  await expectShown(page, 'Save Conflict', scene)
+  return (await page.evaluate(() => performance.now())) + 1000
+}
+
+/** Opens the box for the first save on the Load page. */
 async function openBox(page: Page): Promise<number> {
   await clickText(page, 'Ada - Lv.1', 'TitleScene')
-  await expectShown(page, 'Save Conflict', 'TitleScene')
-  return (await page.evaluate(() => performance.now())) + 1000
+  return boxOpens(page, 'TitleScene')
 }
 
 test('opens the Save Conflict box in the middle of the Load page', async ({ page }) => {
@@ -410,4 +437,63 @@ test('picks no save when a double click opens the Save Conflict box', async ({ p
   await expectShown(page, words, 'TitleScene')
   await pressAtTime(page, useCloud, later + 1100)
   expect(await shownTexts(page, 'TitleScene')).toContain(words)
+})
+
+// Intent: when a signed-in player saves to a slot whose cloud save was made on another computer and never
+// reached this one, the game asks which to keep before the cloud's is replaced.
+
+/** Another computer's save of slot 1 reaches the cloud, then the player here saves over that slot. */
+async function saveOverSlotOne(page: Page, cloud: Map<number, CloudRow>): Promise<CloudRow> {
+  const other = rowOf(0, saveNamed('Robin', new Date().toISOString()))
+  await press(page, 'Save')
+  await expectMarks(page, ['Synced', null, null])
+  cloud.set(0, other)
+  await press(page, 'Ada - Lv.1')
+  await expectShown(page, 'Overwrite the save in slot 1?')
+  await press(page, 'Confirm')
+  return other
+}
+
+test("asks before a save replaces another computer's, and keeps both on Cancel", async ({
+  page,
+}) => {
+  const { cloud } = await signInToCloud(page)
+  const [before] = await openMenuWithSaves(page, ['Ada', null, null])
+  const other = await saveOverSlotOne(page, cloud)
+  const later = await boxOpens(page, 'MenuScene')
+  const [here] = await storedSaves(page)
+  expect(here).not.toBe(before)
+  expect(cloud.get(0), 'before an answer').toBe(other)
+
+  // The empty third slot lies under the button
+  const cancel = await onBox(page, 'Cancel', 'MenuScene')
+  await pressAtTime(page, cancel, later)
+  expect(await shownTexts(page)).not.toContain('Save Conflict')
+  await pressAtTime(page, cancel, later + 100)
+  expect(await storedSaves(page), 'after a double click').toEqual([here, null, null])
+  await expectMarks(page, ['Not synced', null, null])
+  expect(cloud.get(0)).toBe(other)
+})
+
+test("goes on from the cloud's save when it is picked for the slot being played", async ({
+  page,
+}) => {
+  const { cloud } = await signInToCloud(page)
+  await openLoadPage(page, [JSON.stringify(saveNamed('Ada'))])
+  await expectMarks(page, ['Synced', null, null], 'TitleScene')
+  await clickText(page, 'Ada - Lv.1', 'TitleScene')
+  await waitForScene(page, 'WorldScene')
+  await clearMonsters(page)
+  await page.keyboard.press('Escape')
+  await waitForScene(page, 'MenuScene')
+
+  const other = await saveOverSlotOne(page, cloud)
+  const later = await boxOpens(page, 'MenuScene')
+  await pressAtTime(page, await onBox(page, 'Use Cloud', 'MenuScene'), later)
+  await waitForScene(page, 'WorldScene')
+  expect(JSON.parse((await storedSaves(page))[0]!)).toEqual(other.save_data)
+
+  await page.keyboard.press('F5')
+  await eventually.poll(() => cloud.get(0)).not.toBe(other)
+  expect(cloud.get(0)!.player_name, 'the next save on the map').toBe('Robin')
 })

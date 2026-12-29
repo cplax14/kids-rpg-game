@@ -210,6 +210,20 @@ export function gameStateFromSave(save: SaveGame): GameState {
   }
 }
 
+/** What the map starts with to go on from the save in a slot, or null without one. */
+export function worldStartFromSlot(slot: number) {
+  const save = loadSaveGame(slot)
+  return (
+    save && {
+      newGame: false,
+      saveSlot: slot,
+      savedState: gameStateFromSave(save),
+      playTime: save.playTime,
+      areaId: save.currentAreaId,
+    }
+  )
+}
+
 export function autoSave(scene: Phaser.Scene, slot: number, playTime: number): boolean {
   try {
     const state = getGameState(scene)
@@ -219,7 +233,7 @@ export function autoSave(scene: Phaser.Scene, slot: number, playTime: number): b
 
     // Trigger cloud sync in background if enabled
     if (success && CLOUD_SAVE_ENABLED) {
-      triggerCloudSync(slot, save)
+      triggerCloudSync(slot)
     }
 
     return success
@@ -230,7 +244,7 @@ export function autoSave(scene: Phaser.Scene, slot: number, playTime: number): b
 }
 
 // Cloud sync trigger (non-blocking)
-function triggerCloudSync(slot: number, save: SaveGame): void {
+function triggerCloudSync(slot: number): void {
   // Dynamic import to avoid circular dependency
   import('./AuthSystem').then(({ isAuthenticated }) => {
     if (!isAuthenticated()) {
@@ -238,7 +252,7 @@ function triggerCloudSync(slot: number, save: SaveGame): void {
     }
 
     import('./CloudSaveSystem').then(({ uploadSave }) => {
-      uploadSave(slot, save).catch((error) => {
+      uploadSave(slot).catch((error) => {
         logger.warn('SaveSystem: Background cloud sync failed', { slot, error })
       })
     })
