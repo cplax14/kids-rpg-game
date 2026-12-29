@@ -5,6 +5,7 @@ import type {
   PlayerCharacter,
   CharacterStats,
   ActiveStatusEffect,
+  StatusEffectType,
 } from '../models/types'
 
 // The item data's magnitude for a full restore, far above any hero's most HP or MP.
@@ -17,8 +18,6 @@ export interface ItemUseResult {
   readonly message: string
   /** The HP and MP recovered, added up. */
   readonly healAmount?: number
-  /** The item was refused because nothing it restores is missing. */
-  readonly alreadyFull?: boolean
   readonly statusCured?: string
   readonly buffApplied?: string
 }
@@ -60,7 +59,6 @@ function restoreStats(
       result: {
         success: false,
         message: `${name}'s ${full} ${verb} already full.`,
-        alreadyFull: true,
       },
     }
   }
@@ -108,15 +106,28 @@ export function useItemOnCombatant(item: Item, target: BattleCombatant): Combata
   }
 }
 
+/** The effects a cure is for, and what to say about a fighter with none of them. */
+function cureFor(magnitude: number): {
+  readonly types: ReadonlyArray<StatusEffectType>
+  readonly notNeeded: string
+} {
+  if (magnitude === 0) return { types: ['poison'], notNeeded: 'is not poisoned' }
+  if (magnitude === 1) return { types: ['sleep'], notNeeded: 'is not asleep' }
+  // Only the harmful effects, since a fighter who has just a boost would lose it to a Remedy.
+  return { types: ['poison', 'sleep', 'slow'], notNeeded: 'has nothing to cure' }
+}
+
 function applyCureStatusCombatant(item: Item, target: BattleCombatant): CombatantItemResult {
-  if (target.statusEffects.length === 0) {
+  const magnitude = item.useEffect!.magnitude
+  const { types, notNeeded } = cureFor(magnitude)
+
+  if (!target.statusEffects.some(({ effect }) => types.includes(effect.type))) {
     return {
       combatant: target,
-      result: { success: false, message: `${target.name} has no status effects to cure.` },
+      result: { success: false, message: `${target.name} ${notNeeded}.` },
     }
   }
 
-  const magnitude = item.useEffect!.magnitude
   let clearedEffects: ReadonlyArray<ActiveStatusEffect>
   let curedName: string
 
