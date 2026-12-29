@@ -42,6 +42,9 @@ const SLOT_HEIGHT = 90
 const QUESTION_X = PANEL_WIDTH / 2 - 150
 const QUESTION_Y = 285
 
+// The longest time between the two presses of a double click, as Windows has it unless changed
+const DOUBLE_CLICK_MS = 500
+
 // Two saves that differ are not a failure: loading the slot asks the player which one to use
 const markAfterSync = ({ success, action }: SyncResult): SyncStatus =>
   success ? 'synced' : action === 'conflict' ? 'idle' : 'error'
@@ -65,6 +68,7 @@ export class SaveLoadPanel {
   private cloudWork: Promise<unknown>[] = []
   private savedWords: Phaser.GameObjects.Text | null = null
   private isSyncing = false
+  private lastPressTime = -Infinity
 
   constructor(scene: Phaser.Scene, x: number, y: number, options: SaveLoadPanelOptions) {
     this.scene = scene
@@ -306,7 +310,20 @@ export class SaveLoadPanel {
     return slotContainer
   }
 
+  /**
+   * Whether this press is the second of a double click. The conflict box's buttons lie over a slot, so it
+   * would land on a button the first press brought up, or on the slot the first press uncovered.
+   */
+  private isSecondPress(): boolean {
+    const { downTime } = this.scene.input.activePointer
+    const sinceLastPress = downTime - this.lastPressTime
+    this.lastPressTime = downTime
+    return sinceLastPress < DOUBLE_CLICK_MS
+  }
+
   private async handleLoad(slot: number): Promise<void> {
+    if (this.isSecondPress()) return
+
     if (CLOUD_SAVE_ENABLED && isAuthenticated() && !this.isSyncing) {
       // Check for sync/conflict before loading
       this.isSyncing = true
@@ -325,12 +342,14 @@ export class SaveLoadPanel {
 
   private showConflictResolution(slot: number, conflict: ConflictInfo): void {
     this.conflictPanel = new ConflictResolutionPanel(
-      this.scene,
-      (PANEL_WIDTH - 500) / 2,
-      50,
+      this.container,
+      PANEL_WIDTH / 2,
+      PANEL_HEIGHT / 2,
       {
         conflict,
         onResolve: async (resolution) => {
+          if (this.isSecondPress()) return
+
           this.conflictPanel?.destroy()
           this.conflictPanel = null
 

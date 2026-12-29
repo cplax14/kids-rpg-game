@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { COLORS, TEXT_STYLES, DEPTH, SYNC_CONFIG } from '../../config'
+import { COLORS, TEXT_STYLES, SYNC_CONFIG } from '../../config'
 import type { ConflictInfo, ConflictResolution } from '../../models/auth-types'
 import { formatPlayTime, formatTimestamp } from '../../systems/SaveSystem'
 import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
@@ -18,13 +18,19 @@ export class ConflictResolutionPanel {
   private conflict: ConflictInfo
   private onResolve: (resolution: ConflictResolution) => void
 
-  constructor(scene: Phaser.Scene, x: number, y: number, options: ConflictResolutionPanelOptions) {
-    this.scene = scene
+  /** Opens the box with its middle at x and y, counted from the parent's corner. */
+  constructor(
+    parent: Phaser.GameObjects.Container,
+    x: number,
+    y: number,
+    options: ConflictResolutionPanelOptions,
+  ) {
+    this.scene = parent.scene
     this.conflict = options.conflict
     this.onResolve = options.onResolve
 
-    this.container = scene.add.container(x, y)
-    this.container.setDepth(DEPTH.OVERLAY + 10)
+    this.container = this.scene.add.container(x - PANEL_WIDTH / 2, y - PANEL_HEIGHT / 2)
+    parent.add(this.container)
 
     this.createBackground()
     this.createContent()
@@ -36,6 +42,10 @@ export class ConflictResolutionPanel {
     overlay.fillStyle(0x000000, 0.8)
     overlay.fillRect(-1000, -1000, 3000, 3000)
     this.container.add(overlay)
+
+    // Without it, a press beside the buttons reaches the page there, and one on a save loads it
+    const pressBlocker = this.scene.add.rectangle(-1000, -1000, 3000, 3000)
+    this.container.add(pressBlocker.setOrigin(0).setInteractive())
 
     // Panel background
     const bg = this.scene.add.graphics()

@@ -1,13 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page, type Route } from '@playwright/test'
 import {
+  type Area,
   type Box,
   clickMiddle,
   clickText,
+  edgesOf,
   menuBoxes,
+  offMiddle,
   openMenuWith,
   outside,
   overlaps,
+  readFrame,
   sceneBoxes,
   signIn,
   waitForScene,
@@ -235,18 +239,23 @@ test('marks each save in its row by how its own cloud copy fares', async ({ page
   await expectMarks(page, ['Synced', 'Sync failed', null])
 })
 
-/** Opens the title screen's Load page with one save, the signed-in player's in slot 1. */
-async function openLoadPage(page: Page): Promise<string> {
-  const stored = JSON.parse(readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'))
-  const save: string = stored['kids-rpg:save-slot-0']
+const storedSave: string = JSON.parse(
+  readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'),
+)['kids-rpg:save-slot-0']
+
+/** Opens the title screen's Load page with these saves of the signed-in player, from slot 1 on. */
+async function openLoadPage(page: Page, saves = [storedSave]): Promise<string[]> {
   await page.addInitScript(
-    (save) => localStorage.setItem('kids-rpg:save-slot-player-0', save),
-    save,
+    (saves) =>
+      saves.forEach((save, slot) =>
+        localStorage.setItem(`kids-rpg:save-slot-player-${slot}`, save),
+      ),
+    saves,
   )
   await page.goto('/')
   await waitForScene(page, 'TitleScene')
   await pressContinue(page)
-  return save
+  return saves
 }
 
 async function pressContinue(page: Page): Promise<void> {
@@ -279,7 +288,7 @@ test('keeps both saves when the cloud cannot be read, and asks once it can', asy
   }
   cloud.set(0, other)
   unreadable.add(0)
-  const here = await openLoadPage(page)
+  const [here] = await openLoadPage(page)
   await expectMarks(page, ['Sync failed', null, null], 'TitleScene')
   expect([await storedSaves(page), cloud.get(0)]).toEqual([[here, null, null], other])
 
@@ -291,4 +300,117 @@ test('keeps both saves when the cloud cannot be read, and asks once it can', asy
   await expectShown(page, 'Save Conflict', 'TitleScene')
   expect(await shownTexts(page, 'TitleScene')).not.toContain('NEWER')
   expect([await storedSaves(page), cloud.get(0)]).toEqual([[here, null, null], other])
+})
+
+// Intent: when a save differs from its cloud copy, the Save Conflict box opens over the middle of the
+// Load page, inside the page's own area. There it covers the page's saves, which no press on it reaches.
+
+/**
+ * Opens the Load page with a save in each slot, where the first and the last have a later cloud copy. The
+ * cloud holds back its answers about the slots a test adds to `heldSlots`, so a save pressed by mistake
+ * keeps the mark Syncing...
+ */
+async function openConflictingSaves(page: Page) {
+  const heldSlots: number[] = []
+  const { cloud } = await signInToCloud(page, heldSlots)
+  const saves = ['Ada', 'Robin', 'Juno'].map((name) => {
+    const save = JSON.parse(storedSave)
+    return { ...save, player: { ...save.player, name } }
+  })
+  saves.forEach((save, slot) => {
+    const timestamp = slot === 1 ? save.timestamp : '2026-12-27T19:44:17.804Z'
+    cloud.set(slot, {
+      slot_number: slot,
+      save_data: { ...save, timestamp },
+      version: save.version,
+      player_name: save.player.name,
+      player_level: save.player.level,
+      play_time: save.playTime,
+      current_area_id: save.currentAreaId,
+      updated_at: timestamp,
+    })
+  })
+  await openLoadPage(
+    page,
+    saves.map((save) => JSON.stringify(save)),
+  )
+  await expectMarks(page, ['Not synced', 'Synced', 'Not synced'], 'TitleScene')
+  return { heldSlots }
+}
+
+/** The edges of a frame drawn in one color, as the screen shows it. */
+async function frameIn(page: Page, color: number): Promise<Area> {
+  const colorAt = await readFrame(page)
+  const screen = { left: 0, right: 1280, top: 0, bottom: 720 }
+  return edgesOf(colorAt, screen, ([r, g, b]) => (r << 16) + (g << 8) + b === color)
+}
+
+/** Where the open box has these words. It is drawn last, over a page that has a Cancel too. */
+async function onBox(page: Page, words: string): Promise<Box> {
+  return (await sceneBoxes(page, 'TitleScene')).findLast(({ text }) => text === words)!
+}
+
+/**
+ * Presses a place at a time the test sets, by the page's clock. A busy computer spreads two real clicks
+ * further apart than the presses of a double click, and a quick one brings two separate clicks as close.
+ */
+async function pressAtTime(page: Page, place: Area, time: number): Promise<void> {
+  await page.evaluate(
+    async ({ x, y, time }) => {
+      const { game } = window as unknown as { game: Phaser.Game }
+      // A button can be clicked only from the game's next step after it appears
+      await new Promise((resolve) => game.events.once('poststep', resolve))
+      const { left, top, width } = game.canvas.getBoundingClientRect()
+      const at = { clientX: left + (x * width) / 1280, clientY: top + (y * width) / 1280 }
+      for (const type of ['mousedown', 'mouseup']) {
+        const event = new MouseEvent(type, { ...at, bubbles: true })
+        game.canvas.dispatchEvent(Object.defineProperty(event, 'timeStamp', { value: time }))
+      }
+    },
+    { x: (place.left + place.right) / 2, y: (place.top + place.bottom) / 2, time },
+  )
+}
+
+/** Opens the box for the first save, and answers a time well after the press that opened it. */
+async function openBox(page: Page): Promise<number> {
+  await clickText(page, 'Ada - Lv.1', 'TitleScene')
+  await expectShown(page, 'Save Conflict', 'TitleScene')
+  return (await page.evaluate(() => performance.now())) + 1000
+}
+
+test('opens the Save Conflict box in the middle of the Load page', async ({ page }) => {
+  await openConflictingSaves(page)
+  const loadPage = await frameIn(page, 0x4fc3f7)
+  await openBox(page)
+  const box = await frameIn(page, 0xffa726)
+  expect(offMiddle(box, loadPage)).toEqual({ across: 0, down: 0 })
+  expect(outside(box, loadPage), JSON.stringify({ box, loadPage })).toBe(false)
+})
+
+test('keeps presses on the Save Conflict box from the saves under it', async ({ page }) => {
+  const { heldSlots } = await openConflictingSaves(page)
+  const later = await openBox(page)
+  heldSlots.push(0, 1, 2)
+  await pressAtTime(page, await onBox(page, 'Cloud Save'), later)
+  expect(await shownTexts(page, 'TitleScene'), 'beside the buttons').not.toContain('Syncing...')
+
+  const cancel = await onBox(page, 'Cancel')
+  await pressAtTime(page, cancel, later + 1000)
+  expect(await shownTexts(page, 'TitleScene')).not.toContain('Save Conflict')
+  await pressAtTime(page, cancel, later + 1100)
+  expect(await shownTexts(page, 'TitleScene'), 'double click').not.toContain('Syncing...')
+})
+
+test('picks no save when a double click opens the Save Conflict box', async ({ page }) => {
+  await openConflictingSaves(page)
+  const later = await openBox(page)
+  const useCloud = await onBox(page, 'Use Cloud')
+  await pressAtTime(page, await onBox(page, 'Cancel'), later)
+
+  // The third save lies where the button comes up
+  await pressAtTime(page, useCloud, later + 1000)
+  const words = 'Slot 3 has different saves locally and in the cloud.'
+  await expectShown(page, words, 'TitleScene')
+  await pressAtTime(page, useCloud, later + 1100)
+  expect(await shownTexts(page, 'TitleScene')).toContain(words)
 })
