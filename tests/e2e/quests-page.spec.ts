@@ -1,15 +1,14 @@
 import { readFileSync } from 'node:fs'
-import sharp from 'sharp'
 import { test, expect, type Page } from '@playwright/test'
 import type { Item } from '../../src/models/types'
 import {
-  type Area,
   clickMiddle,
   clickText,
+  edgesOf,
   menuBoxes,
   openQuestsPage,
-  pictureBoxes,
   questData,
+  readFrame,
 } from './game-helpers'
 
 /**
@@ -97,34 +96,22 @@ test('a quest opens from its ring and both ends of its row, and names its reward
   await expectOpen(page, FINISHED, 'the right end')
 })
 
-/** How many of the bar's columns hold a pixel with color, not the grey of the track. */
-async function coloredColumns(picture: string): Promise<number> {
-  const { data, info } = await sharp(Buffer.from(picture.split(',')[1], 'base64'))
-    .removeAlpha()
-    .raw()
-    .toBuffer({ resolveWithObject: true })
-  const columns = new Set<number>()
-  for (let i = 0; i < data.length; i += 3) {
-    const channels = [...data.subarray(i, i + 3)]
-    // The track has no color and the row behind it a faint blue, 24 apart.
-    if (Math.max(...channels) - Math.min(...channels) > 60) columns.add((i / 3) % info.width)
-  }
-  return columns.size
-}
-
 test('the bar of a quest at 0 percent is empty', async ({ page }) => {
   await openQuestsPage(page, { active: [NOT_STARTED, TWO_OF_FIVE] })
   const boxes = await menuBoxes(page)
-  const barOf = (id: string): Area & { text: string } => {
-    const { left, top } = boxes.find(({ text }) => text === quest(id).name)!
+  const colorAt = await readFrame(page)
+  const coloredWidth = (id: string): number => {
+    const name = boxes.find(({ text }) => text === quest(id).name)!
+    const left = Math.round(name.left)
+    const top = Math.round(name.top)
     // The bar is 380 wide and 6 high, 35 below the top of the name, with 2 more on each side here.
-    return { text: id, left: left - 2, right: left + 382, top: top + 33, bottom: top + 43 }
+    const bar = { left: left - 2, right: left + 382, top: top + 33, bottom: top + 43 }
+    // The track has no color and the row behind it a faint blue, 24 apart.
+    const colored = edgesOf(colorAt, bar, (color) => Math.max(...color) - Math.min(...color) > 60)
+    // With no color at all, the right edge comes out left of the left one.
+    return Math.max(0, colored.right - colored.left)
   }
-  const pictures = await pictureBoxes(page, [
-    barOf(NOT_STARTED.questId),
-    barOf(TWO_OF_FIVE.questId),
-  ])
-  expect(await coloredColumns(pictures[NOT_STARTED.questId])).toBe(0)
-  // Two fifths of 380, so the count above does read the bar.
-  expect(Math.abs((await coloredColumns(pictures[TWO_OF_FIVE.questId])) - 152)).toBeLessThan(3)
+  expect(coloredWidth(NOT_STARTED.questId)).toBe(0)
+  // Two fifths of 380, so the width above does read the bar.
+  expect(Math.abs(coloredWidth(TWO_OF_FIVE.questId) - 152)).toBeLessThan(3)
 })
