@@ -113,8 +113,10 @@ test('the save after a won fight goes to the slot the player loaded', async ({ p
 test('the save after getting away goes to the slot the player loaded', async ({ page }) => {
   const before = await playFromSlotTwo(page)
   await startFight(page)
-  // The roll for getting away is made during the click.
-  await withRolls(page, [0, 0.01], () => clickBattleCommand(page, 'flee'))
+  // Robin is faster than a Pebblit, so a roll under a half always gets away. The range is wide because
+  // Phaser also names the texts it redraws here at random: rolls near one value give two texts the same
+  // name, and removing one stops the game.
+  await withRolls(page, [0, 0.5], () => clickBattleCommand(page, 'flee'))
   await waitForScene(page, 'WorldScene')
   await page.keyboard.press('Control+KeyS')
 
