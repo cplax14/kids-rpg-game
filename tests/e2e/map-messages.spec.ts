@@ -164,14 +164,18 @@ async function readWindow(
 
       const countHidden = (text: any, screen: Uint8Array): number => {
         const { width, height } = game.canvas
-        const { left, top } = boxOf(text)
-        const letters = text.context.getImageData(0, 0, text.canvas.width, text.canvas.height)
+        const { canvas, context } = text
+        const box = boxOf(text)
+        // The canvas can hold room around the text
+        const left = Math.round((box.left + box.right - canvas.width) / 2)
+        const top = Math.round((box.top + box.bottom - canvas.height) / 2)
+        const letters = context.getImageData(0, 0, canvas.width, canvas.height)
         const hiddenAt = (moveX: number, moveY: number): number => {
           let hidden = 0
           for (let i = 0; i < letters.data.length; i += 4) {
             if (letters.data[i + 3] < 255) continue
-            const x = Math.round(left) + moveX + ((i / 4) % letters.width)
-            const y = Math.round(top) + moveY + Math.floor(i / 4 / letters.width)
+            const x = left + moveX + ((i / 4) % letters.width)
+            const y = top + moveY + Math.floor(i / 4 / letters.width)
             // The screen is read from the bottom up
             const at = ((height - 1 - y) * width + x) * 4
             const isShown = [0, 1, 2].every(
