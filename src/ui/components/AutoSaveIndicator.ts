@@ -1,15 +1,21 @@
 /**
  * AutoSaveIndicator - Visual feedback when the game auto-saves
  *
- * Shows a brief "Saved!" message with a floppy disk icon in the corner.
+ * Shows a brief "Saved!" message with a floppy disk icon at the bottom middle of the window.
  * Appears briefly (2 seconds) then fades out.
  * Child-friendly design with clear, simple text.
  */
 
 import Phaser from 'phaser'
-import { COLORS, DEPTH, GAME_WIDTH, TEXT_STYLES } from '../../config'
+import { COLORS, DEPTH, TEXT_STYLES } from '../../config'
 
-const INDICATOR_PADDING = 20
+export const BADGE_WIDTH = 120
+export const BADGE_HEIGHT = 40
+/**
+ * Its top edge, in window pixels. That is under the box of the tip a first save opens, above the
+ * map's reward messages, and between a phone's touch buttons.
+ */
+const WINDOW_TOP = 474
 const DISPLAY_DURATION_MS = 2000
 const FADE_DURATION_MS = 500
 
@@ -28,17 +34,17 @@ export class AutoSaveIndicator {
   private createContainer(): Phaser.GameObjects.Container {
     const container = this.scene.add.container(0, 0)
     container.setScrollFactor(0)
-    container.setDepth(DEPTH.UI + 10)
+    // Above the tip a first save opens, whose dark sheet hides the badge
+    container.setDepth(DEPTH.OVERLAY + 60)
 
-    // Calculate position (top-right corner of visible area)
     this.updatePosition(container)
 
     // Background panel
     const bg = this.scene.add.graphics()
     bg.fillStyle(COLORS.DARK_BG, 0.9)
-    bg.fillRoundedRect(0, 0, 120, 40, 8)
+    bg.fillRoundedRect(0, 0, BADGE_WIDTH, BADGE_HEIGHT, 8)
     bg.lineStyle(2, COLORS.SUCCESS, 0.8)
-    bg.strokeRoundedRect(0, 0, 120, 40, 8)
+    bg.strokeRoundedRect(0, 0, BADGE_WIDTH, BADGE_HEIGHT, 8)
     container.add(bg)
 
     // Floppy disk emoji (save icon)
@@ -59,23 +65,10 @@ export class AutoSaveIndicator {
     return container
   }
 
-  /**
-   * Update container position based on camera zoom.
-   */
   private updatePosition(container: Phaser.GameObjects.Container): void {
-    const camera = this.scene.cameras.main
-    const zoom = camera.zoom
-
-    // Calculate visible area within canvas coordinates
-    const canvasWidth = this.scene.scale.width
-    const visibleWidth = canvasWidth / zoom
-    const offsetX = (canvasWidth - visibleWidth) / 2
-
-    // Position in top-right of the VISIBLE area
-    const x = offsetX + visibleWidth - 120 - INDICATOR_PADDING
-    const y = INDICATOR_PADDING
-
-    container.setPosition(x, y)
+    // The camera zooms around its middle
+    const { centerX, centerY, zoom } = this.scene.cameras.main
+    container.setPosition(centerX - BADGE_WIDTH / 2, centerY + (WINDOW_TOP - centerY) / zoom)
   }
 
   /**
@@ -87,6 +80,8 @@ export class AutoSaveIndicator {
       this.hideTimer.remove()
       this.hideTimer = null
     }
+    // A fade still running from the last save would hide this one
+    this.scene.tweens.killTweensOf(this.container)
 
     // Reset state
     this.container.setAlpha(0)
