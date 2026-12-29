@@ -103,7 +103,7 @@ load('tileset-bushes', 'Bushes.PNG', 32, 32); // frames 9-11
 load('tileset-rocks', 'Rocks.PNG', 32, 32); // frames 8-11 and 20-23
 load('tileset-rocks-large', 'Rocks.PNG', 64, 64); // frames 0-1
 load('tileset-stumps', 'Tree Stumps and Logs.png', 64, 64); // frames 0-1
-load('tileset-ruins', 'Ruins.PNG', 32, 32);
+load('tileset-ruins', 'Ruins.PNG', 32, 32); // frames 24, 25, 36 and 37
 
 // For Tiled map editor integration
 // Export as embedded tileset or reference external PNG

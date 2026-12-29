@@ -82,6 +82,9 @@ export class QuestTrackerHUD {
       ...TEXT_STYLES.SMALL,
       fontSize: '11px',
       color: '#888888',
+      // Crystal Caves' brick wall has nearly the letters' own gray
+      stroke: '#000000',
+      strokeThickness: 2,
     })
     this.emptyStateText.setAlpha(0.7)
     this.container.add(this.emptyStateText)
