@@ -223,7 +223,7 @@ export class VirtualDPad {
     const dx = xPercent - this.dpadScreenXPercent
     const dy = yPercent - this.dpadScreenYPercent
 
-    // Convert percentage offset to approximate pixel offset for dead zone comparison
+    // Convert percentage offset to the game's own units, which the dead zone is in
     const { width, height } = this.scene.scale
     const pxOffsetX = dx * width
     const pxOffsetY = dy * height
