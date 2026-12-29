@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { COLORS, TEXT_STYLES, DEPTH } from '../../config'
+import { COLORS, TEXT_STYLES, DEPTH, SYNC_CONFIG } from '../../config'
 import type { ConflictInfo, ConflictResolution } from '../../models/auth-types'
 import { formatPlayTime, formatTimestamp } from '../../systems/SaveSystem'
 import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
@@ -133,12 +133,12 @@ export class ConflictResolutionPanel {
     dateText.setOrigin(1, 0)
     this.container.add(dateText)
 
-    // Newer/Older indicator
+    // Newer/Older indicator, for saves too far apart for a slow clock to have swapped them
     const localTime = new Date(this.conflict.localTimestamp).getTime()
     const cloudTime = new Date(this.conflict.cloudTimestamp).getTime()
     const isNewer = isLocal ? localTime > cloudTime : cloudTime > localTime
 
-    if (isNewer) {
+    if (isNewer && this.conflict.timeDifferenceMs > SYNC_CONFIG.conflictThresholdMs) {
       const newerBadge = this.scene.add.text(x + boxWidth - 10, y + 12, 'NEWER', {
         fontFamily: 'Arial',
         fontSize: '10px',
