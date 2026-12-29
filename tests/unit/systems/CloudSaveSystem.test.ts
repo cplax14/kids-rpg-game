@@ -44,15 +44,9 @@ vi.mock('../../../src/systems/AuthSystem', () => ({
   })),
 }))
 
-vi.mock('../../../src/config', () => ({
+vi.mock('../../../src/config', async (original) => ({
+  ...(await original<typeof import('../../../src/config')>()),
   CLOUD_SAVE_ENABLED: true,
-  SAVE_SLOTS: 3,
-  SYNC_CONFIG: {
-    conflictThresholdMs: 5 * 60 * 1000,
-    autoSyncOnAreaChange: true,
-    retryAttempts: 3,
-    retryDelayMs: 1000,
-  },
 }))
 
 vi.mock('../../../src/utils/logger', () => ({
@@ -162,16 +156,18 @@ describe('CloudSaveSystem', () => {
     Object.keys(mockStorage).forEach((key) => delete mockStorage[key])
   })
 
+  // Intent: a sync never puts the cloud's older save over the save here. It asks about two saves unless
+  // the one here was made after the cloud's by a few minutes.
   describe('detectConflict', () => {
-    it('should return null when timestamps are close', () => {
+    it('should return null when the save here is a few minutes newer', () => {
       const localSave = {
         ...mockSaveGame,
-        timestamp: '2024-06-15T10:00:00.000Z',
+        timestamp: '2024-06-15T10:02:00.000Z',
       }
 
       const cloudInfo: CloudSaveInfo = {
         ...mockCloudSaveInfo,
-        updatedAt: '2024-06-15T10:02:00.000Z', // 2 minutes difference
+        savedAt: '2024-06-15T10:00:00.000Z',
       }
 
       const conflict = detectConflict(localSave, cloudInfo)
@@ -187,7 +183,7 @@ describe('CloudSaveSystem', () => {
 
       const cloudInfo: CloudSaveInfo = {
         ...mockCloudSaveInfo,
-        updatedAt: '2024-06-15T10:10:00.000Z', // 10 minutes difference (> 5 min threshold)
+        savedAt: '2024-06-15T10:10:00.000Z', // 10 minutes difference (> 5 min threshold)
       }
 
       const conflict = detectConflict(localSave, cloudInfo)
@@ -206,7 +202,7 @@ describe('CloudSaveSystem', () => {
 
       const cloudInfo: CloudSaveInfo = {
         ...mockCloudSaveInfo,
-        updatedAt: '2024-06-15T10:30:00.000Z', // 30 minutes difference
+        savedAt: '2024-06-15T10:30:00.000Z', // 30 minutes difference
       }
 
       const conflict = detectConflict(localSave, cloudInfo)
@@ -224,7 +220,7 @@ describe('CloudSaveSystem', () => {
 
       const cloudInfo: CloudSaveInfo = {
         ...mockCloudSaveInfo,
-        updatedAt: '2024-06-15T11:00:00.000Z',
+        savedAt: '2024-06-15T11:00:00.000Z',
         playTime: 7200,
       }
 
@@ -236,11 +232,11 @@ describe('CloudSaveSystem', () => {
     })
   })
 
-  // Intent: Confirm on the Save page removes that save. A sync under way brought the deleted save back,
-  // and wrote over a save made beside it.
-  describe('a slot changed while the cloud is slow', () => {
+  describe('a slot and its copy in the cloud', () => {
     type Row = { save_data: SaveGame; updated_at: string; player_name: string }
     let row: Row | undefined
+    /** What a read of the cloud's copy answers in place of the truth. */
+    let misread: unknown
     let held: { kind: string; answer: Promise<void> } | undefined
 
     /**
@@ -284,21 +280,31 @@ describe('CloudSaveSystem', () => {
 
     beforeEach(() => {
       row = undefined
+      misread = undefined
       held = undefined
       mockFrom.mockReturnValue({
         select: (columns: string) =>
-          request(columns, () =>
-            row ? { data: row, error: null } : { data: null, error: { code: 'PGRST116' } },
+          request(columns, () => {
+            if (misread) return misread
+            return row ? { data: row, error: null } : { data: null, error: { code: 'PGRST116' } }
+          }),
+        upsert: (next: Row) => request('upload', () => ((row = next), { error: null }), true),
+        insert: (next: Row) =>
+          request(
+            'upload',
+            () => (row ? { error: { code: '23505' } } : ((row = next), { error: null })),
+            true,
           ),
-        upsert: (next: Row) => request('upsert', () => ((row = next), { error: null }), true),
         delete: () => request('delete', () => ((row = undefined), { error: null }), true),
       })
     })
 
+    // Intent: Confirm on the Save page removes that save. A sync under way brought the deleted save back,
+    // and wrote over a save made beside it.
     it.each([
       ['looks for the cloud copy', '*', undefined],
-      ['uploads the save', 'upsert', undefined],
-      ['downloads a newer copy', 'save_data', savedAt('10:02:00.000')],
+      ['uploads the save', 'upload', undefined],
+      ['uploads it over an older copy', 'upload', savedAt('09:58:00.000')],
     ])('stays deleted when its sync %s', async (_, kind, cloudSave) => {
       saveGame(0, savedAt('10:00:00.000'))
       row = cloudSave && cloudRow(cloudSave)
@@ -326,7 +332,6 @@ describe('CloudSaveSystem', () => {
 
     it('keeps a save made while its sync downloads an older one', async () => {
       const played = savedAt('10:04:00.000')
-      saveGame(0, savedAt('10:00:00.000'))
       row = cloudRow(savedAt('10:02:00.000'))
       const release = holdBack('save_data')
       const syncing = syncSlot(0)
@@ -345,6 +350,43 @@ describe('CloudSaveSystem', () => {
       saveGame(0, save)
       row = { ...cloudRow(save), updated_at: '2024-06-15T11:00:00.000Z' }
       expect(await syncSlot(0)).toEqual({ success: true, action: 'skipped' })
+    })
+
+    // Intent: a sync that cannot read the cloud's copy leaves both saves as they are and fails. It took
+    // each of these answers as an empty slot, and uploaded over a newer save from another computer.
+    it.each([
+      ['the cloud is unavailable', { message: 'Service unavailable' }],
+      ['the connection is cut', { message: 'TypeError: Failed to fetch', code: '' }],
+      ['the answer is empty', null],
+      ['the read went out signed out and found nothing', { code: 'PGRST116' }],
+    ])('leaves both saves when %s', async (_, error) => {
+      const [here, newer] = [savedAt('10:00:00.000'), savedAt('12:00:00.000')]
+      saveGame(0, here)
+      row = cloudRow(newer)
+      misread = { data: null, error }
+      expect(await syncSlot(0)).toMatchObject({ success: false, action: 'error' })
+      expect([loadSaveGame(0), row.save_data]).toEqual([here, newer])
+    })
+
+    // Intent: when the save here was made after the cloud's, a sync never replaces it with that older
+    // one, even when the older one reached the cloud late or this computer's clock is behind.
+    it('uploads the save here when an older one reached the cloud after it was made', async () => {
+      const here = savedAt('10:04:00.000')
+      saveGame(0, here)
+      row = { ...cloudRow(savedAt('10:00:00.000')), updated_at: '2024-06-15T10:06:00.000Z' }
+      expect(await syncSlot(0)).toEqual({ success: true, action: 'uploaded' })
+      expect([loadSaveGame(0), row.save_data]).toEqual([here, here])
+    })
+
+    it('asks when the save here looks a little older, as with a clock that is behind', async () => {
+      const [here, other] = [savedAt('09:58:00.000'), savedAt('10:00:00.000')]
+      saveGame(0, here)
+      row = { ...cloudRow(other), updated_at: '2024-06-15T10:01:00.000Z' }
+      expect(await syncSlot(0)).toMatchObject({
+        action: 'conflict',
+        conflictInfo: { localTimestamp: here.timestamp, cloudTimestamp: other.timestamp },
+      })
+      expect([loadSaveGame(0), row.save_data]).toEqual([here, other])
     })
   })
 })

@@ -108,7 +108,7 @@ export const SUPABASE_CONFIG = {
 } as const
 
 export const SYNC_CONFIG = {
-  conflictThresholdMs: 5 * 60 * 1000, // 5 minutes - prompt user if difference exceeds this
+  conflictThresholdMs: 5 * 60 * 1000, // two devices' clocks can differ by this much
   autoSyncOnAreaChange: true,
   retryAttempts: 3,
   retryDelayMs: 1000,

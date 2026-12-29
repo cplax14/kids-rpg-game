@@ -132,12 +132,13 @@ test('keeps a press on an open question from the empty slots under it', async ({
 })
 
 /**
- * Signs in to a stand-in cloud, which holds back its answers about some slots until released, and
- * refuses every upload to the slots in `refused`.
+ * Signs in to a stand-in cloud, which holds back its answers about some slots until released. It
+ * refuses every upload to the slots in `refused`, and every read of those in `unreadable`.
  */
 async function signInToCloud(page: Page, heldSlots: number[] = []) {
   const cloud = new Map<number, unknown>()
   const refused = new Set<number>()
+  const unreadable = new Set<number>()
   let release = () => {}
   const released = new Promise<void>((resolve) => (release = resolve))
   await signIn(page, async (route: Route) => {
@@ -147,7 +148,7 @@ async function signInToCloud(page: Page, heldSlots: number[] = []) {
     const filter = new URL(request.url()).searchParams.get('slot_number')
     const slot = row ? row.slot_number : Number(filter?.replace('eq.', ''))
     if (heldSlots.includes(slot)) await released
-    if (method === 'POST' && refused.has(slot)) {
+    if ((method === 'POST' && refused.has(slot)) || (method === 'GET' && unreadable.has(slot))) {
       return route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
     }
     if (method === 'POST') cloud.set(slot, row)
@@ -159,7 +160,7 @@ async function signInToCloud(page: Page, heldSlots: number[] = []) {
     }
     return route.fulfill({ status: 204 })
   })
-  return { cloud, refused, release }
+  return { cloud, refused, unreadable, release }
 }
 
 const slotsIn = (cloud: Map<number, unknown>): number[] => [...cloud.keys()].sort()
@@ -234,23 +235,60 @@ test('marks each save in its row by how its own cloud copy fares', async ({ page
   await expectMarks(page, ['Synced', 'Sync failed', null])
 })
 
-test('marks the saves on the Load page', async ({ page }) => {
-  const { refused } = await signInToCloud(page)
-  refused.add(0)
+/** Opens the title screen's Load page with one save, the signed-in player's in slot 1. */
+async function openLoadPage(page: Page): Promise<string> {
   const stored = JSON.parse(readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'))
+  const save: string = stored['kids-rpg:save-slot-0']
   await page.addInitScript(
     (save) => localStorage.setItem('kids-rpg:save-slot-player-0', save),
-    stored['kids-rpg:save-slot-0'],
+    save,
   )
   await page.goto('/')
   await waitForScene(page, 'TitleScene')
+  await pressContinue(page)
+  return save
+}
+
+async function pressContinue(page: Page): Promise<void> {
   await expectShown(page, 'Continue', 'TitleScene')
   await clickText(page, 'Continue', 'TitleScene')
+}
+
+test('marks the saves on the Load page', async ({ page }) => {
+  const { refused } = await signInToCloud(page)
+  refused.add(0)
+  await openLoadPage(page)
   await expectMarks(page, ['Sync failed', null, null], 'TitleScene')
 
   refused.clear()
   await clickText(page, 'Cancel', 'TitleScene')
-  await expectShown(page, 'Continue', 'TitleScene')
-  await clickText(page, 'Continue', 'TitleScene')
+  await pressContinue(page)
   await expectMarks(page, ['Synced', null, null], 'TitleScene')
+})
+
+// Intent: when a sync cannot read the cloud's copy of a slot, both saves stay as they are and the slot's
+// mark reads Sync failed. When it cannot tell which save was made last, it asks and does not guess.
+test('keeps both saves when the cloud cannot be read, and asks once it can', async ({ page }) => {
+  const { cloud, unreadable } = await signInToCloud(page)
+  const other = {
+    slot_number: 0,
+    player_name: 'Robin',
+    play_time: 60,
+    // Two minutes after the save here, by the clock of the computer it was made on
+    save_data: { timestamp: '2026-12-27T17:46:17.804Z' },
+  }
+  cloud.set(0, other)
+  unreadable.add(0)
+  const here = await openLoadPage(page)
+  await expectMarks(page, ['Sync failed', null, null], 'TitleScene')
+  expect([await storedSaves(page), cloud.get(0)]).toEqual([[here, null, null], other])
+
+  unreadable.clear()
+  await clickText(page, 'Cancel', 'TitleScene')
+  await pressContinue(page)
+  await expectMarks(page, ['Not synced', null, null], 'TitleScene')
+  await clickText(page, 'Hero - Lv.1', 'TitleScene')
+  await expectShown(page, 'Save Conflict', 'TitleScene')
+  expect(await shownTexts(page, 'TitleScene')).not.toContain('NEWER')
+  expect([await storedSaves(page), cloud.get(0)]).toEqual([[here, null, null], other])
 })
