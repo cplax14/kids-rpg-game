@@ -19,6 +19,8 @@ const ATTACK = { x: 97, y: 498 }
 const DEFEND = { x: 97, y: 618 }
 const RIGHT_SPIKES = { x: 626, y: 280 }
 const CLAW = { x: 565, y: 270 }
+const POWER_UPS_BUTTON = { x: 165, y: 690 }
+const FIRE_IN_TRAY = { x: 376, y: 505 }
 
 /** A fifth of the health Dark Dragon has. */
 const SPIKES_CRASH = 220
@@ -247,4 +249,48 @@ test('one hit on the giant claw stops it', async ({ page }) => {
   expect(after.messages).toContain(`${fight.actor} hit the GIANT CLAW and stopped it!`)
   expect(after.dragonHealth).toBe(fight.dragonHealth)
   expect(after.health).toEqual(fight.health)
+})
+
+// Intent: a power-up strike can take the spikes or the claw as its target wherever an ordinary
+// attack can. Source: the ask to settle how power-ups and Dark Dragon's tips work together.
+test('a Fire power-up aimed at the spikes crashes them and leaves the bag', async ({ page }) => {
+  await startFight(page)
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scene = (window as any).game.scene.getScene('BattleScene')
+    const { GameStateManager } = window.__TEST_EXPORTS__!
+    const state = GameStateManager.getGameState(scene)
+    const item = scene.cache.json
+      .get('items-data')
+      .find((i: { itemId: string }) => i.itemId === 'power-up-fire')
+    GameStateManager.setGameState(scene, {
+      ...state,
+      inventory: { ...state.inventory, items: [{ item, quantity: 1 }] },
+    })
+  })
+  await skipTo(page, 2)
+  let fight = await waitForWarning(page, 'SPIKES')
+  // Only a pet has the Power-ups button.
+  while (fight.actor === 'Hero') {
+    await takeTurn(page, () => clickCanvas(page, DEFEND.x, DEFEND.y))
+    fight = await waitForWarning(page, 'SPIKES')
+  }
+
+  await takeTurn(page, async () => {
+    await clickCanvas(page, POWER_UPS_BUTTON.x, POWER_UPS_BUTTON.y)
+    await clickCanvas(page, FIRE_IN_TRAY.x, FIRE_IN_TRAY.y)
+    await clickCanvas(page, RIGHT_SPIKES.x, RIGHT_SPIKES.y)
+  })
+  const after = await read(page)
+
+  expect(after.dragonHealth).toBe(fight.dragonHealth - SPIKES_CRASH)
+  expect(after.messages).toContain(
+    `The SPIKES crashed and bounced back! Dark Dragon lost ${SPIKES_CRASH} HP!`,
+  )
+  const bag = await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game } = window as any
+    return window.__TEST_EXPORTS__!.GameStateManager.getGameState(game).inventory.items
+  })
+  expect(bag).toEqual([])
 })

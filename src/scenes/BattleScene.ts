@@ -1241,7 +1241,8 @@ export class BattleScene extends Phaser.Scene {
 
     const enemies = this.battle.enemySquad.filter((e) => e.stats.currentHp > 0)
     const needsTarget = powerUpNeedsTarget(actor, used.id)
-    if (needsTarget && !targetId && enemies.length > 1) {
+    const canChoose = enemies.length > 1 || this.getHazardTargets(actor, null).length > 0
+    if (needsTarget && !targetId && canChoose) {
       this.enterTargetingPhase('power_up', itemId, actor)
       return
     }
@@ -1689,6 +1690,13 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private executeActionAndAnimate(action: BattleAction): void {
+    // Before the spikes and claw branch off, so that a power-up used on them leaves the bag too
+    if (action.type === 'power_up' && action.itemId) {
+      const state = getGameState(this)
+      const inventory = useItem(state.inventory, action.itemId)
+      if (inventory) setGameState(this, updateInventory(state, inventory))
+    }
+
     if (this.dragonFight && hazardsOf(this.dragonFight).some((h) => h.combatantId === action.targetId)) {
       this.strikeDragonHazard(action)
       return
@@ -1698,12 +1706,6 @@ export class BattleScene extends Phaser.Scene {
     // player can capture their first monster (never applies to bosses)
     const enemyMinHp = getFirstCaptureEnemyMinHp(getGameState(this), this.isBossBattle)
     const options: ActionOptions | undefined = enemyMinHp ? { enemyMinHp } : undefined
-
-    if (action.type === 'power_up' && action.itemId) {
-      const state = getGameState(this)
-      const inventory = useItem(state.inventory, action.itemId)
-      if (inventory) setGameState(this, updateInventory(state, inventory))
-    }
 
     const result = executeAction(this.battle, action, options)
     this.battle = result.battle
