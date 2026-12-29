@@ -4,10 +4,9 @@ import {
   buttonOf,
   clickMiddle,
   clickText,
-  contrastIn,
+  contrasts,
   menuBoxes,
   openMenuWith,
-  pictureBoxes,
   sceneBoxes,
   startNewGame,
   waitForScene,
@@ -50,17 +49,6 @@ const rowNames = (texts: Box[]): Box[] =>
           )
           .sort((a, b) => b.right - a.right)[0],
     )
-
-/** The contrast inside each box, read from one frame the game drew. */
-async function contrasts(page: Page, boxes: Box[]): Promise<number[]> {
-  const pictures = await pictureBoxes(
-    page,
-    boxes.map((box, index) => ({ ...box, text: String(index) })),
-  )
-  return Promise.all(
-    boxes.map((_, index) => contrastIn(Buffer.from(pictures[index].split(',')[1], 'base64'))),
-  )
-}
 
 /**
  * The rows drawn lit, and the rows whose name the details panel repeats. The game answers the pointer

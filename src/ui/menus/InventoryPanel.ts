@@ -36,6 +36,10 @@ const CATEGORY_LABELS: Record<ItemCategory, string> = {
   key_item: 'Key Item',
 }
 
+// White, as on the other badges, reads at only 2 to 1 on the key items' yellow.
+const badgeTextColor = (category: ItemCategory): string =>
+  category === 'key_item' ? '#1a1a2e' : '#ffffff'
+
 export class InventoryPanel {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
@@ -244,7 +248,7 @@ export class InventoryPanel {
       const categoryText = this.scene.add.text(29, 6, categoryShort, {
         ...TEXT_STYLES.SMALL,
         fontSize: '9px',
-        color: '#ffffff',
+        color: badgeTextColor(slot.item.category),
         fontStyle: 'bold',
       })
       categoryText.setOrigin(0.5, 0)
@@ -367,7 +371,7 @@ export class InventoryPanel {
     const categoryText = this.scene.add.text(60, 27, categoryLabel, {
       ...TEXT_STYLES.SMALL,
       fontSize: '12px',
-      color: '#ffffff',
+      color: badgeTextColor(slot.item.category),
       fontStyle: 'bold',
     })
     categoryText.setOrigin(0.5)

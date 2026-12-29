@@ -746,6 +746,17 @@ export async function contrastIn(picture: Buffer): Promise<number> {
   )
 }
 
+/** The contrast inside each box, read from one frame the game drew. */
+export async function contrasts(page: Page, boxes: ReadonlyArray<Box>): Promise<number[]> {
+  const pictures = await pictureBoxes(
+    page,
+    boxes.map((box, index) => ({ ...box, text: String(index) })),
+  )
+  return Promise.all(
+    boxes.map((_, index) => contrastIn(Buffer.from(pictures[index].split(',')[1], 'base64'))),
+  )
+}
+
 /** Every text in the open battle list, attacks, items or capsules, or nothing while it is closed. */
 export async function battleListTexts(page: Page): Promise<Box[]> {
   return page.evaluate(() => {
