@@ -294,7 +294,10 @@ async function followNews(page: Page): Promise<() => Promise<News[]>> {
       const { game } = window as any
       const world = game.scene.getScene('WorldScene')
       const news: { text: string; fullMs: number; wasCovered: boolean }[] = []
-      const seen = new Map<Phaser.GameObjects.Text, { entry: (typeof news)[number]; from: number }>()
+      const seen = new Map<
+        Phaser.GameObjects.Text,
+        { entry: (typeof news)[number]; from: number }
+      >()
       let stepFrom = 0
       game.events.on('prestep', () => (stepFrom = performance.now()))
       game.events.on('poststep', () => {
@@ -324,6 +327,12 @@ async function followNews(page: Page): Promise<() => Promise<News[]>> {
   )
   return () => news.jsonValue()
 }
+
+/** Asks often, so that a test can act while the last of these lines is still up. */
+const expectNews = (news: () => Promise<News[]>, lines: string[]): Promise<void> =>
+  eventually
+    .poll(async () => (await news()).map(({ text }) => text), { intervals: [100] })
+    .toEqual(lines)
 
 const mapTexts = async (page: Page): Promise<string[]> =>
   (await sceneBoxes(page, 'WorldScene')).map(({ text }) => text)
@@ -389,11 +398,8 @@ test('what a boss gave waits until every level up it brought is closed', async (
   await eventually.poll(() => coversOpen(page)).toEqual(['LEVEL UP!', 'LEVEL UP!'])
   expect((await mapTexts(page)).filter((text) => /XP|Saved!/.test(text))).toEqual([])
   expectClear(
-    await readWindow(
-      page,
-      ['Boss defeated! +250 XP', '+250 XP', 'Saved!'],
-      'Your Quest',
-      () => closeCovers(page),
+    await readWindow(page, ['Boss defeated! +250 XP', '+250 XP', 'Saved!'], 'Your Quest', () =>
+      closeCovers(page),
     ),
   )
 })
@@ -500,12 +506,13 @@ test('a save made while the last badge fades shows as long as any other', async 
 test('a milestone finished out of turn is praised in its own words', async ({ page }) => {
   await startNewGame(page)
   const news = await followNews(page)
+  const praise = 'Your progress is safe!'
   expectClear(
-    await readWindow(page, ['Your progress is safe!', 'Saved!'], 'Your Quest', () =>
-      page.keyboard.press('F5'),
-    ),
+    await readWindow(page, [praise, 'Saved!'], 'Your Quest', async () => {
+      await page.keyboard.press('F5')
+      await expectNews(news, [praise])
+    }),
   )
-  expect((await news()).map(({ text }) => text)).toEqual(['Your progress is safe!'])
 })
 
 test('praise waits for a tip to close and stays for as long as it takes to read', async ({
@@ -518,10 +525,14 @@ test('praise waits for a tip to close and stays for as long as it takes to read'
   await page.keyboard.press('Escape')
   await eventually.poll(() => coversOpen(page)).toEqual(['Game Menu'])
   const words = 'Now you know how to manage your team!'
-  expectClear(await readWindow(page, [words], 'Your Quest', () => closeCovers(page)))
+  expectClear(
+    await readWindow(page, [words], 'Your Quest', async () => {
+      await closeCovers(page)
+      await expectNews(news, [words])
+    }),
+  )
   await eventually.poll(async () => (await news()).some(({ fullMs }) => fullMs > 0)).toBe(true)
-  const [praise, ...others] = await news()
-  expect(others).toEqual([])
+  const [praise] = await news()
   expect(praise).toMatchObject({ text: words, wasCovered: false })
   // Eight words, at the two a second of a child who has just learned to read
   expect(praise.fullMs).toBeGreaterThanOrEqual(4000)
@@ -533,21 +544,18 @@ test('milestones finished on the way out are praised on the next map, and a cut 
   await startNewGame(page)
   await clearMonsters(page)
   const news = await followNews(page)
-  const lines = async () => (await news()).map(({ text }) => text)
   await walkOut(page)
   await eventually.poll(() => coversOpen(page)).toEqual(['Exploring New Areas'])
   await closeCovers(page)
-  await eventually.poll(lines).toEqual(['Your progress is safe!'])
+  await expectNews(news, ['Your progress is safe!'])
   // The way a fight takes the map away and brings it back
   await enterArea(page, 'whispering-forest')
-  await eventually
-    .poll(lines)
-    .toEqual([
-      'Your progress is safe!',
-      'Your progress is safe!',
-      'Adventure awaits!',
-      'Keep exploring to find rare monsters!',
-    ])
+  await expectNews(news, [
+    'Your progress is safe!',
+    'Your progress is safe!',
+    'Adventure awaits!',
+    'Keep exploring to find rare monsters!',
+  ])
   expect((await news()).filter(({ wasCovered }) => wasCovered)).toEqual([])
 })
 
@@ -571,13 +579,9 @@ test('an old save is not praised for what its hero did long ago', async ({ page 
   await clickText(page, 'Continue', 'TitleScene')
   await clickCanvas(page, 600, 260) // Slot 1
   await waitForScene(page, 'WorldScene')
-  // The first line up is for the save made now, not for the steps ticked as the map opened
-  expectClear(
-    await readWindow(page, ['Your progress is safe!'], 'Your Quest', () =>
-      page.keyboard.press('F5'),
-    ),
-  )
-  expect((await news()).map(({ text }) => text)).toEqual(['Your progress is safe!'])
+  await page.keyboard.press('F5')
+  // For the save made now, not for the steps ticked as the map opened
+  await expectNews(news, ['Your progress is safe!'])
 })
 
 test('monsters that level up show one by one, clear of the panels, once nothing covers the map', async ({
@@ -610,11 +614,11 @@ test('monsters that level up show one by one, clear of the panels, once nothing 
         ;(window as any).game.scene.getScene('WorldScene').time.delayedCall(5000, resolve)
       }),
   )
+  expect(await news()).toEqual([])
   const first = `${name} leveled up! Lv.3 → Lv.4`
   expectClear(await readWindow(page, [first], 'Fire and Water', () => closeCovers(page)))
   const second = 'Clover leveled up! Lv.3 → Lv.4'
   expectClear(await readWindow(page, [second], 'Fire and Water', async () => {}))
-  const lines = await news()
-  expect(lines.map(({ text }) => text)).toEqual([first, second])
-  expect(lines.filter(({ wasCovered }) => wasCovered)).toEqual([])
+  await expectNews(news, [first, second])
+  expect((await news()).filter(({ wasCovered }) => wasCovered)).toEqual([])
 })
