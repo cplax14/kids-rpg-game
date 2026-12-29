@@ -367,9 +367,9 @@ describe('CloudSaveSystem', () => {
     it('keeps a save made while its sync downloads another, and asks about the two', async () => {
       const [other, played] = [savedAt('10:02:00.000'), savedAt('10:04:00.000')]
       row = cloudRow(other)
-      const release = holdBack('save_data')
+      const release = holdBack('*')
       const syncing = syncSlot(0)
-      await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(1))
       const uploading = play(played)
       release()
       await syncing
@@ -486,18 +486,28 @@ describe('CloudSaveSystem', () => {
         expect(row.save_data).toEqual(last)
       })
 
-      it('keeps it once the player picks it, also from a sync already under way', async () => {
-        row = cloudRow(other)
-        const question = await askedAbout(here)
-        mockFrom.mockClear()
-        const release = holdBack('*')
-        const syncing = syncSlot(0)
-        await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(1))
-        const picking = resolveConflict(question, 'use_cloud')
-        release()
-        await Promise.all([syncing, picking])
-        expect([loadSaveGame(0), row.save_data]).toEqual([other, other])
-      })
+      // While a pick waits, the menu can close, and the old game would go on to save over it
+      it.each<[string, () => Promise<unknown>]>([
+        ['a sync', () => syncSlot(0)],
+        ['another save', () => play(savedAt('11:03:00.000'))],
+      ])(
+        'keeps it from the moment the player picks it, also with %s under way',
+        async (_, work) => {
+          row = cloudRow(other)
+          const question = await askedAbout(here)
+          mockFrom.mockClear()
+          const release = holdBack('*')
+          const working = work()
+          await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(1))
+          const picking = resolveConflict(question, 'use_cloud')
+          // Whatever does not wait for the cloud is done before the next timer
+          await new Promise((resolve) => setTimeout(resolve))
+          const atOnce = loadSaveGame(0)
+          release()
+          await Promise.all([working, picking])
+          expect([atOnce, loadSaveGame(0), row.save_data]).toEqual([other, other, other])
+        },
+      )
     })
 
     // Intent: a player is asked only about a save this computer never had. Asked about their own save, or

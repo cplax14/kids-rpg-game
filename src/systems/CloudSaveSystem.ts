@@ -27,9 +27,8 @@ function rowToCloudSaveInfo(row: CloudSaveRow): CloudSaveInfo {
   }
 }
 
-// A sync reads the save before it waits for the cloud. Beside a delete it would bring the deleted save back,
-// and beside the player's pick of the cloud's save it would upload the other one over that. So all cloud
-// work on a slot runs one after another.
+// Beside a delete, a sync or an upload under way would bring the deleted save back, here or in the cloud.
+// So each slot's syncs, uploads and deletes run one after another.
 const lastWork = new Map<number, Promise<unknown>>()
 
 function inTurn<T>(slot: number, work: () => Promise<T>): Promise<T> {
@@ -124,52 +123,6 @@ async function upload(slot: number, save: SaveGame, replaced: string | null): Pr
   } catch (error) {
     logger.error('CloudSaveSystem: Upload failed', { slot, error })
     return false
-  }
-}
-
-export async function downloadSave(slot: number): Promise<SaveGame | null> {
-  if (!isSupabaseConfigured() || !isAuthenticated()) {
-    return null
-  }
-
-  const client = getSupabaseClient()
-  const user = getUser()
-
-  if (!client || !user) {
-    return null
-  }
-
-  if (slot < 0 || slot >= SAVE_SLOTS) {
-    logger.warn('CloudSaveSystem: Invalid slot number', { slot })
-    return null
-  }
-
-  try {
-    const { data, error } = await client
-      .from(CLOUD_SAVES_TABLE)
-      .select('save_data')
-      .eq('user_id', user.id)
-      .eq('slot_number', slot)
-      .single()
-
-    if (error) {
-      if (error.code === 'PGRST116') {
-        // No rows found
-        return null
-      }
-      logger.error('CloudSaveSystem: Download failed', { slot, error: error.message })
-      return null
-    }
-
-    if (!data?.save_data) {
-      return null
-    }
-
-    logger.info('CloudSaveSystem: Save downloaded successfully', { slot })
-    return data.save_data as unknown as SaveGame
-  } catch (error) {
-    logger.error('CloudSaveSystem: Download failed', { slot, error })
-    return null
   }
 }
 
@@ -270,18 +223,6 @@ export function detectConflict(local: SaveGame, cloudInfo: CloudSaveInfo): Confl
   return conflictBetween(local, cloudInfo)
 }
 
-/** Fills an empty slot with the cloud's save, unless the player saved here while it was on its way. */
-async function download(slot: number): Promise<SyncResult> {
-  const cloudSave = await downloadSave(slot)
-  if (!cloudSave) {
-    return { success: false, action: 'error', error: 'Failed to download cloud save' }
-  }
-  if (loadSaveGame(slot)) {
-    return { success: true, action: 'skipped' }
-  }
-  return take(slot, cloudSave)
-}
-
 /** Puts a cloud save in its slot here. */
 function take(slot: number, cloudSave: SaveGame): SyncResult {
   const saved = saveLocalGame(slot, cloudSave)
@@ -296,7 +237,7 @@ async function send(slot: number): Promise<SyncResult> {
 
   try {
     const cloudInfo = await getCloudSaveInfo(slot)
-    // Read after the wait, in which the player can have saved again
+    // Read after the wait, in which the player can have saved again or picked the cloud's save
     const save = loadSaveGame(slot)
 
     if (!save || save.timestamp === cloudInfo?.savedAt) {
@@ -325,8 +266,9 @@ async function sync(slot: number): Promise<SyncResult> {
   }
 
   try {
-    const localSave = loadSaveGame(slot)
     const cloudInfo = await getCloudSaveInfo(slot)
+    // Read after the wait, in which the player can have saved or picked the cloud's save
+    const localSave = loadSaveGame(slot)
 
     // Case 1: No local save and no cloud save
     if (!localSave && !cloudInfo) {
@@ -339,9 +281,9 @@ async function sync(slot: number): Promise<SyncResult> {
       return { success: uploaded, action: uploaded ? 'uploaded' : 'error' }
     }
 
-    // Case 3: No local save, cloud save exists - download
+    // Case 3: No local save, cloud save exists - bring it here
     if (!localSave && cloudInfo) {
-      return await download(slot)
+      return take(slot, cloudInfo.save)
     }
 
     // Case 4: Both exist - check for conflict
@@ -394,7 +336,8 @@ export async function resolveConflict(
   }
 
   if (resolution === 'use_cloud') {
-    return inTurn(slot, async () => take(slot, cloudSave))
+    // At once: after a wait the menu could be closed, and the game being played would go on to save over it
+    return take(slot, cloudSave)
   }
   seeToo(slot, cloudSave.timestamp)
   return uploadSave(slot)
