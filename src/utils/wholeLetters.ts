@@ -149,17 +149,14 @@ function drawAtScreenSize(
 }
 
 type DrawText = (
-  renderer: Phaser.Renderer.WebGL.WebGLRenderer | Phaser.Renderer.Canvas.CanvasRenderer,
+  renderer: Phaser.Renderer.WebGL.WebGLRenderer,
   text: Phaser.GameObjects.Text,
   camera: Phaser.Cameras.Scene2D.Camera,
   parentMatrix?: Phaser.GameObjects.Components.TransformMatrix,
 ) => void
 
-// Phaser's types leave these out
-const { renderWebGL, renderCanvas } = Phaser.GameObjects.Text.prototype as unknown as {
-  renderWebGL: DrawText
-  renderCanvas: DrawText
-}
+// Phaser's types leave this out
+const { renderWebGL } = Phaser.GameObjects.Text.prototype as unknown as { renderWebGL: DrawText }
 
 /**
  * A text with room around its letters. Phaser measures them at the text's own size, and written at
@@ -197,19 +194,11 @@ class RoomyText extends Phaser.GameObjects.Text {
     return this
   }
 
-  private drawFromRoom(draw: DrawText, args: Parameters<DrawText>): void {
+  renderWebGL(...args: Parameters<DrawText>): void {
     const { originX, originY, room } = this
     this.setDisplayOrigin(this.displayOriginX + room, this.displayOriginY + room)
-    draw(...args)
+    renderWebGL(...args)
     this.setOrigin(originX, originY)
-  }
-
-  renderWebGL(...args: Parameters<DrawText>): void {
-    this.drawFromRoom(renderWebGL, args)
-  }
-
-  renderCanvas(...args: Parameters<DrawText>): void {
-    this.drawFromRoom(renderCanvas, args)
   }
 }
 
@@ -262,8 +251,9 @@ export function drawWholeLetters(game: Phaser.Game): void {
   // default textures have loaded.
   game.events.once(Phaser.Core.Events.BOOT, () => {
     const { renderer } = game
-    renderer.on(Phaser.Renderer.Events.PRE_RENDER, () => writeTextsAtShownSize(game))
+    // Without WebGL, Phaser draws a text as many times too large as it is written larger
     if (!(renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer)) return
+    renderer.on(Phaser.Renderer.Events.PRE_RENDER, () => writeTextsAtShownSize(game))
     drawAtScreenSize(game, renderer)
     renderer.pipelines.classes.set(MULTI_PIPELINE, withWholeLetters(MultiPipeline))
     // Phaser draws with this one on phones and tablets
