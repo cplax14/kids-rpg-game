@@ -175,15 +175,15 @@ describe('CloudSaveSystem', () => {
       expect(conflict).toBeNull()
     })
 
-    it('should detect conflict when timestamps differ by more than threshold', () => {
+    it('should detect conflict when the save here is newer by more than the threshold', () => {
       const localSave = {
         ...mockSaveGame,
-        timestamp: '2024-06-15T10:00:00.000Z',
+        timestamp: '2024-06-15T10:10:00.000Z', // 10 minutes difference (> 5 min threshold)
       }
 
       const cloudInfo: CloudSaveInfo = {
         ...mockCloudSaveInfo,
-        savedAt: '2024-06-15T10:10:00.000Z', // 10 minutes difference (> 5 min threshold)
+        savedAt: '2024-06-15T10:00:00.000Z',
       }
 
       const conflict = detectConflict(localSave, cloudInfo)
