@@ -88,6 +88,8 @@ export const TEXT_STYLES = {
 export const ROAMING_MONSTER_SPEED = 50
 export const ROAMING_ENCOUNTER_RADIUS = 1.5 * TILE_SIZE
 export const ROAMING_NOTICE_RADIUS = 4 * TILE_SIZE
+// How long no monster can notice a hero who stands still on a new map: as long as the area's name shows
+export const ROAMING_QUIET_ARRIVAL_SECONDS = 3
 export const MAX_ROAMING_MONSTERS = 10
 export const ROAMING_DIRECTION_CHANGE_MIN_MS = 2000
 export const ROAMING_DIRECTION_CHANGE_MAX_MS = 4000

@@ -144,7 +144,7 @@ export async function enterWorld(page: Page): Promise<void> {
   await enterArea(page, 'sunlit-village')
 }
 
-/** Empties each area of monsters: one that starts on the player opens a fight, which hides the map. */
+/** Empties each area of monsters: one that meets the player opens a fight, which hides the map. */
 export async function clearMonsters(page: Page): Promise<void> {
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

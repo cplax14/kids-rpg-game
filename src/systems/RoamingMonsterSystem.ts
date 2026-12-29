@@ -3,7 +3,12 @@ import type { GeneratedMap } from '../utils/mapGenerator'
 import { getCollisionTiles } from '../utils/mapGenerator'
 import { getSpecies } from './MonsterSystem'
 import { weightedRandom, randomInt } from '../utils/math'
-import { TILE_SIZE, ROAMING_NOTICE_RADIUS } from '../config'
+import {
+  TILE_SIZE,
+  ROAMING_MONSTER_SPEED,
+  ROAMING_NOTICE_RADIUS,
+  ROAMING_QUIET_ARRIVAL_SECONDS,
+} from '../config'
 import { isTutorialComplete } from './TutorialSystem'
 
 // Hand-drawn monster species (by the kids!) — guaranteed for first battle
@@ -92,16 +97,18 @@ export function filterSafeZones(
 }
 
 /**
- * Drop positions from which a new monster would be on top of the player or beside an exit.
- * The distance is the monster's notice radius, so none starts chasing the moment it appears.
+ * Drop positions from which a new monster would soon chase the player, or would be beside an exit.
+ * A monster just outside its notice radius can step into it on the next frame, so the player's
+ * distance adds what a monster walks in the quiet time.
  */
 export function filterNearPlayerAndExits(
   positions: ReadonlyArray<Point>,
   player: Point,
   transitions: ReadonlyArray<TransitionZone>,
 ): ReadonlyArray<Point> {
+  const quietRadius = ROAMING_NOTICE_RADIUS + ROAMING_MONSTER_SPEED * ROAMING_QUIET_ARRIVAL_SECONDS
   return positions.filter((pos) => {
-    if (Math.hypot(pos.x - player.x, pos.y - player.y) <= ROAMING_NOTICE_RADIUS) return false
+    if (Math.hypot(pos.x - player.x, pos.y - player.y) <= quietRadius) return false
     return transitions.every(({ triggerBounds: exit }) => {
       const dx = Math.max(exit.x - pos.x, 0, pos.x - (exit.x + exit.width))
       const dy = Math.max(exit.y - pos.y, 0, pos.y - (exit.y + exit.height))

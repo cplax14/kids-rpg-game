@@ -190,6 +190,5 @@ test('the Exploring New Areas tip waits for Whispering Forest', async ({ page })
     const scene = (window as any).game.scene.getScene('WorldScene')
     scene.handleTransition(scene.currentArea.transitions[0])
   })
-  // Checked every frame: a forest fight can close the world scene within a second of arriving
   await page.waitForFunction(tipOnScreen)
 })
