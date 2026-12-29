@@ -310,19 +310,9 @@ function executeAbilityAction(
     return createEmptyResult(battle, `${attacker.name} doesn't have enough MP!`)
   }
 
-  // Deduct MP
-  let updatedBattle = updateCombatantStats(battle, attacker.combatantId, {
-    ...attacker.stats,
-    currentMp: attacker.stats.currentMp - ability.mpCost,
-  })
+  const updatedBattle = spendAbility(battle, attacker.combatantId, ability)
 
-  // Start cooldown for this ability (if it has one)
-  updatedBattle = startCooldownForCombatant(updatedBattle, attacker.combatantId, ability)
-
-  // Check accuracy (player attacks get battle spirit bonus)
-  const spiritAccuracyBonus = attacker.isPlayer ? getBattleSpiritAccuracyBonus(updatedBattle) : 0
-  const effectiveAccuracy = Math.min(100, ability.accuracy + spiritAccuracyBonus)
-  if (!randomChance(effectiveAccuracy / 100)) {
+  if (!rollAbilityAccuracy(updatedBattle, attacker, ability)) {
     return {
       battle: updatedBattle,
       damage: 0,
@@ -345,6 +335,28 @@ function executeAbilityAction(
 
   // Damage abilities
   return executeDamageAbility(updatedBattle, attacker, ability, action, options)
+}
+
+/** The MP and cooldown a use of the ability costs, whether or not it then lands. */
+export function spendAbility(battle: Battle, actorId: string, ability: Ability): Battle {
+  const actor = findCombatant(battle, actorId)
+  if (!actor) return battle
+
+  const paid = updateCombatantStats(battle, actorId, {
+    ...actor.stats,
+    currentMp: actor.stats.currentMp - ability.mpCost,
+  })
+  return startCooldownForCombatant(paid, actorId, ability)
+}
+
+/** Player attacks get the battle spirit bonus on top of the ability's accuracy. */
+export function rollAbilityAccuracy(
+  battle: Battle,
+  attacker: BattleCombatant,
+  ability: Ability,
+): boolean {
+  const bonus = attacker.isPlayer ? getBattleSpiritAccuracyBonus(battle) : 0
+  return randomChance(Math.min(100, ability.accuracy + bonus) / 100)
 }
 
 function executeDamageAbility(
@@ -990,7 +1002,7 @@ function findCombatant(battle: Battle, combatantId: string): BattleCombatant | u
   )
 }
 
-function applyCombatantDamage(
+export function applyCombatantDamage(
   battle: Battle,
   combatantId: string,
   damage: number,

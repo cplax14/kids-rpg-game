@@ -11,14 +11,19 @@ export interface TargetPosition {
 /** The square that chooses a target when clicked. The target's mark is in its middle. */
 export interface TargetArea extends TargetPosition {
   readonly size: number
+  /** Radius of the mark, when the thing to pick is larger than a fighter's mark */
+  readonly radius?: number
 }
+
+/** A fighter, or something else in the fight that an attack can be aimed at. */
+export type TargetChoice = Pick<BattleCombatant, 'combatantId' | 'name'>
 
 export class TargetSelector {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container | null = null
   private targetIndicators: Map<string, Phaser.GameObjects.Graphics> = new Map()
   private selectedIndex: number = 0
-  private validTargets: ReadonlyArray<BattleCombatant> = []
+  private validTargets: ReadonlyArray<TargetChoice> = []
   private targetAreas: ReadonlyArray<TargetArea> = []
   private onSelectCallback: ((targetId: string) => void) | null = null
   private onCancelCallback: (() => void) | null = null
@@ -31,7 +36,7 @@ export class TargetSelector {
   }
 
   show(
-    validTargets: ReadonlyArray<BattleCombatant>,
+    validTargets: ReadonlyArray<TargetChoice>,
     targetAreas: ReadonlyArray<TargetArea>,
     onSelect: (targetId: string) => void,
     onCancel: () => void,
@@ -118,14 +123,13 @@ export class TargetSelector {
       this.container?.add(hitArea)
 
       // Draw initial indicator (unselected)
-      this.drawIndicator(indicator, area.x, area.y, false)
+      this.drawIndicator(indicator, area, false)
     })
   }
 
   private drawIndicator(
     graphics: Phaser.GameObjects.Graphics,
-    x: number,
-    y: number,
+    { x, y, radius = 50 }: TargetArea,
     isSelected: boolean,
   ): void {
     graphics.clear()
@@ -133,21 +137,21 @@ export class TargetSelector {
     if (isSelected) {
       // Selected: bright pulsing ring
       graphics.lineStyle(4, COLORS.WARNING, 1)
-      graphics.strokeCircle(x, y, 55)
+      graphics.strokeCircle(x, y, radius + 5)
 
       // Arrow pointing down
       graphics.fillStyle(COLORS.WARNING, 1)
       graphics.fillTriangle(
-        x, y - 45,
-        x - 10, y - 60,
-        x + 10, y - 60,
+        x, y - radius + 5,
+        x - 10, y - radius - 10,
+        x + 10, y - radius - 10,
       )
     } else {
       // Unselected: thinner ring, edged so that it shows against sky and grass alike
       graphics.lineStyle(7, 0x16213e, 0.8)
-      graphics.strokeCircle(x, y, 50)
+      graphics.strokeCircle(x, y, radius)
       graphics.lineStyle(3, COLORS.PRIMARY, 1)
-      graphics.strokeCircle(x, y, 50)
+      graphics.strokeCircle(x, y, radius)
     }
   }
 
@@ -157,7 +161,7 @@ export class TargetSelector {
       const area = this.targetAreas.find((a) => a.combatantId === target.combatantId)
 
       if (indicator && area) {
-        this.drawIndicator(indicator, area.x, area.y, i === index)
+        this.drawIndicator(indicator, area, i === index)
       }
     })
 

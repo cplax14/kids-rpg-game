@@ -494,6 +494,8 @@ export interface BossDefinition {
   readonly name: string
   readonly title: string
   readonly level: number
+  /** Multiplies the health the species has at this level */
+  readonly healthScale?: number
   readonly areaId: string
   readonly position: Position
   readonly introDialog: ReadonlyArray<string>

@@ -5,7 +5,7 @@ import { atTextSpeed } from '../../systems/SettingsManager'
 import { GAME_WIDTH, GAME_HEIGHT, COLORS, TEXT_STYLES, DEPTH } from '../../config'
 import { drawElementIndicator, ELEMENT_INDICATORS } from '../../utils/accessibility'
 import { wrapWithin } from '../../utils/text'
-import { TargetSelector, type TargetArea, type TargetPosition } from './TargetSelector'
+import { TargetSelector, type TargetArea, type TargetPosition, type TargetChoice } from './TargetSelector'
 
 export type CommandChoice = 'attack' | 'ability' | 'defend' | 'item' | 'capture' | 'flee'
 
@@ -59,6 +59,7 @@ export class BattleHUD {
   private targetSelector: TargetSelector
   private activeCombatantId: string | null = null
   private commandButtonRefs: Map<CommandChoice, ButtonRef> = new Map()
+  private defendText: Phaser.GameObjects.Text | null = null
   private highlightGraphics: Phaser.GameObjects.Graphics | null = null
   private highlightTween: Phaser.Tweens.Tween | null = null
 
@@ -81,6 +82,11 @@ export class BattleHUD {
     callback: (choice: CommandChoice, targetId?: string, abilityId?: string) => void,
   ): void {
     this.onCommand = callback
+  }
+
+  /** Defend reads Dodge while the one acting has something to dodge. */
+  setDefendLabel(label: 'Defend' | 'Dodge'): void {
+    this.defendText?.setText(label)
   }
 
   showCommandMenu(): void {
@@ -497,7 +503,7 @@ export class BattleHUD {
   }
 
   showTargetSelection(
-    validTargets: ReadonlyArray<BattleCombatant>,
+    validTargets: ReadonlyArray<TargetChoice>,
     targetAreas: ReadonlyArray<TargetArea>,
     onSelect: (targetId: string) => void,
     onCancel: () => void,
@@ -635,6 +641,7 @@ export class BattleHUD {
       })
       text.setOrigin(0.5)
       container.add(text)
+      if (cmd.command === 'defend') this.defendText = text
 
       const hitArea = this.scene.add.rectangle(x + btnWidth / 2, y + btnHeight / 2, btnWidth, btnHeight)
       hitArea.setInteractive({ useHandCursor: true })

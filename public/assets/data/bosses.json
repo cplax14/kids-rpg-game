@@ -196,6 +196,7 @@
     "name": "Dark Dragon",
     "title": "Seen near here",
     "level": 20,
+    "healthScale": 1.15,
     "areaId": "shadow-marsh",
     "position": { "x": 320, "y": 800 },
     "introDialog": [

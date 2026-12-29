@@ -288,6 +288,7 @@ export const BossDefinitionSchema = z.object({
   name: z.string().min(1),
   title: z.string().min(1),
   level: z.number().int().min(1),
+  healthScale: z.number().positive().optional(),
   areaId: z.string().min(1),
   position: PositionSchema,
   introDialog: z.array(z.string()),

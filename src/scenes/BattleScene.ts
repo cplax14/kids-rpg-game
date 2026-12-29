@@ -56,6 +56,21 @@ import { playBattleEffect, playKnockout } from '../ui/animations/BattleEffects'
 import { selectBattleEffect } from '../ui/animations/battleEffectPlan'
 import { requiresTargetSelection, getValidTargets } from '../systems/TargetingSystem'
 import type { TargetArea, TargetPosition } from '../ui/hud/TargetSelector'
+import {
+  DARK_DRAGON_BOSS_ID,
+  canDodge,
+  canStrikeHazards,
+  createDragonFight,
+  dodge,
+  hazardsOf,
+  noteTurn,
+  strikeHazard,
+  takeDragonTurn,
+  warningText,
+  type DragonFight,
+  type Hazard,
+} from '../systems/DarkDragonFight'
+import { DarkDragonArt, HAZARD_PLACES } from '../ui/animations/DarkDragonArt'
 
 export interface BattleSceneData {
   readonly playerCombatants: ReadonlyArray<BattleCombatant>
@@ -113,6 +128,9 @@ export class BattleScene extends Phaser.Scene {
   private captureHintShown: boolean = false
   private activeTooltip: BattleTooltip | null = null
   private lastRoundNumber: number = 1
+  /** Set only while the players fight Dark Dragon */
+  private dragonFight: DragonFight | null = null
+  private dragonArt: DarkDragonArt | null = null
 
   constructor() {
     super({ key: SCENE_KEYS.BATTLE })
@@ -127,6 +145,9 @@ export class BattleScene extends Phaser.Scene {
     this.areaId = data.areaId ?? 'sunlit-village'
     this.captureHintShown = false
     this.activeTooltip = null
+    const isDarkDragon = this.isBossBattle && this.bossData?.bossId === DARK_DRAGON_BOSS_ID
+    this.dragonFight = isDarkDragon ? createDragonFight() : null
+    this.dragonArt = isDarkDragon ? new DarkDragonArt(this) : null
 
     // Initialize audio system
     initAudioSystem(this)
@@ -874,6 +895,13 @@ export class BattleScene extends Phaser.Scene {
     this.hud.updatePlayerStats(this.battle.playerSquad)
     this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
+    if (this.dragonFight) {
+      // A turn slept through still counts, or he would hold his attack for as long as they sleep.
+      if (current.isPlayer) this.dragonFight = noteTurn(this.dragonFight, current.combatantId)
+      this.showDragonWarning()
+      this.hud.setDefendLabel(canDodge(this.dragonFight, current.combatantId) ? 'Dodge' : 'Defend')
+    }
+
     // Check if sleeping
     if (updatedCurrent && isSleeping(updatedCurrent)) {
       this.hud.showMessage(`${updatedCurrent.name} is asleep!`).then(() => {
@@ -896,7 +924,11 @@ export class BattleScene extends Phaser.Scene {
       // Enemy's turn
       this.phase = 'enemy_turn'
       this.hud.hideActiveTurnIndicator()
-      this.executeEnemyTurn(current)
+      if (this.dragonFight) {
+        this.executeDragonTurn(current)
+      } else {
+        this.executeEnemyTurn(current)
+      }
     }
   }
 
@@ -1109,7 +1141,7 @@ export class BattleScene extends Phaser.Scene {
     // Check if attack needs target selection (always for attacks)
     if (choice === 'attack' && !targetId) {
       const aliveEnemies = this.battle.enemySquad.filter((e) => e.stats.currentHp > 0)
-      if (aliveEnemies.length > 1) {
+      if (aliveEnemies.length > 1 || this.getHazardTargets(current, null).length > 0) {
         // Keep command menu visible during targeting so user can click Attack again
         this.enterTargetingPhase(choice, null, current)
         return
@@ -1131,6 +1163,16 @@ export class BattleScene extends Phaser.Scene {
     // Now we're actually executing - hide menu
     this.phase = 'executing'
     this.hud.hideCommandMenu()
+
+    if (choice === 'defend' && this.dragonFight && canDodge(this.dragonFight, current.combatantId)) {
+      this.hud.hideActiveTurnIndicator()
+      this.dragonFight = dodge(this.dragonFight)
+      this.showDragonWarning()
+      this.hud.showMessage(`${current.name} gets ready to dodge!`).then(() => {
+        this.advanceToNextTurn()
+      })
+      return
+    }
 
     // Handle defend and flee (no target needed)
     if (choice === 'defend' || choice === 'flee') {
@@ -1178,7 +1220,10 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Get valid targets
-    const validTargets = getValidTargets(this.battle, actor.combatantId, targetType)
+    const validTargets = [
+      ...getValidTargets(this.battle, actor.combatantId, targetType),
+      ...this.getHazardTargets(actor, abilityId),
+    ]
 
     this.hud.showTargetSelection(
       validTargets,
@@ -1212,7 +1257,20 @@ export class BattleScene extends Phaser.Scene {
       ...places[index],
       size: 160,
     }))
-    return [...enemyAreas, ...teammateAreas]
+    const hazardAreas = this.dragonFight
+      ? hazardsOf(this.dragonFight).map(({ combatantId }) => ({
+          combatantId,
+          ...HAZARD_PLACES[combatantId],
+        }))
+      : []
+    return [...enemyAreas, ...teammateAreas, ...hazardAreas]
+  }
+
+  /** The spikes or the claw, when the actor's attack can be aimed at them. */
+  private getHazardTargets(actor: BattleCombatant, abilityId: string | null): ReadonlyArray<Hazard> {
+    if (!this.dragonFight) return []
+    const ability = actor.abilities.find((a) => a.abilityId === abilityId) ?? null
+    return canStrikeHazards(ability) ? hazardsOf(this.dragonFight) : []
   }
 
   private getDefaultEnemyTarget(): string | null {
@@ -1495,7 +1553,92 @@ export class BattleScene extends Phaser.Scene {
     })
   }
 
+  private executeDragonTurn(dragon: BattleCombatant): void {
+    this.time.delayedCall(600, () => {
+      if (!this.dragonFight) return
+      const turn = takeDragonTurn(this.dragonFight, this.battle, dragon.combatantId)
+      this.dragonFight = turn.fight
+      this.battle = turn.battle
+      if (turn.outcome === 'waiting') {
+        this.hud.showMessage(turn.message).then(() => this.advanceToNextTurn())
+        return
+      }
+
+      // An attack that does no damage missed, so it must not be seen to hit
+      const arrival = turn.outcome === 'attacked' && !turn.result?.damage ? 'missed' : turn.outcome
+      const landed = turn.attack
+        ? this.dragonArt!.land(arrival, this.findSprite(turn.targetId))
+        : Promise.resolve()
+      const animation = landed.then(() =>
+        turn.result && turn.result.damage > 0
+          ? this.animateAttack(turn.action, turn.result)
+          : undefined,
+      )
+
+      Promise.all([this.hud.showMessage(turn.message), animation]).then(() => {
+        this.hud.updatePlayerStats(this.battle.playerSquad)
+        this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
+
+        const next = this.dragonFight?.warning
+        if (!next) {
+          this.advanceToNextTurn()
+          return
+        }
+        this.showDragonWarning()
+        const { announcement } = warningText(next, this.findCurrentCombatant(next.targetId)!.name)
+        this.hud.showMessage(announcement).then(() => this.advanceToNextTurn())
+      })
+    })
+  }
+
+  /** Draws the warning on screen to match the fight, or takes it away. */
+  private showDragonWarning(): void {
+    const warning = this.dragonFight?.warning
+    const target = warning && this.findCurrentCombatant(warning.targetId)
+    const place = this.calculateSquadPositions(this.battle.playerSquad.length)[
+      this.battle.playerSquad.findIndex((c) => c.combatantId === warning?.targetId)
+    ]
+    if (!warning || !target || !place) {
+      this.dragonArt?.show(null)
+      return
+    }
+    const { title, hint } = warningText(warning, target.name)
+    this.dragonArt?.show({
+      attack: warning.attack,
+      isAnswered: warning.isAnswered,
+      title,
+      hint,
+      target: place,
+    })
+  }
+
+  /** A player's attack on the spikes or the claw. */
+  private strikeDragonHazard(action: BattleAction): void {
+    const dragonId = this.battle.enemySquad[0].combatantId
+    const strike = strikeHazard(this.dragonFight!, this.battle, action, dragonId)
+    this.dragonFight = strike.fight
+    this.battle = strike.battle
+
+    const dragon = this.findSprite(dragonId)
+    const isFinished = this.findCurrentCombatant(dragonId)!.stats.currentHp <= 0
+    const animation = strike.isHit
+      ? this.dragonArt!.strike(dragon).then(() =>
+          isFinished && dragon ? playKnockout(this, dragon) : undefined,
+        )
+      : Promise.resolve()
+    Promise.all([this.hud.showMessage(strike.message), animation]).then(() => {
+      this.hud.updatePlayerStats(this.battle.playerSquad)
+      this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
+      this.advanceToNextTurn()
+    })
+  }
+
   private executeActionAndAnimate(action: BattleAction): void {
+    if (this.dragonFight && hazardsOf(this.dragonFight).some((h) => h.combatantId === action.targetId)) {
+      this.strikeDragonHazard(action)
+      return
+    }
+
     // Until the save's first capture, protect enemies from being killed so the
     // player can capture their first monster (never applies to bosses)
     const enemyMinHp = getFirstCaptureEnemyMinHp(getGameState(this), this.isBossBattle)
@@ -1615,6 +1758,7 @@ export class BattleScene extends Phaser.Scene {
 
   private handleVictory(): void {
     this.phase = 'victory'
+    this.dragonArt?.clear()
 
     // Play victory music
     playMusic(MUSIC_KEYS.VICTORY_FANFARE, { loop: false })
@@ -1794,6 +1938,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private handleDefeat(): void {
+    this.dragonArt?.clear()
     this.phase = 'defeat'
 
     this.cameras.main.shake(500, 0.02)
@@ -1832,6 +1977,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private handleFlee(): void {
+    this.dragonArt?.clear()
     this.phase = 'fled'
 
     this.hud.hideCommandMenu()
