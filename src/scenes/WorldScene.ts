@@ -63,7 +63,7 @@ import {
 } from '../systems/GameStateManager'
 import { createSquadCombatants } from '../systems/SquadSystem'
 import { discoverMultipleSpecies } from '../systems/BestiarySystem'
-import { addItem, loadItemData, getItemQuantity } from '../systems/InventorySystem'
+import { addItem, getItem, loadItemData, getItemQuantity } from '../systems/InventorySystem'
 import { loadEquipmentData } from '../systems/EquipmentSystem'
 import { loadDialogData } from '../systems/DialogSystem'
 import { loadTraitData } from '../systems/TraitSystem'
@@ -1567,7 +1567,7 @@ export class WorldScene extends Phaser.Scene {
 
     // Build message
     const itemMessages = result.itemsGained.map(
-      (item) => `${item.itemId} x${item.quantity}`,
+      ({ itemId, quantity }) => `${getItem(itemId)?.name ?? itemId} x${quantity}`,
     )
     const goldMessage = result.goldGained > 0 ? `${result.goldGained} gold` : ''
     const parts = [...itemMessages, goldMessage].filter((m) => m.length > 0)

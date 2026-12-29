@@ -15,6 +15,9 @@ import {
  * Intent: on the map, the Saved! badge after a save, and what a fight, a boss or a chest gave, show
  * inside the window, clear of the other panels. Source: a bug where the map's zoom carried them all
  * out of the window, so no player saw them.
+ *
+ * Intent: a chest names what it held as the bag does, such as Large Potion x3. Source: a bug where
+ * its message listed the items' ids, such as potion-large x3.
  */
 
 // Turns the game's touch buttons on, so every panel the map can show is on it
@@ -32,8 +35,19 @@ interface Rewards {
   readonly stardust: number
 }
 
+interface ChestContents {
+  readonly items: { itemId: string; quantity: number }[]
+  readonly gold: number
+}
+
 const BOSSES: { bossId: string; rewards: Rewards }[] = JSON.parse(
   readFileSync('public/assets/data/bosses.json', 'utf8'),
+)
+const ITEMS: { itemId: string; name: string }[] = JSON.parse(
+  readFileSync('public/assets/data/items.json', 'utf8'),
+)
+const AREAS: { interactables: { objectId: string; contents?: ChestContents }[] }[] = JSON.parse(
+  readFileSync('public/assets/data/areas.json', 'utf8'),
 )
 const WINDOW = { left: 0, right: 1280, top: 0, bottom: 720 }
 
@@ -311,7 +325,14 @@ test('what a boss gave waits until every level up it brought is closed', async (
   )
 })
 
-test('a chest shows what it held, and then that it is empty', async ({ page }) => {
+test('a chest names what it held, and then shows that it is empty', async ({ page }) => {
+  const { items, gold } = AREAS.flatMap(({ interactables }) => interactables).find(
+    ({ objectId }) => objectId === 'forest-chest-1',
+  )!.contents!
+  const held = items.map(({ itemId, quantity }) => {
+    const { name } = ITEMS.find((item) => item.itemId === itemId)!
+    return `${name} x${quantity}`
+  })
   await startNewGame(page)
   await becomeSeasoned(page)
   await clearMonsters(page)
@@ -332,11 +353,11 @@ test('a chest shows what it held, and then that it is empty', async ({ page }) =
         game.events.once('poststep', () => game.events.once('poststep', () => resolve()))
       }),
   )
-  expectClear(
-    await readWindow(page, ['Found: ', 'Saved!'], 'Fire and Water', () =>
-      Promise.all([page.keyboard.press('KeyE'), page.keyboard.press('F5')]),
-    ),
+  const opened = await readWindow(page, ['Found: ', 'Saved!'], 'Fire and Water', () =>
+    Promise.all([page.keyboard.press('KeyE'), page.keyboard.press('F5')]),
   )
+  expectClear(opened)
+  expect(opened.messages[0].text).toBe(`Found: ${[...held, `${gold} gold`].join(', ')}!`)
 
   expectClear(
     await readWindow(page, ['This chest is empty.'], 'Fire and Water', () =>
