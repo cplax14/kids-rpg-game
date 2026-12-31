@@ -732,11 +732,16 @@ export async function pressContinue(page: Page): Promise<void> {
  * The game draws nothing between presses given together.
  */
 export async function pressAtTime(page: Page, place: Area, ...times: number[]): Promise<void> {
+  // A button can be clicked only from the game's next step after it appears
+  await page.evaluate(() => {
+    const { game } = window as unknown as { game: Phaser.Game }
+    return new Promise<void>((resolve) => game.events.once('poststep', () => resolve()))
+  })
+  // Apart from that wait: Chromium can lose the answer of a page function that awaits, with "Promise was
+  // collected", when the press in it starts another scene
   await page.evaluate(
-    async ({ x, y, times }) => {
+    ({ x, y, times }) => {
       const { game } = window as unknown as { game: Phaser.Game }
-      // A button can be clicked only from the game's next step after it appears
-      await new Promise((resolve) => game.events.once('poststep', resolve))
       const { left, top, width } = game.canvas.getBoundingClientRect()
       const at = { clientX: left + (x * width) / 1280, clientY: top + (y * width) / 1280 }
       for (const time of times) {

@@ -74,6 +74,7 @@ vi.mock('../../../src/utils/storage', () => ({
 }))
 
 import {
+  deleteInCloud,
   deleteSlot,
   detectConflict,
   resolveConflict,
@@ -618,6 +619,78 @@ describe('CloudSaveSystem', () => {
           expect([atOnce, loadSaveGame(0), row.save_data]).toEqual([other, other, other])
         },
       )
+    })
+
+    // Intent: when a signed-in player deletes a slot whose cloud save was made on another computer and
+    // never reached this one, the game says so before the cloud's save is deleted too. The delete removed
+    // whatever the cloud held.
+    describe("deleted here with another computer's save in the cloud", () => {
+      const [before, here, other, third] = ['09:00', '10:00', '11:00', '11:30'].map((time) =>
+        savedAt(`${time}:00.000`),
+      )
+
+      const deleteAndHear = async (): Promise<CloudSaveInfo> => {
+        saveGame(0, here)
+        row = cloudRow(other)
+        const answer = await deleteSlot(0)
+        if (!answer) throw new Error('The delete said nothing of the save in the cloud')
+        return answer
+      }
+
+      it("tells of the cloud's save and leaves it there", async () => {
+        expect((await deleteAndHear()).save).toEqual(other)
+        expect([loadSaveGame(0), row?.save_data]).toEqual([null, other])
+      })
+
+      it('deletes it once the player was told of it, but not one that came after', async () => {
+        const told = await deleteAndHear()
+        row = cloudRow(third)
+        const toldAgain = await deleteInCloud(0, told.savedAt)
+        expect([toldAgain?.save, row.save_data]).toEqual([third, third])
+
+        expect(await deleteInCloud(0, third.timestamp)).toBeNull()
+        expect(row).toBeUndefined()
+      })
+
+      it('deletes it at a later sync when the cloud refuses after the player was told', async () => {
+        const told = await deleteAndHear()
+        refusal = { data: null, error: { message: 'Service unavailable' } }
+        await deleteInCloud(0, told.savedAt)
+        expect(row?.save_data, 'refused').toEqual(other)
+        refusal = undefined
+        await syncSlot(0)
+        expect([loadSaveGame(0), row]).toEqual([null, undefined])
+      })
+
+      it('leaves it when it lands after the look at the cloud', async () => {
+        await play(here)
+        mockFrom.mockClear()
+        const release = holdBack('delete')
+        const deleting = deleteSlot(0)
+        await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(2))
+        row = cloudRow(other)
+        release()
+        await deleting
+        expect(row.save_data).toEqual(other)
+      })
+
+      it('leaves it when the cloud cannot be read, and the next sync brings it', async () => {
+        saveGame(0, here)
+        row = cloudRow(other)
+        misread = { data: null, error: { message: 'Service unavailable' } }
+        expect(await deleteSlot(0)).toBeNull()
+        expect([loadSaveGame(0), row.save_data]).toEqual([null, other])
+        misread = undefined
+        await syncSlot(0)
+        expect([loadSaveGame(0), row.save_data]).toEqual([other, other])
+      })
+
+      it("says nothing of the player's own older save there, and deletes it", async () => {
+        await play(before)
+        saveGame(0, here)
+        expect(await deleteSlot(0)).toBeNull()
+        expect([loadSaveGame(0), row]).toEqual([null, undefined])
+      })
     })
 
     // Intent: a player is asked only about a save this computer never had. Asked about their own save, or
