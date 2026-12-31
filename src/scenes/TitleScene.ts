@@ -33,6 +33,7 @@ export class TitleScene extends Phaser.Scene {
   private loginButton: Phaser.GameObjects.Container | null = null
   private audioUnlocked = false
   private authUnsubscribe: (() => void) | null = null
+  private buttonPress: Phaser.Tweens.Tween | null = null
 
   constructor() {
     super({ key: SCENE_KEYS.TITLE })
@@ -284,7 +285,10 @@ export class TitleScene extends Phaser.Scene {
     })
 
     bg.on('pointerdown', () => {
-      this.tweens.add({
+      // A button acts when its press has played, so a double click on it would open its page twice
+      if (this.buttonPress?.isPlaying()) return
+
+      this.buttonPress = this.tweens.add({
         targets: [bg, text],
         scaleX: 0.95,
         scaleY: 0.95,
