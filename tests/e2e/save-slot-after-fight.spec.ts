@@ -18,9 +18,6 @@ import {
  * save of whoever plays from that slot.
  */
 
-// Starting the game can take over a minute on a busy computer without a graphics card.
-test.slow()
-
 type Slots = (string | null)[]
 
 const readSlots = (page: Page): Promise<Slots> =>
