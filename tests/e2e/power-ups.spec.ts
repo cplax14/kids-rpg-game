@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import {
   clearMonsters,
   type Box,
+  buttonOf,
   clickBattleCommand,
   clickCanvas,
   clickMiddle,
@@ -15,6 +16,7 @@ import {
   setFightSpeed,
   startFullTeamFight,
   startNewGame,
+  victoryMessage,
   waitForPlayerTurn,
   waitForScene,
   waitForTestExports,
@@ -381,11 +383,7 @@ test('chests, the village shop and a boss put power-ups in the bag', async ({ pa
   for (const id of EVERY_ID) {
     const name = `${id[0].toUpperCase()}${id.slice(1)} Power-up`
     const now = (await sceneBoxes(page, 'ShopScene')).filter(({ text }) => text !== 'click area')
-    const row = now.find(({ text }) => text === name)!
-    const [buy] = now
-      .filter((b) => b.text === 'Buy' && b.left > row.right && overlaps({ ...b, left: 0 }, row))
-      .sort((a, b) => a.left - b.left)
-    await clickMiddle(page, buy)
+    await clickMiddle(page, buttonOf(now, name, 'Buy'))
     await expect.poll(async () => (await bag(page))[id], `${name} bought`).toBe(1)
   }
 
@@ -406,10 +404,16 @@ test('chests, the village shop and a boss put power-ups in the bag', async ({ pa
   })
   expect(await bag(page)).toEqual({ plant: 2 })
 
-  // A boss, met and beaten: its own reward comes home.
+  // A boss, met and beaten: its own reward comes home, past a full stack too.
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { game } = window as any
+    const { GameStateManager } = window.__TEST_EXPORTS__!
+    const state = GameStateManager.getGameState(game)
+    const items = state.inventory.items.map((slot) =>
+      slot.item.itemId === 'power-up-plant' ? { ...slot, quantity: slot.item.maxStack } : slot,
+    )
+    GameStateManager.setGameState(game, { ...state, inventory: { ...state.inventory, items } })
     const boss = game.cache.json
       .get('bosses-data')
       .find((b: { bossId: string }) => b.bossId === 'thornwarden')
@@ -444,18 +448,14 @@ test('chests, the village shop and a boss put power-ups in the bag', async ({ pa
     }
   })
   await clickBattleCommand(page, 'attack')
-  await expect
-    .poll(
-      async () => {
-        await pressKey(page, 'Space')
-        return active('WorldScene')
-      },
-      { timeout: 30000 },
-    )
-    .toBe(true)
-  // Only that Thornwarden's plant and speed arrive: the game adds a boss's items twice.
-  await expect.poll(async () => (await bag(page)).speed ?? 0).toBeGreaterThan(0)
-  expect((await bag(page)).plant).toBeGreaterThan(2)
+  await waitForScene(page, 'DialogScene')
+  while (await active('DialogScene')) await pressKey(page, 'Space')
+  expect(await victoryMessage(page)).toContain('Plant Power-up x1, Speed Power-up x1')
+  await waitForScene(page, 'WorldScene')
+  // Plant goes one past its stack of 10. The second payment of a boss's prizes keeps the limit,
+  // so Speed's count is left open here.
+  expect((await bag(page)).plant).toBe(11)
+  expect((await bag(page)).speed).toBeGreaterThan(0)
 })
 
 async function reloadAndContinue(page: Page): Promise<void> {

@@ -7,6 +7,7 @@ import {
   sceneBoxes,
   setFightSpeed,
   startNewGame,
+  victoryMessage,
   waitForPlayerTurn,
   waitForScene,
   withRolls,
@@ -108,16 +109,6 @@ const FIRST_ENEMY = { x: 192, y: 180 }
 
 // Loot rolls that give a shard and a bone from the Pebblit and one fur from the Mossbun
 const LOOT = [0.21, 0.3] as const
-
-/** Waits for the victory message, which a quick fight shows for only part of a second. */
-async function victoryMessage(page: Page): Promise<string> {
-  const message = await page.waitForFunction(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const text: string = (window as any).game.scene.getScene('BattleScene').hud.messageText.text
-    return text.includes(' Gained ') && text
-  })
-  return (await message.jsonValue()) as string
-}
 
 /** Beats the Pebblit and the Mossbun, and answers what the victory message says. */
 async function beatBoth(page: Page): Promise<string> {
