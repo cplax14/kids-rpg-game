@@ -4,6 +4,7 @@ import {
   clickBattleCommand,
   clickText,
   markTutorialComplete,
+  pressContinue,
   QUICK_FIGHT,
   sceneBoxes,
   setFightSpeed,
@@ -40,7 +41,7 @@ async function playFromSlotTwo(page: Page): Promise<Slots> {
   )
   await page.goto('/')
   await waitForScene(page, 'TitleScene')
-  await press(page, 'Continue', 'TitleScene')
+  await pressContinue(page)
   await press(page, 'Robin - Lv.1', 'TitleScene')
   await waitForScene(page, 'WorldScene')
   return [...saves, null]

@@ -646,6 +646,20 @@ export async function clickText(page: Page, label: string, scene = 'MenuScene'):
   await clickMiddle(page, target)
 }
 
+/**
+ * Opens the title screen's Load page and waits until a press on it counts. The page takes none that could
+ * be the second of a double click on Continue, and a press a second later is one of its own.
+ */
+export async function pressContinue(page: Page): Promise<void> {
+  const shown = async () => (await sceneBoxes(page, 'TitleScene')).map(({ text }) => text)
+  await expect.poll(shown, { timeout: 0 }).toContain('Continue')
+  await clickText(page, 'Continue', 'TitleScene')
+  await page.waitForFunction(() => {
+    const { game } = window as unknown as { game: Phaser.Game }
+    return performance.now() - game.input.activePointer.downTime > 1000
+  })
+}
+
 /** Sets the hero down beside a person in the village and talks to them. */
 export async function talkTo(page: Page, npcId: string): Promise<void> {
   await page.evaluate(

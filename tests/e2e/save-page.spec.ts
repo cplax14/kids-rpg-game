@@ -14,6 +14,7 @@ import {
   openMenuWith,
   outside,
   overlaps,
+  pressContinue,
   readFrame,
   sceneBoxes,
   signIn,
@@ -279,8 +280,8 @@ const rowOf = (slot: number, save: SaveGame): CloudRow => ({
   updated_at: save.timestamp,
 })
 
-/** Opens the title screen's Load page with these saves of the signed-in player, from slot 1 on. */
-async function openLoadPage(page: Page, saves = [storedSave]): Promise<string[]> {
+/** Opens the title screen with these saves of the signed-in player, from slot 1 on. */
+async function openTitle(page: Page, saves: string[]): Promise<void> {
   await page.addInitScript(
     (saves) =>
       saves.forEach((save, slot) =>
@@ -290,13 +291,14 @@ async function openLoadPage(page: Page, saves = [storedSave]): Promise<string[]>
   )
   await page.goto('/')
   await waitForScene(page, 'TitleScene')
-  await pressContinue(page)
-  return saves
+  await expectShown(page, 'Continue', 'TitleScene')
 }
 
-async function pressContinue(page: Page): Promise<void> {
-  await expectShown(page, 'Continue', 'TitleScene')
-  await clickText(page, 'Continue', 'TitleScene')
+/** Opens the title screen's Load page with these saves of the signed-in player, from slot 1 on. */
+async function openLoadPage(page: Page, saves = [storedSave]): Promise<string[]> {
+  await openTitle(page, saves)
+  await pressContinue(page)
+  return saves
 }
 
 test('marks the saves on the Load page', async ({ page }) => {
@@ -370,23 +372,26 @@ async function onBox(page: Page, words: string, scene = 'TitleScene'): Promise<B
 }
 
 /**
- * Presses a place at a time the test sets, by the page's clock. A busy computer spreads two real clicks
+ * Presses a place at times the test sets, by the page's clock. A busy computer spreads two real clicks
  * further apart than the presses of a double click, and a quick one brings two separate clicks as close.
+ * The game draws nothing between presses given together.
  */
-async function pressAtTime(page: Page, place: Area, time: number): Promise<void> {
+async function pressAtTime(page: Page, place: Area, ...times: number[]): Promise<void> {
   await page.evaluate(
-    async ({ x, y, time }) => {
+    async ({ x, y, times }) => {
       const { game } = window as unknown as { game: Phaser.Game }
       // A button can be clicked only from the game's next step after it appears
       await new Promise((resolve) => game.events.once('poststep', resolve))
       const { left, top, width } = game.canvas.getBoundingClientRect()
       const at = { clientX: left + (x * width) / 1280, clientY: top + (y * width) / 1280 }
-      for (const type of ['mousedown', 'mouseup']) {
-        const event = new MouseEvent(type, { ...at, bubbles: true })
-        game.canvas.dispatchEvent(Object.defineProperty(event, 'timeStamp', { value: time }))
+      for (const time of times) {
+        for (const type of ['mousedown', 'mouseup']) {
+          const event = new MouseEvent(type, { ...at, bubbles: true })
+          game.canvas.dispatchEvent(Object.defineProperty(event, 'timeStamp', { value: time }))
+        }
       }
     },
-    { x: (place.left + place.right) / 2, y: (place.top + place.bottom) / 2, time },
+    { x: (place.left + place.right) / 2, y: (place.top + place.bottom) / 2, times },
   )
 }
 
@@ -522,4 +527,39 @@ test('asks before a save replaces one that a sync has brought since the page was
   expect(JSON.parse((await storedSaves(page))[2]!)).toEqual(other.save_data)
   await expectShown(page, 'Overwrite the save in slot 3?')
   expect(cloud.get(2)).toBe(other)
+})
+
+// Intent: on the title screen, a double click on Continue only opens the Load page, and never picks the
+// save that comes up under the pointer.
+
+/** Opens the title screen with a save in each slot, and answers where Continue is. */
+async function openTitleWithSaves(page: Page): Promise<Box> {
+  await openTitle(page, [storedSave, storedSave, storedSave])
+  return (await sceneBoxes(page, 'TitleScene')).find(({ text }) => text === 'Continue')!
+}
+
+test('opens one Load page when Continue is pressed again before it is up', async ({ page }) => {
+  await signInToCloud(page)
+  const place = await openTitleWithSaves(page)
+  await pressAtTime(page, place, 1000, 1060)
+  await expectShown(page, 'Load Game', 'TitleScene')
+  const shown = await shownTexts(page, 'TitleScene')
+  expect(shown.filter((text) => text === 'Load Game')).toHaveLength(1)
+})
+
+test('picks no save when a double click on Continue lands on the Load page', async ({ page }) => {
+  const heldSlots: number[] = []
+  await signInToCloud(page, heldSlots)
+  const place = await openTitleWithSaves(page)
+  await pressAtTime(page, place, 1000)
+  await expectMarks(page, ['Synced', 'Synced', 'Synced'], 'TitleScene')
+
+  // The cloud holds back its answers from here on, so a save once pressed keeps the mark Syncing...
+  heldSlots.push(0, 1, 2)
+  await pressAtTime(page, place, 1400)
+  expect(await marks(page, 'TitleScene')).toEqual(['Synced', 'Synced', 'Synced'])
+
+  // Continue lay over the second save, which a press of its own does pick
+  await pressAtTime(page, place, 2400)
+  expect(await marks(page, 'TitleScene')).toEqual(['Synced', 'Syncing...', 'Synced'])
 })

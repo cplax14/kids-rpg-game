@@ -67,7 +67,7 @@ export class SaveLoadPanel {
   private cloudWork: Promise<unknown>[] = []
   private savedWords: Phaser.GameObjects.Text | null = null
   private isSyncing = false
-  private lastPressTime = -Infinity
+  private lastPressTime: number
 
   constructor(scene: Phaser.Scene, x: number, y: number, options: SaveLoadPanelOptions) {
     this.scene = scene
@@ -75,6 +75,9 @@ export class SaveLoadPanel {
     this.onSelect = options.onSelect
     this.onCancel = options.onCancel
     this.playTime = options.playTime ?? 0
+    // The title screen's Continue lies over a slot, so the press that opened the page counts as the first of
+    // a double click. The menu's Save lies clear of the slots, and a quick press on one after it is meant.
+    this.lastPressTime = this.mode === 'load' ? scene.input.activePointer.downTime : -Infinity
 
     this.container = scene.add.container(x, y)
     this.container.setDepth(DEPTH.OVERLAY + 2)
@@ -312,7 +315,7 @@ export class SaveLoadPanel {
 
   /**
    * Whether this press is the second of a double click. The conflict box's buttons lie over a slot, so it
-   * would land on a button the first press brought up, or on the slot the first press uncovered.
+   * would land on what the first press brought up, or on the slot the first press uncovered.
    */
   private isSecondPress(): boolean {
     const { downTime } = this.scene.input.activePointer
