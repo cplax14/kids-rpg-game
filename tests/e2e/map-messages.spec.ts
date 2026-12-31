@@ -300,6 +300,9 @@ async function followNews(page: Page): Promise<() => Promise<News[]>> {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { game } = window as any
       const world = game.scene.getScene('WorldScene')
+      // On a frame longer than half a second Phaser moves a fade by only 33 ms, so on a busy
+      // computer a line can stand for minutes. This keeps the fades to the clock.
+      world.tweens.setLagSmooth()
       const news: { text: string; fullMs: number; wasCovered: boolean }[] = []
       const seen = new Map<
         Phaser.GameObjects.Text,
