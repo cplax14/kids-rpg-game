@@ -634,6 +634,7 @@ export class TitleScene extends Phaser.Scene {
 
   /** Starts a new game in an empty slot, or asks for the slot when none is sure to be empty. */
   private async startNewGame(): Promise<void> {
+    // For good: a second press as the title fades would end its search on a scene that is gone
     this.mainMenuContainer?.setVisible(false)
     const looking = this.add.text(GAME_WIDTH / 2, MENU_Y, 'Looking for an empty slot...', {
       ...TEXT_STYLES.BODY,
@@ -648,7 +649,6 @@ export class TitleScene extends Phaser.Scene {
       ),
     ])
     looking.destroy()
-    this.mainMenuContainer?.setVisible(true)
 
     if (slot === null) this.showSaveLoadPanel('new')
     else this.playNewGame(slot)
