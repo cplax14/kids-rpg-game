@@ -210,8 +210,8 @@ export class VirtualDPad {
     const dy = yPercent - this.dpadScreenYPercent
 
     // Scale dx by aspect ratio to make hit area circular
-    const canvas = this.scene.game.canvas
-    const aspectRatio = canvas.width / canvas.height
+    const { width, height } = this.scene.scale
+    const aspectRatio = width / height
     const adjustedDx = dx * aspectRatio
 
     const distance = Math.sqrt(adjustedDx * adjustedDx + dy * dy)
@@ -223,10 +223,10 @@ export class VirtualDPad {
     const dx = xPercent - this.dpadScreenXPercent
     const dy = yPercent - this.dpadScreenYPercent
 
-    // Convert percentage offset to approximate pixel offset for dead zone comparison
-    const canvas = this.scene.game.canvas
-    const pxOffsetX = dx * canvas.width
-    const pxOffsetY = dy * canvas.height
+    // Convert percentage offset to the game's own units, which the dead zone is in
+    const { width, height } = this.scene.scale
+    const pxOffsetX = dx * width
+    const pxOffsetY = dy * height
 
     // Determine direction based on position relative to center
     const newState: DPadState = {

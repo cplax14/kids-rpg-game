@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { devices, test, expect, type Page } from '@playwright/test'
+import sharp from 'sharp'
 import {
   clickText,
   longestNamedMonster,
@@ -12,10 +13,12 @@ import {
 } from './game-helpers'
 
 /**
- * Intent: every text is drawn with whole, even letters, in the game, on phones and in the Monster
- * Lab. Source: a bug where a graphics card that counts positions in 16 bits dropped and doubled
- * columns of the letters in the Inventory hint, Umbral Sovereign, Magmawyrm and other texts, and a
- * bug where the map's zoom of 1.5 drew some strokes of a letter twice as thick as others.
+ * Intent: every text is drawn with whole, even letters, in a window of any size, in the game, on
+ * phones and in the Monster Lab. Source: a bug where a graphics card that counts positions in 16 bits
+ * dropped and doubled columns of the letters in the Inventory hint, Umbral Sovereign, Magmawyrm and
+ * other texts, a bug where the map's zoom of 1.5 drew some strokes of a letter twice as thick as
+ * others, and a bug where the browser stretched the game's picture to fit the window, which doubled
+ * columns of letters in every size but 1280 by 720.
  */
 
 // Drawing without a graphics card never shows the 16-bit bug, so these tests ask for the real one.
@@ -25,7 +28,8 @@ test.use({
 
 /**
  * Draws each shown text inside the window alone, on black, and compares it with the letters the
- * browser wrote for it, pixel for pixel. Answers them from left to right.
+ * browser wrote for it, pixel for pixel. Then has the browser write them again with more room, to
+ * see if any was cut. Answers them from left to right.
  */
 async function readLetters(
   page: Page,
@@ -73,38 +77,61 @@ async function readLetters(
         text.setVisible(false)
         family.forEach((part, i) => part.setAlpha(alphas[i]))
 
-        // The camera zooms around its middle
-        const inWindow = (place: number, scroll: number, middle: number): number =>
-          Math.round((place - scroll - middle) * camera.zoom + middle)
-        const bounds = text.getBounds()
+        const perUnit = width / game.scale.width
+        // Zoomed or enlarged by part of a pixel, a text can move by up to one of the game's own
+        const isWholeZoom = Number.isInteger(camera.zoom) && Number.isInteger(perUnit)
+        const reach = isWholeZoom ? 0 : Math.ceil(camera.zoom * perUnit)
+        // The camera zooms around its middle. The canvas can hold room around the text
+        const inPicture = (
+          place: number,
+          size: number,
+          scroll: number,
+          middle: number,
+          canvasSize: number,
+        ): number => {
+          const own = (place - scroll - middle) * camera.zoom + middle
+          const room = (canvasSize - size * camera.zoom * perUnit) / 2
+          return Math.round((isWholeZoom ? Math.round(own) : own) * perUnit - room)
+        }
+        const { x, y, width: wide, height: high } = text.getBounds()
         const [{ scrollFactorX, scrollFactorY }] = family
-        const left = inWindow(bounds.left, camera.scrollX * scrollFactorX, camera.centerX)
-        const top = inWindow(bounds.top, camera.scrollY * scrollFactorY, camera.centerY)
-        const { canvas, context } = text
+        const { canvas, context, padding, style } = text
+        const [across, down] = [canvas.width, canvas.height]
+        const left = inPicture(x, wide, camera.scrollX * scrollFactorX, camera.centerX, across)
+        const top = inPicture(y, high, camera.scrollY * scrollFactorY, camera.centerY, down)
         const isInWindow =
-          left >= 2 &&
-          top >= 2 &&
-          left + canvas.width <= width - 2 &&
-          top + canvas.height <= height - 2
+          left >= 2 && top >= 2 && left + across <= width - 2 && top + down <= height - 2
 
-        // Written with room below, so letters whose lowest row was cut off do not match
-        text.setFixedSize(0, text.height + 8)
-        const letters = context.getImageData(0, 0, canvas.width, canvas.height).data
+        const letters = context.getImageData(0, 0, across, down).data
         const isWrittenAt = (left: number, top: number): boolean => {
           for (let i = 0; i < letters.length; i += 4) {
-            const x = left + ((i / 4) % canvas.width)
+            const x = left + ((i / 4) % across)
             // The screen is read from the bottom up
-            const y = height - 1 - top - Math.floor(i / 4 / canvas.width)
+            const y = height - 1 - top - Math.floor(i / 4 / across)
             const red = (letters[i] * letters[i + 3]) / 255
             if (Math.abs(screen[(y * width + x) * 4] - red) > 2) return false
           }
           return true
         }
-        // Zoomed, rounding to the map's own pixels first moves a text up to 2 on the screen
-        const steps = Number.isInteger(camera.zoom) ? [0] : [0, -1, 1, -2, 2]
-        const isWhole = steps.some((x) => steps.some((y) => isWrittenAt(left + x, top + y)))
-        text.setFixedSize(0, 0)
-        return { text: text.text, left: bounds.left, isInWindow, isWhole }
+        const steps = Array.from({ length: 2 * reach + 1 }, (_, i) => i - reach)
+        const isEven = steps.some((x) => steps.some((y) => isWrittenAt(left + x, top + y)))
+
+        const ROOM = 8
+        const { left: ownLeft, right, top: ownTop, bottom } = padding
+        const more = ROOM / style.resolution
+        text.setPadding(ownLeft! + more, ownTop! + more, right! + more, bottom! + more)
+        const roomy = context.getImageData(0, 0, canvas.width, canvas.height).data
+        // A background fills the room too
+        const isCut =
+          !style.backgroundColor &&
+          roomy.some((value, i) => {
+            const x = ((i >> 2) % canvas.width) - ROOM
+            const y = Math.floor((i >> 2) / canvas.width) - ROOM
+            return i % 4 === 3 && value > 0 && (x < 0 || y < 0 || x >= across || y >= down)
+          })
+        text.setPadding(ownLeft!, ownTop, right, bottom)
+        const isWhole = isEven && !isCut
+        return { text: text.text, left: x, isInWindow, isWhole }
       }
 
       shown.forEach((object) => object.setVisible(false))
@@ -118,6 +145,52 @@ async function readLetters(
     },
     { scene, words },
   )
+}
+
+/**
+ * Checks that the page shows the game's picture as the game drew it: each of its pixels fills one
+ * pixel of the screen, or in a very large window a square of them. `readLetters` reads the game's
+ * picture, so it cannot see the browser stretch it.
+ */
+async function expectShownAsDrawn(
+  page: Page,
+  takePicture: () => Promise<Buffer> = () => page.screenshot(),
+): Promise<void> {
+  const drawn = await page.evaluate(
+    () =>
+      new Promise<{ picture: string; left: number; top: number; across: number }>((resolve) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const game: Phaser.Game = (window as any).game
+        const renderer = game.renderer as Phaser.Renderer.WebGL.WebGLRenderer
+        // Held, so the page keeps showing this frame
+        game.loop.sleep()
+        renderer.snapshot((image) => {
+          const { left, top, width } = game.canvas.getBoundingClientRect()
+          resolve({
+            picture: (image as HTMLImageElement).src,
+            left: Math.round(left * devicePixelRatio),
+            top: Math.round(top * devicePixelRatio),
+            across: width * devicePixelRatio,
+          })
+        })
+        renderer.preRender()
+        game.scene.render(renderer)
+        renderer.postRender()
+      }),
+  )
+  const read = (image: sharp.Sharp) =>
+    image.removeAlpha().raw().toBuffer({ resolveWithObject: true })
+  const file = sharp(Buffer.from(drawn.picture.split(',')[1], 'base64'))
+  const size = await file.metadata()
+  const times = Math.max(1, Math.round(drawn.across / size.width))
+  const [width, height] = [size.width * times, size.height * times]
+  const picture = await read(file.resize(width, height, { kernel: 'nearest' }))
+  const { left, top } = drawn
+  const shown = await read(sharp(await takePicture()).extract({ left, top, width, height }))
+  const differing = picture.data.filter((value, i) => Math.abs(value - shown.data[i]) > 1).length
+  expect.soft(differing, `values that differ in the ${width} by ${height} picture`).toBe(0)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await page.evaluate(() => (window as any).game.loop.wake())
 }
 
 const brokenOnes = (texts: { text: string; isWhole: boolean }[]): string[] =>
@@ -254,6 +327,59 @@ test('draws every text of the village with whole letters', async ({ page }) => {
   await expectWholeVillage(page, 'MultiPipeline', ['Press E'])
 })
 
+for (const { width, height } of [
+  { width: 1440, height: 900 },
+  { width: 1024, height: 768 },
+  // The largest with every pixel drawn, and one past it
+  { width: 2560, height: 1440 },
+  { width: 2720, height: 1530 },
+]) {
+  test.describe(`in a window of ${width} by ${height}`, () => {
+    test.use({ viewport: { width, height } })
+
+    test('draws every text of the village with whole letters', async ({ page }) => {
+      await startNewGame(page)
+      await expectWholeVillage(page, 'MultiPipeline', ['Press E'])
+      await expectShownAsDrawn(page)
+    })
+
+    test('draws every text of the menu with whole letters', async ({ page }) => {
+      await expectWholeMenu(page, 'MultiPipeline')
+      await expectShownAsDrawn(page)
+    })
+  })
+}
+
+test('draws whole letters again after the window or only its density changes', async ({ page }) => {
+  await openMenuWith(page, 'umbralsovereign', 20)
+  const words = async () => (await menuBoxes(page)).map(({ text }) => text)
+  const expectWholeAt = async (width: number, takePicture?: () => Promise<Buffer>) => {
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector('canvas')!.width))
+      .toBe(width)
+    expect.soft(brokenOnes(await readLetters(page, 'MenuScene'))).toEqual([])
+    await expectShownAsDrawn(page, takePicture)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expectWholeAt(1440)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expectWholeAt(1280)
+  const devtools = await page.context().newCDPSession(page)
+  await devtools.send('Emulation.setDeviceMetricsOverride', {
+    width: 1280,
+    height: 720,
+    deviceScaleFactor: 1.25,
+    mobile: false,
+  })
+  // Playwright's own screenshot first sets the density back to the one the test began with
+  await expectWholeAt(1600, async () => {
+    const { data } = await devtools.send('Page.captureScreenshot')
+    return Buffer.from(data, 'base64')
+  })
+  await clickText(page, 'Bestiary')
+  await expect.poll(words).toContainEqual(expect.stringMatching(/^Discovered: 1\//))
+})
+
 test('draws the tip and the new level after a fight with whole letters', async ({ page }) => {
   await startNewGame(page)
   await page.evaluate(() => {
@@ -323,6 +449,16 @@ test.describe('on a phone', () => {
 
   test('draws every text of the menu with whole letters', async ({ page }) => {
     await expectWholeMenu(page, 'MobilePipeline')
+  })
+
+  test.describe('lying down, with three screen pixels to each of the page', () => {
+    test.use({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 3 })
+
+    test('draws every text of the village with whole letters', async ({ page }) => {
+      await startNewGame(page)
+      await expectWholeVillage(page, 'MobilePipeline', ['Tap A', '☰'])
+      await expectShownAsDrawn(page)
+    })
   })
 })
 

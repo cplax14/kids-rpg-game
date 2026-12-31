@@ -39,8 +39,11 @@ async function readPanel(page: Page): Promise<Panel> {
             steps: stepTexts.map(({ text }) => text),
             crossedOut: shown(guidanceHUD.strikethroughLines.values()).length,
           }
-          // Where the steps go in the window, below the title row
-          game.renderer.snapshotArea(806, 100, 450, 280, (picture: HTMLImageElement) => {
+          // Where the steps go in the window, below the title row, in the picture's own pixels
+          const [x, y, width, height] = [806, 100, 450, 280].map((place) =>
+            Math.round((place * game.canvas.width) / 1280),
+          )
+          game.renderer.snapshotArea(x, y, width, height, (picture: HTMLImageElement) => {
             const canvas = document.createElement('canvas')
             canvas.width = picture.width
             canvas.height = picture.height
