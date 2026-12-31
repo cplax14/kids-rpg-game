@@ -42,7 +42,8 @@ async function openMenuWithSaves(page: Page, players: Slots): Promise<Slots> {
     players.forEach((name, slot) => {
       if (!name) return
       const state = GameStateManager.createInitialGameState(name)
-      SaveSystem.saveGame(slot, SaveSystem.createSaveGame(state, settings, 60))
+      const save = SaveSystem.createSaveGame(state, settings, 60)
+      SaveSystem.saveGame(slot, save, SaveSystem.currentOwner())
     })
   }, players)
   return storedSaves(page)
@@ -51,7 +52,8 @@ async function openMenuWithSaves(page: Page, players: Slots): Promise<Slots> {
 const storedSaves = (page: Page): Promise<Slots> =>
   page.evaluate(() =>
     [0, 1, 2].map((slot) => {
-      const save = window.__TEST_EXPORTS__!.SaveSystem.loadSaveGame(slot)
+      const { currentOwner, loadSaveGame } = window.__TEST_EXPORTS__!.SaveSystem
+      const save = loadSaveGame(slot, currentOwner())
       return save && JSON.stringify(save)
     }),
   )
@@ -147,7 +149,7 @@ test('keeps the question open when a cloud sync ends, and deletes the cloud copy
   const [, robin, juno] = await openMenuWithSaves(page, ['Ada', 'Robin', 'Juno'])
   // Juno's save is only in the cloud, so the page shows it once its sync has ended
   cloud.set(2, rowOf(2, JSON.parse(juno!)))
-  await page.evaluate(() => window.__TEST_EXPORTS__!.SaveSystem.deleteSave(2))
+  await page.evaluate(() => window.__TEST_EXPORTS__!.SaveSystem.deleteSave(2, 'player'))
   await press(page, 'Save')
   await press(page, 'Delete', 1)
   await expectShown(page, 'Delete the save in slot 1?')

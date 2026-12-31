@@ -155,10 +155,10 @@ describe('SaveSystem', () => {
     it('should save and load a game', () => {
       const save = createSaveGame(mockGameState, mockSettings, 1800)
 
-      const saveResult = saveGame(0, save)
+      const saveResult = saveGame(0, save, null)
       expect(saveResult).toBe(true)
 
-      const loaded = loadSaveGame(0)
+      const loaded = loadSaveGame(0, null)
       expect(loaded).not.toBeNull()
       expect(loaded?.player.name).toBe('TestHero')
       expect(loaded?.playTime).toBe(1800)
@@ -167,14 +167,14 @@ describe('SaveSystem', () => {
     it('should return null for invalid slot', () => {
       const save = createSaveGame(mockGameState, mockSettings, 0)
 
-      expect(saveGame(-1, save)).toBe(false)
-      expect(saveGame(10, save)).toBe(false)
-      expect(loadSaveGame(-1)).toBeNull()
-      expect(loadSaveGame(10)).toBeNull()
+      expect(saveGame(-1, save, null)).toBe(false)
+      expect(saveGame(10, save, null)).toBe(false)
+      expect(loadSaveGame(-1, null)).toBeNull()
+      expect(loadSaveGame(10, null)).toBeNull()
     })
 
     it('should return null for empty slot', () => {
-      const loaded = loadSaveGame(0)
+      const loaded = loadSaveGame(0, null)
       expect(loaded).toBeNull()
     })
   })
@@ -182,27 +182,27 @@ describe('SaveSystem', () => {
   describe('deleteSave', () => {
     it('should delete a save', () => {
       const save = createSaveGame(mockGameState, mockSettings, 0)
-      saveGame(0, save)
+      saveGame(0, save, null)
 
-      expect(loadSaveGame(0)).not.toBeNull()
+      expect(loadSaveGame(0, null)).not.toBeNull()
 
-      deleteSave(0)
+      deleteSave(0, null)
 
-      expect(loadSaveGame(0)).toBeNull()
+      expect(loadSaveGame(0, null)).toBeNull()
     })
   })
 
   describe('getSaveSlotInfo', () => {
     it('should return exists: false for empty slot', () => {
-      const info = getSaveSlotInfo(0)
+      const info = getSaveSlotInfo(0, null)
       expect(info.exists).toBe(false)
     })
 
     it('should return slot info for saved game', () => {
       const save = createSaveGame(mockGameState, mockSettings, 7200)
-      saveGame(0, save)
+      saveGame(0, save, null)
 
-      const info = getSaveSlotInfo(0)
+      const info = getSaveSlotInfo(0, null)
       expect(info.exists).toBe(true)
       expect(info.playerName).toBe('TestHero')
       expect(info.level).toBe(5)
@@ -214,7 +214,7 @@ describe('SaveSystem', () => {
 
   describe('getAllSaveSlotInfo', () => {
     it('should return info for all slots', () => {
-      const allInfo = getAllSaveSlotInfo()
+      const allInfo = getAllSaveSlotInfo(null)
       expect(allInfo.length).toBe(3) // SAVE_SLOTS = 3
       allInfo.forEach((info) => {
         expect(info.exists).toBe(false)
@@ -298,9 +298,9 @@ describe('SaveSystem', () => {
   describe('exportSaveToJson', () => {
     it('should export a save to JSON string', () => {
       const save = createSaveGame(mockGameState, mockSettings, 3600)
-      saveGame(0, save)
+      saveGame(0, save, null)
 
-      const json = exportSaveToJson(0)
+      const json = exportSaveToJson(0, null)
 
       expect(json).not.toBeNull()
       expect(typeof json).toBe('string')
@@ -312,7 +312,7 @@ describe('SaveSystem', () => {
     })
 
     it('should return null for empty slot', () => {
-      const json = exportSaveToJson(1)
+      const json = exportSaveToJson(1, null)
       expect(json).toBeNull()
     })
   })
@@ -320,9 +320,9 @@ describe('SaveSystem', () => {
   describe('importSaveFromJson', () => {
     it('should import a valid exported save', () => {
       const save = createSaveGame(mockGameState, mockSettings, 3600)
-      saveGame(0, save)
+      saveGame(0, save, null)
 
-      const json = exportSaveToJson(0)!
+      const json = exportSaveToJson(0, null)!
       const result = importSaveFromJson(json)
 
       expect(result.success).toBe(true)
@@ -359,11 +359,11 @@ describe('SaveSystem', () => {
     it('should import save to specified slot', () => {
       const save = createSaveGame(mockGameState, mockSettings, 1800)
 
-      const result = importSaveToSlot(1, save)
+      const result = importSaveToSlot(1, save, null)
 
       expect(result).toBe(true)
 
-      const loaded = loadSaveGame(1)
+      const loaded = loadSaveGame(1, null)
       expect(loaded).not.toBeNull()
       expect(loaded?.player.name).toBe('TestHero')
     })
@@ -371,8 +371,8 @@ describe('SaveSystem', () => {
     it('should reject invalid slot', () => {
       const save = createSaveGame(mockGameState, mockSettings, 1800)
 
-      expect(importSaveToSlot(-1, save)).toBe(false)
-      expect(importSaveToSlot(10, save)).toBe(false)
+      expect(importSaveToSlot(-1, save, null)).toBe(false)
+      expect(importSaveToSlot(10, save, null)).toBe(false)
     })
   })
 })

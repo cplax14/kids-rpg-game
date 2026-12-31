@@ -8,18 +8,21 @@ import {
   createSaveGame,
   formatPlayTime,
   formatTimestamp,
+  getSavePlace,
+  type SaveOwner,
+  type SavePlace,
   type SaveSlotInfo,
 } from '../../systems/SaveSystem'
 import { getGameState } from '../../systems/GameStateManager'
 import { loadSettings } from '../../systems/SettingsManager'
 import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
-import { isAuthenticated } from '../../systems/AuthSystem'
 import {
   syncSlot,
   uploadSave,
   deleteSlot,
   deleteInCloud,
   resolveConflict,
+  isSignedInAs,
 } from '../../systems/CloudSaveSystem'
 import type { CloudSaveInfo, SyncResult, SyncStatus, ConflictInfo } from '../../models/auth-types'
 import { ConflictResolutionPanel } from './ConflictResolutionPanel'
@@ -36,10 +39,10 @@ const TITLES: Record<SaveLoadMode, string> = {
 interface SaveLoadPanelOptions {
   readonly mode: SaveLoadMode
   /**
-   * The slot to play: the one loaded or picked for a new game, or on the Save page the one the player gave
-   * to the cloud's save.
+   * The place to play from: the one loaded or picked for a new game, or on the Save page the one the
+   * player gave to the cloud's save.
    */
-  readonly onSelect?: (slot: number) => void
+  readonly onSelect?: (place: SavePlace) => void
   readonly onCancel?: () => void
   readonly playTime?: number
 }
@@ -69,7 +72,9 @@ export class SaveLoadPanel {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
   private mode: SaveLoadMode
-  private onSelect?: (slot: number) => void
+  /** Whose slots the page shows, for as long as it is open, so that a press acts on the save it shows. */
+  private readonly owner: SaveOwner
+  private onSelect?: (place: SavePlace) => void
   private onCancel?: () => void
   private playTime: number
   /** The save the player pressed last, while its cloud copy is checked before it loads. */
@@ -89,6 +94,7 @@ export class SaveLoadPanel {
   constructor(scene: Phaser.Scene, x: number, y: number, options: SaveLoadPanelOptions) {
     this.scene = scene
     this.mode = options.mode
+    this.owner = getSavePlace(scene).owner
     this.onSelect = options.onSelect
     this.onCancel = options.onCancel
     this.playTime = options.playTime ?? 0
@@ -108,16 +114,16 @@ export class SaveLoadPanel {
 
     for (let slot = 0; slot < SAVE_SLOTS; slot++) {
       this.drawSlot(slot)
-      if (CLOUD_SAVE_ENABLED && isAuthenticated()) this.syncOnOpening(slot)
+      if (isSignedInAs(this.owner)) this.syncOnOpening(slot)
     }
   }
 
   private async syncOnOpening(slot: number): Promise<void> {
-    const wasEmpty = !getSaveSlotInfo(slot).exists
-    await this.markCloudWork(slot, syncSlot(slot), markAfterSync)
+    const wasEmpty = !getSaveSlotInfo(slot, this.owner).exists
+    await this.markCloudWork(slot, syncSlot(slot, this.owner), markAfterSync)
     // A sync only ever fills an empty slot. Any other row stays, since one drawn again takes no press
     // until the game's next step.
-    if (wasEmpty && getSaveSlotInfo(slot).exists) this.drawSlot(slot)
+    if (wasEmpty && getSaveSlotInfo(slot, this.owner).exists) this.drawSlot(slot)
   }
 
   /** Shows on the slot's mark that the cloud works on its save, and then how that ended. */
@@ -160,7 +166,7 @@ export class SaveLoadPanel {
       const cloudLabel = this.scene.add.text(
         PANEL_WIDTH - 25,
         25,
-        isAuthenticated() ? '☁️' : '📴',
+        isSignedInAs(this.owner) ? '☁️' : '📴',
         {
           fontSize: '18px',
         },
@@ -177,7 +183,7 @@ export class SaveLoadPanel {
 
     this.slotRows[slot]?.destroy()
     this.cloudMarks[slot] = undefined
-    this.slotRows[slot] = this.createSlot(slot, getSaveSlotInfo(slot))
+    this.slotRows[slot] = this.createSlot(slot, getSaveSlotInfo(slot, this.owner))
   }
 
   private createSlot(slotIndex: number, info: SaveSlotInfo): Phaser.GameObjects.Container {
@@ -201,7 +207,7 @@ export class SaveLoadPanel {
 
     if (info.exists) {
       // Cloud mark, beside the slot's name since Delete has the row's other end
-      if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
+      if (isSignedInAs(this.owner)) {
         const mark = new SyncStatusIndicator(
           slotContainer,
           slotLabel.x + slotLabel.width + 24,
@@ -300,7 +306,7 @@ export class SaveLoadPanel {
         this.pickForNewGame(slotIndex)
       } else {
         // Not by the row: a sync begun on an earlier page can have filled the slot since it was drawn
-        if (getSaveSlotInfo(slotIndex).exists) {
+        if (getSaveSlotInfo(slotIndex, this.owner).exists) {
           this.confirmOverwrite(slotIndex, () => this.saveToSlot(slotIndex))
         } else {
           this.saveToSlot(slotIndex)
@@ -342,12 +348,12 @@ export class SaveLoadPanel {
   }
 
   private async handleLoad(slot: number): Promise<void> {
-    if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
+    if (isSignedInAs(this.owner)) {
       // Loading it now would skip the question that its running check can end with
       if (this.slotToLoad === slot) return
 
       this.slotToLoad = slot
-      const result = await this.markCloudWork(slot, syncSlot(slot), markAfterSync)
+      const result = await this.markCloudWork(slot, syncSlot(slot, this.owner), markAfterSync)
       // During the check the player can have left the page or pressed another save
       if (!this.container.active || this.slotToLoad !== slot) return
       this.slotToLoad = null
@@ -358,12 +364,16 @@ export class SaveLoadPanel {
       }
     }
 
-    this.onSelect?.(slot)
+    this.onSelect?.(this.placeOf(slot))
+  }
+
+  private placeOf(slot: number): SavePlace {
+    return { slot, owner: this.owner }
   }
 
   private pickForNewGame(slot: number): void {
-    const pick = (): void => this.onSelect?.(slot)
-    if (getSaveSlotInfo(slot).exists) {
+    const pick = (): void => this.onSelect?.(this.placeOf(slot))
+    if (getSaveSlotInfo(slot, this.owner).exists) {
       this.confirmOverwrite(slot, pick)
     } else if (this.isUnsure(slot)) {
       this.showConfirmDialog(`The cloud may have a save in slot ${slot + 1}.\nOverwrite it?`, pick)
@@ -374,7 +384,7 @@ export class SaveLoadPanel {
 
   /** Whether a signed-in player's slot could have a save in the cloud that is not here. */
   private isUnsure(slot: number): boolean {
-    return CLOUD_SAVE_ENABLED && isAuthenticated() && this.cloudStatus[slot] !== 'synced'
+    return this.owner !== null && this.cloudStatus[slot] !== 'synced'
   }
 
   private showConflictResolution(conflict: ConflictInfo): void {
@@ -407,7 +417,7 @@ export class SaveLoadPanel {
     const slot = conflict.slotNumber
     const result = await this.markCloudWork(
       slot,
-      resolveConflict(conflict, resolution),
+      resolveConflict(conflict, resolution, this.owner),
       markAfterSync,
     )
     if (!this.container.active) return
@@ -417,7 +427,7 @@ export class SaveLoadPanel {
     } else if (result.success) {
       this.drawSlot(slot)
       if (this.mode === 'load' || resolution === 'use_cloud') {
-        this.onSelect?.(slot)
+        this.onSelect?.(this.placeOf(slot))
       }
     }
   }
@@ -428,10 +438,11 @@ export class SaveLoadPanel {
 
   private confirmDelete(slot: number): void {
     this.showConfirmDialog(`Delete the save in slot ${slot + 1}?`, () => {
-      if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
-        this.askAfterDelete(slot, deleteSlot(slot))
+      // Even once the sign-in has ended, for the next sync to find the save marked as deleted
+      if (this.owner !== null) {
+        this.askAfterDelete(slot, deleteSlot(slot, this.owner))
       } else {
-        deleteSave(slot)
+        deleteSave(slot, this.owner)
       }
       this.drawSlot(slot)
     })
@@ -460,7 +471,7 @@ export class SaveLoadPanel {
   /** Asks whether a cloud save goes too, after the save here in its slot was deleted. */
   private askAboutCloudSave(slot: number, cloudInfo: CloudSaveInfo): void {
     // A save made in the slot since then comes with a question of its own, about it and the cloud's
-    if (getSaveSlotInfo(slot).exists) return
+    if (getSaveSlotInfo(slot, this.owner).exists) return
 
     const { playerName, playerLevel, savedAt, save } = cloudInfo
     // Keep it lies where Confirm was, so that pressing there once more deletes nothing
@@ -471,7 +482,10 @@ export class SaveLoadPanel {
         formatTimestamp(savedAt),
         'Delete it too?',
       ].join('\n'),
-      { label: 'Delete it', onPick: () => this.askAfterDelete(slot, deleteInCloud(slot, savedAt)) },
+      {
+        label: 'Delete it',
+        onPick: () => this.askAfterDelete(slot, deleteInCloud(slot, this.owner, savedAt)),
+      },
       {
         label: 'Keep it',
         onPick: () => this.settleConflict({ slotNumber: slot, cloudSave: save }, 'use_cloud'),
@@ -597,16 +611,19 @@ export class SaveLoadPanel {
       const state = getGameState(this.scene)
       const settings = loadSettings()
       const save = createSaveGame(state, settings, this.playTime)
-      const success = saveGame(slot, save)
+      const success = saveGame(slot, save, this.owner)
 
       if (success) {
         playSfx(SFX_KEYS.MENU_CONFIRM)
         this.drawSlot(slot)
         this.showSaveSuccess()
 
-        // Upload to cloud if authenticated
-        if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
-          const { conflictInfo } = await this.markCloudWork(slot, uploadSave(slot), markAfterSync)
+        if (isSignedInAs(this.owner)) {
+          const { conflictInfo } = await this.markCloudWork(
+            slot,
+            uploadSave(slot, this.owner),
+            markAfterSync,
+          )
           if (conflictInfo && this.container.active) this.showConflictResolution(conflictInfo)
         }
       }

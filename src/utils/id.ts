@@ -8,7 +8,7 @@ export function generateMonsterId(): string {
   return `mon-${generateId()}`
 }
 
-export function generateSaveId(slot: number, userId?: string): string {
+export function generateSaveId(slot: number, userId?: string | null): string {
   if (userId) {
     return `save-slot-${userId}-${slot}`
   }

@@ -159,7 +159,7 @@ test('what a fight gives counts toward the quests that ask for it, on the map an
   expect(counts.map(({ text }) => text)).toEqual(['2/5'])
 
   const saved = await page.evaluate(() => {
-    const { activeQuests, inventory } = window.__TEST_EXPORTS__!.SaveSystem.loadSaveGame(0)!
+    const { activeQuests, inventory } = window.__TEST_EXPORTS__!.SaveSystem.loadSaveGame(0, null)!
     return {
       quests: activeQuests!.map(({ questId, status }) => `${questId} ${status}`),
       bag: inventory.items.map(({ item, quantity }) => `${item.itemId} ${quantity}`),

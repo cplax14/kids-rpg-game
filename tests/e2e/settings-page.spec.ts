@@ -126,7 +126,7 @@ const saveGames = (page: Page, players: string[]): Promise<void> =>
     } as const
     players.forEach((name, slot) => {
       const state = GameStateManager.createInitialGameState(name)
-      SaveSystem.saveGame(slot, SaveSystem.createSaveGame(state, settings, 60))
+      SaveSystem.saveGame(slot, SaveSystem.createSaveGame(state, settings, 60), null)
     })
   }, players)
 
@@ -140,7 +140,7 @@ test('keeps a press on a list of saves from the button under it', async ({ page 
       press.preventDefault()
       document.title = 'File picker opened'
     })
-    return window.__TEST_EXPORTS__!.SaveSystem.exportSaveToJson(0)!
+    return window.__TEST_EXPORTS__!.SaveSystem.exportSaveToJson(0, null)!
   })
   const shown = () => sceneBoxes(page, 'TitleScene')
   const cancelList = async () => {

@@ -48,8 +48,6 @@ import {
   getGameState,
   setGameState,
   hasGameState,
-  getSaveSlot,
-  setSaveSlot,
   getPlayTime,
   setPlayTime,
   updatePlayer,
@@ -117,7 +115,7 @@ import { initAudioSystem, playMusic, crossfadeMusic, playSfx, stopMusic, MUSIC_K
 import { loadTutorialData, checkAndShowTutorial, shouldShowTutorial, showTutorial, isTutorialComplete, resetAllTutorials } from '../systems/TutorialSystem'
 import { initDebug } from '../utils/debug'
 import { writeTextsAtShownSize } from '../utils/wholeLetters'
-import { autoSave } from '../systems/SaveSystem'
+import { autoSave, setSavePlace, type SavePlace } from '../systems/SaveSystem'
 import {
   loadQuestData,
   trackAreaExploration,
@@ -145,8 +143,8 @@ import type { QuestIndicatorType } from '../entities/NPC'
 
 interface WorldSceneData {
   readonly newGame: boolean
-  /** Set when a game starts or a save is loaded. Without it the game being played keeps its slot. */
-  readonly saveSlot?: number
+  /** Set when a game starts or a save is loaded. Without it the game being played keeps its place. */
+  readonly savePlace?: SavePlace
   readonly areaId?: string
   readonly spawnPosition?: { x: number; y: number }
   readonly battleResult?: 'victory' | 'defeat' | 'fled'
@@ -221,7 +219,7 @@ export class WorldScene extends Phaser.Scene {
     // Initialize audio system
     initAudioSystem(this)
 
-    if (data.saveSlot !== undefined) setSaveSlot(this, data.saveSlot)
+    if (data.savePlace) setSavePlace(this, data.savePlace)
     if (data.newGame || data.savedState) setPlayTime(this, data.playTime ?? 0)
 
     const isNewGame = !hasGameState(this)
@@ -2766,7 +2764,7 @@ export class WorldScene extends Phaser.Scene {
    * @param showTutorial Whether to show the first-save tutorial (only after first battle)
    */
   private performAutoSave(showIndicator: boolean = false, showTutorial: boolean = false): boolean {
-    const success = autoSave(this, getSaveSlot(this), getPlayTime(this))
+    const success = autoSave(this, getPlayTime(this))
 
     if (success) {
       if (showIndicator) this.showSavedBadge()

@@ -21,6 +21,7 @@ import {
   importSaveFromJson,
   importSaveToSlot,
   getAllSaveSlotInfo,
+  getSavePlace,
 } from '../../systems/SaveSystem'
 import {
   isAuthenticated,
@@ -453,7 +454,8 @@ export class SettingsPanel {
   private showExportDialog(): void {
     playSfx(SFX_KEYS.MENU_SELECT)
 
-    const slots = getAllSaveSlotInfo()
+    const { owner } = getSavePlace(this.scene)
+    const slots = getAllSaveSlotInfo(owner)
     const occupiedSlots = slots
       .map((s, i) => ({ info: s, index: i }))
       .filter((s) => s.info.exists)
@@ -523,7 +525,7 @@ export class SettingsPanel {
       })
       hitArea.on('pointerdown', () => {
         playSfx(SFX_KEYS.MENU_CONFIRM)
-        const success = downloadSave(slot.index)
+        const success = downloadSave(slot.index, owner)
         overlay.destroy()
         if (success) {
           this.showNotification('Save exported!', '#66bb6a')
@@ -552,7 +554,8 @@ export class SettingsPanel {
   }
 
   private showImportSlotDialog(save: import('../../models/types').SaveGame): void {
-    const slots = getAllSaveSlotInfo()
+    const { owner } = getSavePlace(this.scene)
+    const slots = getAllSaveSlotInfo(owner)
 
     // Create slot selection overlay
     const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, SAVE_LIST_Y)
@@ -625,7 +628,7 @@ export class SettingsPanel {
       })
       hitArea.on('pointerdown', () => {
         playSfx(SFX_KEYS.MENU_CONFIRM)
-        const success = importSaveToSlot(idx, save)
+        const success = importSaveToSlot(idx, save, owner)
         overlay.destroy()
         if (success) {
           this.showNotification('Save imported!', '#66bb6a')

@@ -33,7 +33,7 @@ export function removeFromStorage(key: string): void {
   localStorage.removeItem(getKey(key))
 }
 
-export function hasSaveData(slot: number, userId?: string): boolean {
+export function hasSaveData(slot: number, userId?: string | null): boolean {
   const key = generateSaveId(slot, userId)
   return localStorage.getItem(getKey(key)) !== null
 }

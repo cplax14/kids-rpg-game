@@ -12,7 +12,7 @@ import { hasSaveData } from '../utils/storage'
 import { SaveLoadPanel, type SaveLoadMode } from '../ui/menus/SaveLoadPanel'
 import { SettingsPanel } from '../ui/menus/SettingsPanel'
 import { AuthPanel } from '../ui/menus/AuthPanel'
-import { worldStartFromSlot } from '../systems/SaveSystem'
+import { currentOwner, worldStartFrom, type SavePlace } from '../systems/SaveSystem'
 import { loadSettings, applyAudioSettings } from '../systems/SettingsManager'
 import { initAudioSystem, playMusic, playSfx, MUSIC_KEYS, SFX_KEYS } from '../systems/AudioSystem'
 import {
@@ -522,9 +522,9 @@ export class TitleScene extends Phaser.Scene {
 
     this.saveLoadPanel = new SaveLoadPanel(this, GAME_WIDTH / 2 - 300, GAME_HEIGHT / 2 - 200, {
       mode,
-      onSelect: (slot) => {
-        if (mode === 'load') this.loadFromSlot(slot)
-        else this.playNewGame(slot)
+      onSelect: (place) => {
+        if (mode === 'load') this.loadFrom(place)
+        else this.playNewGame(place)
       },
       onCancel: () => {
         this.hideSaveLoadPanel()
@@ -621,8 +621,8 @@ export class TitleScene extends Phaser.Scene {
     })
   }
 
-  private loadFromSlot(slot: number): void {
-    const worldStart = worldStartFromSlot(slot)
+  private loadFrom(place: SavePlace): void {
+    const worldStart = worldStartFrom(place)
     if (!worldStart) return
 
     playSfx(SFX_KEYS.MENU_CONFIRM)
@@ -643,8 +643,9 @@ export class TitleScene extends Phaser.Scene {
     })
     looking.setOrigin(0.5)
 
+    const owner = currentOwner()
     const slot = await Promise.race([
-      findEmptySlot(),
+      findEmptySlot(owner),
       new Promise<null>((resolve) =>
         this.time.delayedCall(EMPTY_SLOT_WAIT_MS, () => resolve(null)),
       ),
@@ -652,13 +653,13 @@ export class TitleScene extends Phaser.Scene {
     looking.destroy()
 
     if (slot === null) this.showSaveLoadPanel('new')
-    else this.playNewGame(slot)
+    else this.playNewGame({ slot, owner })
   }
 
-  private playNewGame(slot: number): void {
+  private playNewGame(savePlace: SavePlace): void {
     this.cameras.main.fadeOut(500, 0, 0, 0)
     this.cameras.main.once('camerafadeoutcomplete', () => {
-      this.scene.start(SCENE_KEYS.WORLD, { newGame: true, saveSlot: slot })
+      this.scene.start(SCENE_KEYS.WORLD, { newGame: true, savePlace })
     })
   }
 }
