@@ -159,9 +159,6 @@ test.describe('Catching monsters in a fight with two of them', () => {
   // and Mega Plant Roar about 4 in 10, so a roll of one half tells them apart.
   const HALF = 0.5
 
-  // These fights play in real time, drawn without a graphics card.
-  test.slow()
-
   test('the second monster joins as itself when it is the easier one to catch', async ({
     page,
   }) => {
@@ -200,8 +197,6 @@ test.describe('Catching monsters in a fight with two of them', () => {
 
 test.describe('After the first of two monsters is caught', () => {
   const [, SECOND] = ENEMY_SPRITES
-
-  test.slow()
 
   test.beforeEach(async ({ page }) => {
     await startFight(page, [
@@ -284,8 +279,6 @@ test.describe('After the fastest fighter leaves, the others keep their turns', (
     )
   }
 
-  test.slow()
-
   test('the slowest monster acts after the hero catches the fastest', async ({ page }) => {
     await startFight(page, [FASTEST, SLOWEST])
     expect(await saidBeforeHeroTurn(page)).toMatch(/^Fire Imp Lv\.6 (attacks|used) /)
@@ -311,8 +304,6 @@ test.describe('After the fastest fighter leaves, the others keep their turns', (
 
 test.describe('When poison knocks a monster out as its turn starts', () => {
   const POISONED = { speciesId: 'fireimp', level: 6, health: 0.01, poisoned: true }
-
-  test.slow()
 
   test('it tips over away from the hero and goes, and the other one stays', async ({ page }) => {
     const [, SECOND] = ENEMY_SPRITES

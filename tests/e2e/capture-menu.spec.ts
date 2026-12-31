@@ -21,9 +21,6 @@ import {
 test('The battle Capture list throws the capsule that is clicked and closes at once', async ({
   page,
 }) => {
-  // This fight is drawn without a graphics card.
-  test.slow()
-
   const { capsules } = await startFullTeamFight(page, 1)
   expect(capsules.length).toBeGreaterThan(1)
 

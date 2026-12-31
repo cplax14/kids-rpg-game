@@ -15,9 +15,6 @@ import {
  * there looked like empty floor.
  */
 
-// Starting a game takes most of a minute on a busy computer
-test.slow()
-
 const AREAS: { areaId: string }[] = JSON.parse(
   readFileSync('public/assets/data/areas.json', 'utf8'),
 )

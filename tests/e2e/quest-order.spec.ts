@@ -93,9 +93,6 @@ const hideVillage = (page: Page): Promise<void> =>
     ;(window as any).game.scene.getScene('WorldScene').scene.setVisible(false)
   })
 
-// The whole game is loaded, and the village drawn once, without a graphics card.
-test.slow()
-
 test('the guide offers each story quest once the one before it is finished, as the marker says', async ({
   page,
 }) => {

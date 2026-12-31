@@ -105,9 +105,6 @@ const battleTexts = async (page: Page): Promise<Box[]> =>
   (await sceneBoxes(page, 'BattleScene')).filter(({ text }) => text !== 'click area')
 
 test.describe('The longest monster name in battle', () => {
-  // These fights play in real time, drawn without a graphics card.
-  test.slow()
-
   test('stays inside its label in every place, and in the wild with its level', async ({
     page,
   }) => {

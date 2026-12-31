@@ -8,8 +8,9 @@ import type { QuestDefinition, QuestProgress } from '../../src/models/types'
  */
 
 export async function waitForGameLoad(page: Page): Promise<void> {
-  // Wait for the Phaser canvas to be present
-  await page.waitForSelector('canvas', { timeout: 30000 })
+  // Wait for the Phaser canvas to be present. No fixed limit: on a busy computer only the
+  // test's own limit is long enough.
+  await page.waitForSelector('canvas', { timeout: 0 })
 
   // Wait for the game to fully load (title screen should be active)
   // We check by waiting for game state to be initialized

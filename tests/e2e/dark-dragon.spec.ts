@@ -24,8 +24,6 @@ const CLAW = { x: 565, y: 270 }
 const SPIKES_CRASH = 220
 
 async function enterMarsh(page: Page): Promise<void> {
-  // These fights are drawn without a graphics card
-  test.slow()
   await startNewGame(page)
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

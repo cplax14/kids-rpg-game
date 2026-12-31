@@ -83,9 +83,6 @@ async function clickRemoveUnder(page: Page, title: string) {
   await clickMiddle(page, remove)
 }
 
-// Without a graphics card the menu takes long to draw.
-test.slow()
-
 test('Remove takes off that piece of gear and shows it in its list', async ({ page }) => {
   const worn: Record<Slot, string | null> = await openMenuWearingGear(page)
   const { bag } = await ownedGear(page)

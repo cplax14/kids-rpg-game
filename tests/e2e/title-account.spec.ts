@@ -7,9 +7,6 @@ import { outside, overlaps, sceneBoxes, signIn, waitForScene } from './game-help
  * Source: a bug where the cloud mark lay over the end of any name of about ten letters or more.
  */
 
-// The game is drawn without a graphics card, and loading it takes most of the time.
-test.slow()
-
 for (const { name, shown } of [
   { name: 'Robin', shown: 'Robin' },
   { name: 'Maximilian Wolfgang', shown: 'Maximilian W...' },

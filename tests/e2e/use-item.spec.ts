@@ -28,9 +28,6 @@ import {
  * filter at 4.4.
  */
 
-// The game is drawn without a graphics card, and loading it takes most of the time.
-test.slow()
-
 /** Opens the Inventory page with a new hero, who has 120 HP and 40 MP at most. */
 async function openBag(
   page: Page,

@@ -61,9 +61,6 @@ async function expectOpen(page: Page, id: string, place: string): Promise<void> 
     .toEqual(expect.arrayContaining([quest(id).description, ...rewardLines(id)]))
 }
 
-// The whole game is loaded, and drawn without a graphics card.
-test.slow()
-
 test('a quest opens from its ring and both ends of its row, and names its rewards', async ({
   page,
 }) => {
