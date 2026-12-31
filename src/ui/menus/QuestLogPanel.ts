@@ -36,6 +36,10 @@ const QUEST_TYPE_COLORS: Record<QuestType, number> = {
   talk: 0x7e57c2,
 }
 
+// White, as on the other tab, reads at only 3.1 to 1 on the lit tab's blue.
+const tabTextColor = (isActive: boolean): string =>
+  isActive ? '#1a1a2e' : TEXT_STYLES.BODY.color
+
 export class QuestLogPanel {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
@@ -82,6 +86,7 @@ export class QuestLogPanel {
       const text = this.scene.add.text(55, 18, tabDef.label, {
         ...TEXT_STYLES.BODY,
         fontSize: '14px',
+        color: tabTextColor(isActive),
       })
       text.setOrigin(0.5)
       tabContainer.add(text)
@@ -112,6 +117,9 @@ export class QuestLogPanel {
       bg.clear()
       bg.fillStyle(isActive ? COLORS.PRIMARY : COLORS.PANEL_BG, isActive ? 0.7 : 0.4)
       bg.fillRoundedRect(0, 0, 110, 36, 8)
+
+      const text = tab.getAt(1) as Phaser.GameObjects.Text
+      text.setColor(tabTextColor(isActive))
     })
   }
 
