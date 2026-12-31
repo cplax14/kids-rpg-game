@@ -133,6 +133,8 @@ export class ShopScene extends Phaser.Scene {
     const text = this.add.text(40, 15, label, {
       ...TEXT_STYLES.BODY,
       fontSize: '14px',
+      // White, as on the other tab, reads at only 2.5 to 1 on the lit tab's blue.
+      color: active ? '#1a1a2e' : TEXT_STYLES.BODY.color,
     })
     text.setOrigin(0.5)
     container.add(text)

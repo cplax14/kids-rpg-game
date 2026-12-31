@@ -88,7 +88,8 @@ export class AchievementPanel {
       const label = this.scene.add.text(x + tabWidth / 2, tabHeight / 2, CATEGORY_NAMES[cat], {
         ...TEXT_STYLES.SMALL,
         fontSize: '10px',
-        color: isSelected ? '#ffffff' : '#aaaaaa',
+        // White reads at only 2.9 to 1 on the lit tab's blue.
+        color: isSelected ? '#1a1a2e' : '#aaaaaa',
       })
       label.setOrigin(0.5)
       this.tabContainer.add(label)

@@ -4,7 +4,7 @@ import type { Item } from '../../src/models/types'
 import {
   clickMiddle,
   clickText,
-  contrasts,
+  expectReadableTabs,
   filledWidth,
   menuBoxes,
   openQuestsPage,
@@ -131,9 +131,7 @@ test('the words on both tabs are easy to read, whichever is lit', async ({ page 
       ['Active', 'Completed'].includes(text),
     )
     expect(tabs).toHaveLength(2)
-    for (const [index, contrast] of (await contrasts(page, tabs)).entries()) {
-      expect.soft(contrast, `${tabs[index].text} with ${lit} lit`).toBeGreaterThanOrEqual(4.5)
-    }
+    await expectReadableTabs(page, tabs, lit)
   }
   await expectReadable('Active', 'No active quests')
   await clickText(page, 'Completed')

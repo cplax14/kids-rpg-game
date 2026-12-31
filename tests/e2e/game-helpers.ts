@@ -809,6 +809,22 @@ export async function contrasts(page: Page, boxes: ReadonlyArray<Box>): Promise<
   )
 }
 
+/** Checks that only this tab is lit, and that every tab's word, given by its box, is easy to read. */
+export async function expectReadableTabs(
+  page: Page,
+  tabs: ReadonlyArray<Box>,
+  lit: string,
+): Promise<void> {
+  // Each of these pictures starts on the panel above a tab and ends on the tab, above its word.
+  const edges = tabs.map((tab) => ({ ...tab, top: tab.top - 12, bottom: tab.top - 2 }))
+  const readings = await contrasts(page, [...tabs, ...edges])
+  const steps = readings.slice(tabs.length)
+  expect(tabs.filter((_, index) => steps[index] >= 3).map(({ text }) => text)).toEqual([lit])
+  for (const [index, { text }] of tabs.entries()) {
+    expect.soft(readings[index], `${text} with ${lit} lit`).toBeGreaterThanOrEqual(4.5)
+  }
+}
+
 /** Every text in the open battle list, attacks, items or capsules, or nothing while it is closed. */
 export async function battleListTexts(page: Page): Promise<Box[]> {
   return page.evaluate(() => {

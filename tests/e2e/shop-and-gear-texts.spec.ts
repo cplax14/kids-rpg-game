@@ -5,6 +5,7 @@ import {
   clickMiddle,
   clickText,
   contrasts,
+  expectReadableTabs,
   menuBoxes,
   openMenuWith,
   sceneBoxes,
@@ -19,6 +20,10 @@ import {
  * was titled Accessorys, and the gray (empty) vanished on the blue of the selected slot. Another
  * where the Inventory page's Sell Value was twice what the shop pays. A third where the shop's first
  * row stayed lit beside the one pointed at, and the next row was lit after an item's last sale.
+ *
+ * Intent: the words on the shop's tabs and on the menu's Badges page's tabs are easy to read, lit or
+ * not, at 4.5 to 1 or more.
+ * Source: a bug where a lit tab's word was white on blue, at 2.5 to 1 in the shop and 2.9 on the page.
  */
 
 async function openShop(page: Page, mode: 'buy' | 'sell'): Promise<void> {
@@ -195,4 +200,32 @@ test('the Equipment page titles each list and shows (empty) as clearly on the se
       Math.max(...others),
     )
   }
+})
+
+test("the words on the shop's tabs are easy to read, whichever is lit", async ({ page }) => {
+  await openShop(page, 'buy')
+  // Buy and Sell are also the word on each row's button, below the tabs.
+  const tabs = async () => {
+    const texts = (await sceneBoxes(page, 'ShopScene')).sort((a, b) => a.top - b.top)
+    return ['Buy', 'Sell'].map((label) => texts.find(({ text }) => text === label)!)
+  }
+  await expectReadableTabs(page, await tabs(), 'Buy')
+
+  await clickMiddle(page, (await tabs())[1])
+  await expect
+    .poll(async () => (await sceneBoxes(page, 'ShopScene')).map(({ text }) => text))
+    .toContain('Sell Items')
+  await expectReadableTabs(page, await tabs(), 'Sell')
+})
+
+test("the words on the Badges page's tabs are easy to read, whichever is lit", async ({ page }) => {
+  await openMenuWith(page, 'toughchunkice', 5)
+  await clickText(page, 'Badges')
+  const labels = ['All', 'Combat', 'Collection', 'Explore', 'Social', 'Mastery']
+  const tabs = async () => (await menuBoxes(page)).filter(({ text }) => labels.includes(text))
+  await expect.poll(async () => (await tabs()).map(({ text }) => text)).toEqual(labels)
+  await expectReadableTabs(page, await tabs(), 'All')
+
+  await clickText(page, 'Combat')
+  await expectReadableTabs(page, await tabs(), 'Combat')
 })
