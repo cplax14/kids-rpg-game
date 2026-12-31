@@ -53,14 +53,14 @@ function inTurn<T>(slot: number, work: () => Promise<T>): Promise<T> {
 }
 
 /** Sends the save in a slot to the cloud, or finds a conflict when the cloud has one not seen here. */
-export const uploadSave = (slot: number, owner = currentOwner()): Promise<SyncResult> =>
+export const uploadSave = (slot: number, owner: SaveOwner): Promise<SyncResult> =>
   inTurn(slot, () => send(slot, owner))
 
 /**
  * Deletes a slot's save here at once, and then in the cloud. A cloud save that never reached this computer
  * stays there and is the answer, since the player cannot know of it.
  */
-export const deleteSlot = (slot: number, owner = currentOwner()): Promise<CloudSaveInfo | null> => {
+export const deleteSlot = (slot: number, owner: SaveOwner): Promise<CloudSaveInfo | null> => {
   const save = loadSaveGame(slot, owner)
   deleteSave(slot, owner)
   return deleteInCloud(slot, owner, save?.timestamp)
@@ -81,7 +81,7 @@ export const deleteInCloud = (
   return inTurn(slot, () => deleteSeen(slot, owner))
 }
 
-export const syncSlot = (slot: number, owner = currentOwner()): Promise<SyncResult> => {
+export const syncSlot = (slot: number, owner: SaveOwner): Promise<SyncResult> => {
   // Before any wait: a save deleted during one leaves the slot empty too, and must stay deleted
   const wasEmpty = !loadSaveGame(slot, owner)
   return inTurn(slot, () => sync(slot, owner, wasEmpty))
@@ -418,7 +418,7 @@ export async function findEmptySlot(owner: SaveOwner): Promise<number | null> {
 export async function resolveConflict(
   { slotNumber: slot, cloudSave }: Pick<ConflictInfo, 'slotNumber' | 'cloudSave'>,
   resolution: 'use_local' | 'use_cloud',
-  owner = currentOwner(),
+  owner: SaveOwner,
 ): Promise<SyncResult> {
   if (!isSignedInAs(owner)) {
     return { success: false, action: 'skipped', error: 'Not authenticated' }
@@ -455,7 +455,7 @@ export async function migrateLocalSavesToCloud(): Promise<number> {
 
 export function hasLocalSavesToMigrate(): boolean {
   for (let i = 0; i < SAVE_SLOTS; i++) {
-    const localSave = loadSaveGame(i)
+    const localSave = loadSaveGame(i, currentOwner())
     if (localSave) {
       return true
     }

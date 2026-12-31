@@ -75,7 +75,7 @@ export function createSaveGame(state: GameState, settings: GameSettings, playTim
   }
 }
 
-export function loadSaveGame(slot: number, owner = currentOwner()): SaveGame | null {
+export function loadSaveGame(slot: number, owner: SaveOwner): SaveGame | null {
   if (slot < 0 || slot >= SAVE_SLOTS) {
     logger.warn('SaveSystem: Invalid save slot', { slot })
     return null
@@ -102,7 +102,7 @@ export function loadSaveGame(slot: number, owner = currentOwner()): SaveGame | n
   }
 }
 
-export function saveGame(slot: number, saveGame: SaveGame, owner = currentOwner()): boolean {
+export function saveGame(slot: number, saveGame: SaveGame, owner: SaveOwner): boolean {
   if (slot < 0 || slot >= SAVE_SLOTS) {
     logger.warn('SaveSystem: Invalid save slot', { slot })
     return false
@@ -123,7 +123,7 @@ export function saveGame(slot: number, saveGame: SaveGame, owner = currentOwner(
   }
 }
 
-export function deleteSave(slot: number, owner = currentOwner()): void {
+export function deleteSave(slot: number, owner: SaveOwner): void {
   if (slot < 0 || slot >= SAVE_SLOTS) {
     logger.warn('SaveSystem: Invalid save slot', { slot })
     return
@@ -138,7 +138,7 @@ export function deleteSave(slot: number, owner = currentOwner()): void {
   }
 }
 
-export function getSaveSlotInfo(slot: number, owner = currentOwner()): SaveSlotInfo {
+export function getSaveSlotInfo(slot: number, owner: SaveOwner): SaveSlotInfo {
   if (slot < 0 || slot >= SAVE_SLOTS) {
     return { exists: false }
   }
@@ -165,7 +165,7 @@ export function getSaveSlotInfo(slot: number, owner = currentOwner()): SaveSlotI
   }
 }
 
-export function getAllSaveSlotInfo(owner = currentOwner()): ReadonlyArray<SaveSlotInfo> {
+export function getAllSaveSlotInfo(owner: SaveOwner): ReadonlyArray<SaveSlotInfo> {
   const slots: SaveSlotInfo[] = []
 
   for (let i = 0; i < SAVE_SLOTS; i++) {
@@ -359,7 +359,7 @@ export interface ExportedSave {
   readonly data: SaveGame
 }
 
-export function exportSaveToJson(slot: number, owner = currentOwner()): string | null {
+export function exportSaveToJson(slot: number, owner: SaveOwner): string | null {
   const save = loadSaveGame(slot, owner)
   if (!save) {
     logger.warn('SaveSystem: No save found to export', { slot })
@@ -376,7 +376,7 @@ export function exportSaveToJson(slot: number, owner = currentOwner()): string |
   return JSON.stringify(exportData, null, 2)
 }
 
-export function downloadSave(slot: number, owner = currentOwner()): boolean {
+export function downloadSave(slot: number, owner: SaveOwner): boolean {
   const json = exportSaveToJson(slot, owner)
   if (!json) {
     return false
@@ -448,7 +448,7 @@ export function importSaveFromJson(json: string): ImportResult {
 export function importSaveToSlot(
   slot: number,
   importedSave: SaveGame,
-  owner = currentOwner(),
+  owner: SaveOwner,
 ): boolean {
   if (slot < 0 || slot >= SAVE_SLOTS) {
     logger.warn('SaveSystem: Invalid slot for import', { slot })

@@ -618,7 +618,6 @@ export class SaveLoadPanel {
         this.drawSlot(slot)
         this.showSaveSuccess()
 
-        // Upload to cloud if authenticated
         if (isSignedInAs(this.owner)) {
           const { conflictInfo } = await this.markCloudWork(
             slot,
