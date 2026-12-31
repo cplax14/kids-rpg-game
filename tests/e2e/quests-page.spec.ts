@@ -127,7 +127,9 @@ test('the words on both tabs are easy to read, whichever is lit', async ({ page 
   const expectReadable = async (lit: string, list: string) => {
     const shown = async () => (await menuBoxes(page)).map(({ text }) => text)
     await expect.poll(shown, `the page with ${lit} lit`).toContain(list)
-    const tabs = (await menuBoxes(page)).filter(({ text }) => ['Active', 'Completed'].includes(text))
+    const tabs = (await menuBoxes(page)).filter(({ text }) =>
+      ['Active', 'Completed'].includes(text),
+    )
     expect(tabs).toHaveLength(2)
     for (const [index, contrast] of (await contrasts(page, tabs)).entries()) {
       expect.soft(contrast, `${tabs[index].text} with ${lit} lit`).toBeGreaterThanOrEqual(4.5)
