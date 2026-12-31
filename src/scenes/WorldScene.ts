@@ -149,7 +149,6 @@ interface WorldSceneData {
   readonly spawnPosition?: { x: number; y: number }
   readonly battleResult?: 'victory' | 'defeat' | 'fled'
   readonly rewards?: { experience: number; gold: number; stardust: number }
-  readonly loot?: ReadonlyArray<ItemDrop>
   readonly bossDefeated?: string
   readonly bossRewards?: {
     experience: number
@@ -251,12 +250,6 @@ export class WorldScene extends Phaser.Scene {
     // Apply boss defeat rewards if returning from boss battle
     if (data.bossDefeated && data.bossRewards) {
       this.applyBossRewards(data.bossDefeated, data.bossRewards)
-    }
-
-    // Before the area is drawn and the battle rewards save the game, so that the quest list, the
-    // villagers' markers and the save all have the finds.
-    if (data.loot && data.loot.length > 0) {
-      setGameState(this, addFightFinds(getGameState(this), data.loot))
     }
 
     // Determine which area to load
@@ -1881,7 +1874,7 @@ export class WorldScene extends Phaser.Scene {
     updatedPlayer = updatePlayerStardust(updatedPlayer, rewards.stardust)
     let newState = updatePlayer(state, updatedPlayer)
 
-    newState = addFightFinds(newState, rewards.items)
+    newState = addFightFinds(newState, rewards.items).state
 
     setGameState(this, newState)
 

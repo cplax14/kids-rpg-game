@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, COLORS, DEPTH, TEXT_STYLES } from '../config'
 import { getMonsterFrame, getMonsterIconKey, getMonsterBattleKey } from '../config/spriteMapping'
-import type { Battle, BattleCombatant, BattleAction, MonsterElement, ItemDrop, MonsterInstance, BossDefinition } from '../models/types'
+import type { Battle, BattleCombatant, BattleAction, MonsterElement, MonsterInstance, BossDefinition } from '../models/types'
 import { initAudioSystem, playMusic, crossfadeMusic, playSfx, stopMusic, MUSIC_KEYS, SFX_KEYS } from '../systems/AudioSystem'
 import { loadSettings } from '../systems/SettingsManager'
 import { checkAndShowTutorial, isTutorialComplete } from '../systems/TutorialSystem'
@@ -25,6 +25,7 @@ import { BattleHUD, type CommandChoice } from '../ui/hud/BattleHUD'
 import { EventBus } from '../events/EventBus'
 import { GAME_EVENTS } from '../events/GameEvents'
 import { generateBattleLoot } from '../systems/LootSystem'
+import { addFightFinds, describeFinds, type SortedFinds } from '../systems/FightFindsSystem'
 import {
   getGameState,
   setGameState,
@@ -1775,10 +1776,16 @@ export class BattleScene extends Phaser.Scene {
     // Generate loot (for non-boss battles)
     const speciesIds = this.sceneData.enemySpeciesIds ?? []
     const loot = isBoss ? bossRewards!.guaranteedItems : generateBattleLoot(speciesIds)
+    let finds: SortedFinds = { kept: [], leftBehind: [] }
 
-    // Apply bond increases to squad
     try {
-      const state = getGameState(this)
+      const { state, ...sorted } = addFightFinds(getGameState(this), loot, {
+        pastMaxStack: bossRewards !== null,
+      })
+      finds = sorted
+      setGameState(this, state)
+
+      // Apply bond increases to squad
       if (state.squad.length > 0) {
         const updatedSquad = applyPostBattleBond(state.squad, true)
         setGameState(this, updateSquad(state, updatedSquad))
@@ -1841,26 +1848,21 @@ export class BattleScene extends Phaser.Scene {
     // Victory flash
     this.cameras.main.flash(300, 255, 255, 200)
 
-    const lootMsg = loot.length > 0
-      ? ` Found: ${loot.map((d) => `${d.itemId} x${d.quantity}`).join(', ')}`
-      : ''
-
     this.hud.hideCommandMenu()
 
     // For boss battles, show defeat dialog before victory message
     if (isBoss && this.bossData!.defeatDialog.length > 0) {
-      this.showBossDefeatDialog()
+      this.showBossDefeatDialog(rewards, finds)
     } else {
-      this.showVictoryMessage(rewards, loot, lootMsg)
+      this.showVictoryMessage(rewards, finds)
     }
   }
 
-  private showBossDefeatDialog(): void {
+  private showBossDefeatDialog(
+    rewards: { experience: number; gold: number; stardust: number },
+    finds: SortedFinds,
+  ): void {
     if (!this.bossData) return
-
-    const bossRewards = this.bossData.rewards
-    const rewards = { experience: bossRewards.experience, gold: bossRewards.gold, stardust: bossRewards.stardust ?? 0 }
-    const loot = bossRewards.guaranteedItems
 
     // Show defeat dialog via dialog scene
     this.scene.launch(SCENE_KEYS.DIALOG, {
@@ -1873,21 +1875,15 @@ export class BattleScene extends Phaser.Scene {
 
     this.scene.pause()
 
-    this.events.once('resume', () => {
-      const lootMsg = loot.length > 0
-        ? ` Found: ${loot.map((d) => `${d.itemId} x${d.quantity}`).join(', ')}`
-        : ''
-
-      this.showVictoryMessage(rewards, loot, lootMsg)
-    })
+    this.events.once('resume', () => this.showVictoryMessage(rewards, finds))
   }
 
   private showVictoryMessage(
     rewards: { experience: number; gold: number; stardust: number },
-    loot: ReadonlyArray<ItemDrop>,
-    lootMsg: string,
+    finds: SortedFinds,
   ): void {
     const isBoss = this.isBossBattle && this.bossData
+    const lootMsg = describeFinds(finds)
     const stardustMsg = rewards.stardust > 0 ? ` +${rewards.stardust} stardust` : ''
     const victoryMsg = isBoss
       ? `${this.bossData!.name} defeated! Gained ${rewards.experience} XP, ${rewards.gold} gold${stardustMsg}!${lootMsg}`
@@ -1912,7 +1908,6 @@ export class BattleScene extends Phaser.Scene {
               newGame: false,
               battleResult: 'victory',
               rewards,
-              loot,
               spawnPosition: returnPosition,
               bossDefeated: bossInfo.bossId,
               bossRewards: {
@@ -1928,7 +1923,6 @@ export class BattleScene extends Phaser.Scene {
               newGame: false,
               battleResult: 'victory',
               rewards,
-              loot,
               spawnPosition: returnPosition,
             })
           }

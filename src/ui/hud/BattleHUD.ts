@@ -56,6 +56,7 @@ export class BattleHUD {
   private elements: HudElements
   private onCommand: ((choice: CommandChoice, targetId?: string, abilityId?: string) => void) | null = null
   private messageText!: Phaser.GameObjects.Text
+  private messageBackground!: Phaser.GameObjects.Graphics
   private targetSelector: TargetSelector
   private activeCombatantId: string | null = null
   private commandButtonRefs: Map<CommandChoice, ButtonRef> = new Map()
@@ -460,6 +461,7 @@ export class BattleHUD {
     this.targetSelector.hide()
     this.elements.messageBox.setVisible(true)
     this.messageText.setText(text)
+    this.fitMessageBox()
 
     return new Promise((resolve) => {
       this.scene.time.delayedCall(atTextSpeed(1500), () => {
@@ -685,22 +687,34 @@ export class BattleHUD {
     const container = this.scene.add.container(520, 20)
     container.setDepth(DEPTH.UI + 10)
 
-    const bg = this.scene.add.graphics()
-    bg.fillStyle(0x16213e, 0.95)
-    bg.fillRoundedRect(0, 0, 530, 60, 12)
-    bg.lineStyle(2, COLORS.PRIMARY)
-    bg.strokeRoundedRect(0, 0, 530, 60, 12)
-    container.add(bg)
+    this.messageBackground = this.scene.add.graphics()
+    container.add(this.messageBackground)
 
-    this.messageText = this.scene.add.text(265, 30, '', {
+    this.messageText = this.scene.add.text(265, 0, '', {
       ...TEXT_STYLES.BODY,
       fontSize: '18px',
       wordWrap: { width: 516 },
     })
     this.messageText.setOrigin(0.5)
     container.add(this.messageText)
+    this.fitMessageBox()
 
     return container
+  }
+
+  /**
+   * Draws the box around the message. Two lines fit its usual height. A victory message that names
+   * finds can take five, which reach lower than a turn tag of the top row, but no tag is up by then.
+   */
+  private fitMessageBox(): void {
+    const height = Math.max(60, this.messageText.height + 18)
+    this.messageBackground
+      .clear()
+      .fillStyle(0x16213e, 0.95)
+      .fillRoundedRect(0, 0, 530, height, 12)
+      .lineStyle(2, COLORS.PRIMARY)
+      .strokeRoundedRect(0, 0, 530, height, 12)
+    this.messageText.setY(height / 2)
   }
 
   private buildStatPanel(
