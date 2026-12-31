@@ -774,9 +774,13 @@ export function saveNamed(name: string, timestamp?: string): SaveGame {
   }
 }
 
-/** Puts these players' saves in the three slots of each page opened from now on. */
-export async function storeSaves(page: Page, names: (string | null)[]): Promise<Slots> {
-  const saves = names.map((name) => name && JSON.stringify(saveNamed(name)))
+/** Puts these players' saves, with any changes, in the three slots of each page opened from now on. */
+export async function storeSaves(
+  page: Page,
+  names: (string | null)[],
+  changes: Partial<SaveGame> = {},
+): Promise<Slots> {
+  const saves = names.map((name) => name && JSON.stringify({ ...saveNamed(name), ...changes }))
   await page.addInitScript(
     ({ saves, keys }) =>
       saves.forEach((save, slot) => save && localStorage.setItem(keys[slot], save)),

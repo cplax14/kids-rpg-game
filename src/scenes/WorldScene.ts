@@ -50,6 +50,8 @@ import {
   hasGameState,
   getSaveSlot,
   setSaveSlot,
+  getPlayTime,
+  setPlayTime,
   updatePlayer,
   updateInventory,
   updateSquad,
@@ -158,6 +160,7 @@ interface WorldSceneData {
     unlocksArea?: string
   }
   readonly savedState?: import('../systems/GameStateManager').GameState
+  /** Seconds, set when a save is loaded. */
   readonly playTime?: number
   /** Set when the map the player came from saved on the way out, for this one to show it. */
   readonly justSaved?: boolean
@@ -194,8 +197,6 @@ export class WorldScene extends Phaser.Scene {
   private bossEncounterInProgress: boolean = false
   private proceduralMapGraphics: Phaser.GameObjects.Graphics | null = null
   private decorationSprites: Phaser.GameObjects.Sprite[] = []
-  private playTime: number = 0
-  private playTimeStart: number = 0
   private questTrackerHUD: QuestTrackerHUD | null = null
   private autoSaveIndicator: AutoSaveIndicator | null = null
   private guidanceHUD: GuidanceHUD | null = null
@@ -220,11 +221,8 @@ export class WorldScene extends Phaser.Scene {
     // Initialize audio system
     initAudioSystem(this)
 
-    // Track play time
-    this.playTime = data.playTime ?? 0
-    this.playTimeStart = Date.now()
-
     if (data.saveSlot !== undefined) setSaveSlot(this, data.saveSlot)
+    if (data.newGame || data.savedState) setPlayTime(this, data.playTime ?? 0)
 
     const isNewGame = !hasGameState(this)
 
@@ -1584,7 +1582,6 @@ export class WorldScene extends Phaser.Scene {
         newGame: false,
         areaId: transition.targetAreaId,
         spawnPosition: transition.targetPosition,
-        playTime: this.getCurrentPlayTime(),
         justSaved,
       })
     })
@@ -1767,7 +1764,6 @@ export class WorldScene extends Phaser.Scene {
         newGame: false,
         areaId: targetAreaId,
         spawnPosition,
-        playTime: this.getCurrentPlayTime(),
         justSaved,
       })
     })
@@ -2206,11 +2202,6 @@ export class WorldScene extends Phaser.Scene {
       // Default to village music
       crossfadeMusic(MUSIC_KEYS.VILLAGE_PEACEFUL, 1000)
     }
-  }
-
-  private getCurrentPlayTime(): number {
-    const sessionTime = Math.floor((Date.now() - this.playTimeStart) / 1000)
-    return this.playTime + sessionTime
   }
 
   private giveStarterContent(): void {
@@ -2686,7 +2677,7 @@ export class WorldScene extends Phaser.Scene {
       cancel: false,
     })
 
-    this.scene.launch(SCENE_KEYS.MENU, { playTime: this.getCurrentPlayTime() })
+    this.scene.launch(SCENE_KEYS.MENU, { playTime: getPlayTime(this) })
     this.scene.pause()
 
     this.events.once('resume', () => {
@@ -2775,7 +2766,7 @@ export class WorldScene extends Phaser.Scene {
    * @param showTutorial Whether to show the first-save tutorial (only after first battle)
    */
   private performAutoSave(showIndicator: boolean = false, showTutorial: boolean = false): boolean {
-    const success = autoSave(this, getSaveSlot(this), this.getCurrentPlayTime())
+    const success = autoSave(this, getSaveSlot(this), getPlayTime(this))
 
     if (success) {
       if (showIndicator) this.showSavedBadge()
