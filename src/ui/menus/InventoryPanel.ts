@@ -45,6 +45,7 @@ const BADGE_TEXT_COLORS: Record<ItemCategory, string> = {
   material: '#ffffff',
   evolution_item: '#ffffff',
   key_item: '#1a1a2e',
+  power_up: '#ffffff',
 }
 
 export class InventoryPanel {

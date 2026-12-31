@@ -167,6 +167,7 @@ test("an item's kind and the lit Key filter are easy to read", async ({ page }) 
     ['Small Potion', 'Item', 'Consumable'],
     ['Capture Capsule', 'Capture', 'Capture'],
     ['Old Key', 'Key', 'Key Item'],
+    ['Fire Power-up', 'Power-up', 'Power-up'],
   ] as const
   await openBag(page, Object.fromEntries(kinds.map(([name]) => [name, 1])))
   // Capture and Key are each the word on a filter too, above the grid.

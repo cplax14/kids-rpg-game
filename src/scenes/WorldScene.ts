@@ -1930,6 +1930,10 @@ export class WorldScene extends Phaser.Scene {
         color,
         stroke: '#000000',
         strokeThickness: 3,
+        // A chest's line would otherwise run under the touch buttons. This is the screen width
+        // between them, and the camera's zoom enlarges the text.
+        wordWrap: { width: 760 / zoom },
+        align: 'center',
       })
       text.setOrigin(0.5)
       text.setScrollFactor(0)
