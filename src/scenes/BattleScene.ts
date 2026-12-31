@@ -117,8 +117,6 @@ interface DrawnSize {
 }
 
 const SIZE_CHANGE_MS = 350
-/** How far the turn tag of the lower row can rise before it covers the row above, in pixels. */
-const LOWER_TAG_RISE = 20
 
 // Time window for detecting double-clicks (ms)
 const DOUBLE_CLICK_THRESHOLD = 400
@@ -979,12 +977,9 @@ export class BattleScene extends Phaser.Scene {
     )
     if (spriteIndex >= 0 && this.playerSprites[spriteIndex]) {
       const sprite = this.playerSprites[spriteIndex]
-      // A grown pet's head is higher than usual. In the lower row the tag rises only as far as the
-      // upper row's health bars, and overlaps the head instead.
       const size = this.drawnSizes.get(sprite)
       const rise = size ? (size.factor - 1) * sprite.height * size.base : 0
-      const lift = sprite.y > GAME_HEIGHT / 2 ? Math.min(rise, LOWER_TAG_RISE) : rise
-      this.hud.showActiveTurnIndicator(combatant, sprite.x, sprite.y - lift)
+      this.hud.showActiveTurnIndicator(combatant, sprite.x, sprite.y, rise)
     }
   }
 

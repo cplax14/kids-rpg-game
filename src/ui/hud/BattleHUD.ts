@@ -66,6 +66,16 @@ const TRAY_CELL = 104
 const TRAY_WIDTH = TRAY_CELL * 4 + 12
 const TRAY_HEIGHT = TRAY_CELL * 2 + 44
 
+const MESSAGE_TOP = 20
+/** The message box's usual height, which two lines fit. */
+const MESSAGE_HEIGHT = 60
+const MESSAGE_BOTTOM = MESSAGE_TOP + MESSAGE_HEIGHT
+const TOP_ROW_LABEL_Y = GAME_HEIGHT * 0.35 + 85
+const LABEL_HEIGHT = 65
+const TOP_ROW_LABEL_BOTTOM = TOP_ROW_LABEL_Y + LABEL_HEIGHT
+/** Clear of the borders drawn around the message and the labels. */
+const TAG_GAP = 4
+
 export class BattleHUD {
   private scene: Phaser.Scene
   private elements: HudElements
@@ -473,7 +483,7 @@ export class BattleHUD {
   private calculateSquadPositions(squadCount: number): Array<{ x: number; y: number }> {
     // Match the layout from BattleScene
     const centerX = 950
-    const topRowY = GAME_HEIGHT * 0.35 + 85  // Below top row sprites (matches BattleScene topRowY)
+    const topRowY = TOP_ROW_LABEL_Y  // Below top row sprites (matches BattleScene topRowY)
     const bottomRowY = GAME_HEIGHT * 0.75 + 85  // Below bottom row sprites (matches BattleScene bottomRowY)
     const spacing = 180
 
@@ -693,7 +703,8 @@ export class BattleHUD {
     this.powerUpButton.setVisible(this.powerUpsAllowed)
   }
 
-  showActiveTurnIndicator(combatant: BattleCombatant, x: number, y: number): void {
+  /** @param rise how much higher than usual the picture's head is, which the tag follows */
+  showActiveTurnIndicator(combatant: BattleCombatant, x: number, y: number, rise = 0): void {
     this.hideActiveTurnIndicator()
 
     const container = this.scene.add.container(x, y - 100)
@@ -712,6 +723,12 @@ export class BattleHUD {
     // A second line grows up toward the label of the monster above, so it gives up some padding.
     if (nameText.getWrappedText().length > 1) nameText.setPadding(12, 4)
     container.add(nameText)
+
+    // The tag follows a raised head only until it meets what is above it: the message for the top
+    // row, the top row's health bars for the lower one. From there it overlaps the head instead.
+    const top = container.y + nameText.y - nameText.height
+    const ceiling = y > GAME_HEIGHT / 2 ? TOP_ROW_LABEL_BOTTOM : MESSAGE_BOTTOM
+    container.y -= Phaser.Math.Clamp(top - ceiling - TAG_GAP, 0, rise)
 
     // Pulsing arrow pointing down
     const arrow = this.scene.add.graphics()
@@ -855,9 +872,9 @@ export class BattleHUD {
   }
 
   private createMessageBox(): Phaser.GameObjects.Container {
-    // Lower down it would cover the turn tags of the top row, which start at y 124 on two lines, and
-    // further left the damage numbers that rise over a second wild monster.
-    const container = this.scene.add.container(520, 20)
+    // Lower down it would cover the turn tags of the top row, which start at y 124 on two lines (a
+    // grown pet's rises to this box's foot), and further left the damage numbers that rise over a second wild monster.
+    const container = this.scene.add.container(520, MESSAGE_TOP)
     container.setDepth(DEPTH.UI + 10)
 
     this.messageBackground = this.scene.add.graphics()
@@ -880,7 +897,7 @@ export class BattleHUD {
    * finds can take five, which reach lower than a turn tag of the top row, but no tag is up by then.
    */
   private fitMessageBox(): void {
-    const height = Math.max(60, this.messageText.height + 18)
+    const height = Math.max(MESSAGE_HEIGHT, this.messageText.height + 18)
     this.messageBackground
       .clear()
       .fillStyle(0x16213e, 0.95)
@@ -961,7 +978,7 @@ export class BattleHUD {
     positions: ReadonlyArray<{ x: number; y: number }>,
   ): void {
     const labelWidth = 145
-    const labelHeight = 65
+    const labelHeight = LABEL_HEIGHT
 
     combatants.forEach((c, index) => {
       const { x, y: labelY } = positions[index]

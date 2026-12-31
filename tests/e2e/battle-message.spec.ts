@@ -16,7 +16,8 @@ import {
  * the last message is still up. The message shares its place with the prompt for choosing a target,
  * so only one of them is up at a time.
  * Source: a bug where the message box covered the upper half of every turn tag in the top row, and
- * one where the prompt stayed up after Defend was picked instead of a target.
+ * one where the prompt stayed up after Defend was picked instead of a target. A pet grown by Size
+ * has a higher head, and its tag must still cover neither the message nor the top row's health bars.
  */
 
 async function battleText(page: Page, part: string): Promise<Box | undefined> {
@@ -87,6 +88,47 @@ test.describe('The battle message', () => {
       await waitForPlayerTurn(page)
     }
     expect(places.sort((a, b) => a - b)).toEqual([770, 950, 1130])
+  })
+
+  test("keeps a grown pet's tag off the message and the top row's health bars", async ({ page }) => {
+    await page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const scene = (window as any).game.scene.getScene('BattleScene')
+      const big = {
+        effect: { id: 'power-up-big', name: 'Big', type: 'big', duration: 99, magnitude: 0 },
+        turnsRemaining: 99,
+        appliedBy: 'test',
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const grow = (c: any) => (c.isPlayer && c.isMonster ? { ...c, statusEffects: [big] } : c)
+      scene.battle = {
+        ...scene.battle,
+        playerSquad: scene.battle.playerSquad.map(grow),
+        turnOrder: scene.battle.turnOrder.map(grow),
+      }
+    })
+    // Sizes are drawn as a turn starts.
+    await clickBattleCommand(page, 'defend')
+    await waitForPlayerTurn(page)
+
+    // The top row's boxes start at 337 and are 65 tall; the lower row's turn tags are below the middle.
+    const barsBottom = 402
+    const rows = new Set<string>()
+    for (let turn = 1; turn <= 6; turn++) {
+      const tag = (await battleText(page, "'s turn"))!
+      if (!tag.text.startsWith('Hero')) {
+        if (tag.bottom < 360) {
+          rows.add('top')
+          await expectClearOfMessage(page, tag)
+        } else {
+          rows.add('lower')
+          expect(tag.top, `${tag.text} is below the bars`).toBeGreaterThanOrEqual(barsBottom)
+        }
+      }
+      await clickBattleCommand(page, 'defend')
+      await waitForPlayerTurn(page)
+    }
+    expect([...rows].sort()).toEqual(['lower', 'top'])
   })
 
   test('makes room for the prompt for choosing a target, and is back after Cancel', async ({
