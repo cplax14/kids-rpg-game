@@ -289,7 +289,8 @@ export class BattleHUD {
     const turns = this.scene.add.text(x + 30, y + 4, `${turnsRemaining}`, {
       fontFamily: 'Arial Black, Arial, sans-serif',
       fontSize: '14px',
-      color: '#ffffff',
+      // White reads at only 3.3 to 1 on the badge's orange.
+      color: '#1a1a2e',
     })
     turns.setOrigin(0.5, 0)
 

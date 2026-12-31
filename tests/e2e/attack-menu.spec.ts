@@ -5,10 +5,13 @@ import {
   clickBattleCommand,
   clickBattleListText,
   clickCanvas,
+  contrasts,
   expectAllReadable,
   overlaps,
   pickedFromBattleList,
+  QUICK_FIGHT,
   sceneBoxes,
+  setFightSpeed,
   startNewGame,
   waitForPlayerTurn,
   waitForScene,
@@ -20,6 +23,9 @@ import {
  * leaves the choice of a target open.
  * Source: a bug where the fifth and sixth attack and Back ran off the bottom of the screen, and one
  * where the second click of a double click on a bottom attack landed on Cancel.
+ *
+ * Intent: the number of turns a resting attack has left is easy to read, at 4.5 to 1 or more.
+ * Source: a bug where it was white on its orange badge, at 3.3 to 1.
  */
 
 type Fighter =
@@ -159,5 +165,22 @@ test.describe('The battle attack menu', () => {
       return hud.messageText.text.includes('used War Cry!')
     })
     expect(await battleListTexts(page)).toEqual([])
+  })
+
+  test('shows the turns a resting attack has left in an easy to read number', async ({ page }) => {
+    await startFight(page, { speciesId: 'flamepup', level: 20 })
+    await setFightSpeed(page, QUICK_FIGHT)
+    await clickBattleCommand(page, 'ability')
+    await clickBattleListText(page, 'Inferno')
+    await expect.poll(() => isChoosingTarget(page), 'a target is asked for').toBe(true)
+    await page.keyboard.press('Enter')
+    await waitForPlayerTurn(page)
+
+    await clickBattleCommand(page, 'ability')
+    // Inferno rests for 4 turns, and the one that just began is the first.
+    const turnsLeft = (await battleListTexts(page)).filter(({ text }) => text === '3')
+    expect(turnsLeft).toHaveLength(1)
+    const [contrast] = await contrasts(page, turnsLeft)
+    expect(contrast).toBeGreaterThanOrEqual(4.5)
   })
 })

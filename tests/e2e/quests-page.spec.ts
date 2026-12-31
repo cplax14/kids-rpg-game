@@ -4,6 +4,7 @@ import type { Item } from '../../src/models/types'
 import {
   clickMiddle,
   clickText,
+  expectReadableTabs,
   filledWidth,
   menuBoxes,
   openQuestsPage,
@@ -18,6 +19,9 @@ import {
  * Source: a bug where the right side stayed blank until a press on a tab or a quest, a press on the
  * ring did nothing, a reward read potion-small x3, and the empty bar had a speck of color at its left
  * end.
+ *
+ * Intent: the words on the page's two tabs are easy to read, lit or not, at 4.5 to 1 or more.
+ * Source: a bug where the lit tab's word was white on blue, at 3.1 to 1.
  */
 
 const NOT_STARTED = { questId: 'slime-slayer' }
@@ -116,4 +120,22 @@ test('the bar of a quest at 0 percent is empty', async ({ page }) => {
   expect(filled(NOT_STARTED.questId)).toBe(0)
   // Two fifths of 380, so the width above does read the bar.
   expect(Math.abs(filled(TWO_OF_FIVE.questId) - 152)).toBeLessThan(3)
+})
+
+test('the words on both tabs are easy to read, whichever is lit', async ({ page }) => {
+  await openQuestsPage(page, {})
+  const expectReadable = async (lit: string, list: string) => {
+    const shown = async () => (await menuBoxes(page)).map(({ text }) => text)
+    await expect.poll(shown, `the page with ${lit} lit`).toContain(list)
+    const tabs = (await menuBoxes(page)).filter(({ text }) =>
+      ['Active', 'Completed'].includes(text),
+    )
+    expect(tabs).toHaveLength(2)
+    await expectReadableTabs(page, tabs, lit)
+  }
+  await expectReadable('Active', 'No active quests')
+  await clickText(page, 'Completed')
+  await expectReadable('Completed', 'No completed quests')
+  await clickText(page, 'Active')
+  await expectReadable('Active', 'No active quests')
 })
