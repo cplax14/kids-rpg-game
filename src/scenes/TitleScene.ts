@@ -12,7 +12,7 @@ import { hasSaveData } from '../utils/storage'
 import { SaveLoadPanel, type SaveLoadMode } from '../ui/menus/SaveLoadPanel'
 import { SettingsPanel } from '../ui/menus/SettingsPanel'
 import { AuthPanel } from '../ui/menus/AuthPanel'
-import { currentOwner, worldStartFrom, type SavePlace } from '../systems/SaveSystem'
+import { currentOwner, setSavePlace, worldStartFrom, type SavePlace } from '../systems/SaveSystem'
 import { loadSettings, applyAudioSettings } from '../systems/SettingsManager'
 import { initAudioSystem, playMusic, playSfx, MUSIC_KEYS, SFX_KEYS } from '../systems/AudioSystem'
 import {
@@ -45,6 +45,9 @@ export class TitleScene extends Phaser.Scene {
   }
 
   async create(): Promise<void> {
+    // The slot of a game that ended takes a save from the cloud again
+    setSavePlace(null)
+
     // Initialize audio system
     initAudioSystem(this)
 

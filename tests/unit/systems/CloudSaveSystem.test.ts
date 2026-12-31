@@ -83,7 +83,7 @@ import {
   syncSlot,
   uploadSave,
 } from '../../../src/systems/CloudSaveSystem'
-import { loadSaveGame, saveGame } from '../../../src/systems/SaveSystem'
+import { loadSaveGame, saveGame, setSavePlace } from '../../../src/systems/SaveSystem'
 
 describe('CloudSaveSystem', () => {
   const mockSaveGame: SaveGame = {
@@ -160,6 +160,7 @@ describe('CloudSaveSystem', () => {
     vi.clearAllMocks()
     Object.keys(mockStorage).forEach((key) => delete mockStorage[key])
     signedIn = true
+    setSavePlace(null)
   })
 
   // Intent: a sync never puts the cloud's older save over the save here. When this computer has had the
@@ -693,6 +694,54 @@ describe('CloudSaveSystem', () => {
         saveGame(0, here, user.id)
         expect(await deleteSlot(0, user.id)).toBeNull()
         expect([loadSaveGame(0, user.id), row]).toEqual([null, undefined])
+      })
+    })
+
+    // Intent: when another computer's save gets to the slot being played, as after that slot was deleted,
+    // the next automatic save never replaces it without the player choosing. A sync put it in the empty
+    // slot and took it for seen, so the game being played saved over it here and in the cloud.
+    describe('with no save here in the slot being played', () => {
+      const [before, other, here] = ['10:00', '11:00', '12:00'].map((time) =>
+        savedAt(`${time}:00.000`),
+      )
+
+      it("leaves another computer's save in the cloud, and so does the next save", async () => {
+        setSavePlace({ slot: 0, owner: user.id })
+        row = cloudRow(other)
+        const { success, leftInCloud } = await syncSlot(0, user.id)
+        expect([success, leftInCloud?.save]).toEqual([false, other])
+        expect([loadSaveGame(0, user.id), row.save_data]).toEqual([null, other])
+
+        expect(await play(here)).toMatchObject({ action: 'conflict' })
+        expect([loadSaveGame(0, user.id), row.save_data]).toEqual([here, other])
+      })
+
+      it('leaves the save deleted here when another computer has put it back', async () => {
+        setSavePlace({ slot: 0, owner: user.id })
+        await play(before)
+        await deleteSlot(0, user.id)
+        row = cloudRow(before)
+        expect((await syncSlot(0, user.id)).leftInCloud?.save).toEqual(before)
+        await play(here)
+        expect([loadSaveGame(0, user.id), row.save_data]).toEqual([here, before])
+      })
+
+      it('leaves a save put back like that when the next save comes before any sync', async () => {
+        await play(before)
+        await deleteSlot(0, user.id)
+        row = cloudRow(before)
+        expect(await play(here)).toMatchObject({ action: 'conflict' })
+        expect([loadSaveGame(0, user.id), row.save_data]).toEqual([here, before])
+      })
+
+      it.each([
+        ['another slot', { slot: 1, owner: user.id }],
+        ['the same slot of the set used signed out', { slot: 0, owner: null }],
+      ])('brings the save here when the game being played has %s', async (_, place) => {
+        setSavePlace(place)
+        row = cloudRow(other)
+        expect(await syncSlot(0, user.id)).toEqual({ success: true, action: 'downloaded' })
+        expect(loadSaveGame(0, user.id)).toEqual(other)
       })
     })
 

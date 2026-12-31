@@ -454,7 +454,7 @@ export class SettingsPanel {
   private showExportDialog(): void {
     playSfx(SFX_KEYS.MENU_SELECT)
 
-    const { owner } = getSavePlace(this.scene)
+    const { owner } = getSavePlace()
     const slots = getAllSaveSlotInfo(owner)
     const occupiedSlots = slots
       .map((s, i) => ({ info: s, index: i }))
@@ -554,7 +554,7 @@ export class SettingsPanel {
   }
 
   private showImportSlotDialog(save: import('../../models/types').SaveGame): void {
-    const { owner } = getSavePlace(this.scene)
+    const { owner } = getSavePlace()
     const slots = getAllSaveSlotInfo(owner)
 
     // Create slot selection overlay

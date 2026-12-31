@@ -5,6 +5,7 @@ import { isAuthenticated, getUser } from './AuthSystem'
 import {
   currentOwner,
   deleteSave,
+  isBeingPlayed,
   loadSaveGame,
   saveGame as saveLocalGame,
   type SaveOwner,
@@ -235,6 +236,8 @@ async function deleteRow(slot: number, owner: SaveOwner, savedAt: string): Promi
     }
 
     removeFromStorage(deletedKey(slot, owner))
+    // Another computer can put the same save back, and then only the player may have it replaced
+    removeFromStorage(seenKey(slot, owner))
     logger.info('CloudSaveSystem: Cloud save deleted', { slot })
     return true
   } catch (error) {
@@ -346,13 +349,16 @@ async function sync(slot: number, owner: SaveOwner, wasEmpty: boolean): Promise<
       return { success: uploaded, action: uploaded ? 'uploaded' : 'error' }
     }
 
-    // Case 3: No local save, cloud save exists - bring it here, unless the player deleted it
+    // Case 3: No local save, cloud save exists - bring it here, unless the player deleted it or the game
+    // being played would save over it
     if (!localSave && cloudInfo) {
       if (!wasEmpty) return { success: true, action: 'skipped' }
-      if (!isDeleted(slot, owner, cloudInfo.savedAt)) return take(slot, owner, cloudInfo.save)
-
-      const deleted = await deleteRow(slot, owner, cloudInfo.savedAt)
-      return { success: deleted, action: deleted ? 'deleted' : 'error' }
+      if (isDeleted(slot, owner, cloudInfo.savedAt)) {
+        const deleted = await deleteRow(slot, owner, cloudInfo.savedAt)
+        return { success: deleted, action: deleted ? 'deleted' : 'error' }
+      }
+      if (!isBeingPlayed(slot, owner)) return take(slot, owner, cloudInfo.save)
+      return { success: false, action: 'conflict', leftInCloud: cloudInfo }
     }
 
     // Case 4: Both exist - check for conflict
