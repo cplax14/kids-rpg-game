@@ -11,6 +11,8 @@ import {
   markTutorialComplete,
   outside,
   overlaps,
+  press,
+  pressContinue,
   pressKey,
   sceneBoxes,
   setFightSpeed,
@@ -462,15 +464,8 @@ async function reloadAndContinue(page: Page): Promise<void> {
   await page.reload()
   await waitForScene(page, 'TitleScene')
   await waitForTestExports(page)
-  const click = async (label: string) => {
-    await expect
-      .poll(async () => (await sceneBoxes(page, 'TitleScene')).map(({ text }) => text))
-      .toContain(label)
-    const target = (await sceneBoxes(page, 'TitleScene')).find(({ text }) => text === label)!
-    await clickMiddle(page, target)
-  }
-  await click('Continue')
-  await click('Slot 1')
+  await pressContinue(page)
+  await press(page, 'Slot 1', 'TitleScene')
   await waitForScene(page, 'WorldScene')
 }
 
