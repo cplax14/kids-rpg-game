@@ -5,10 +5,26 @@ import { getQuest, getObjectiveProgress, getQuestProgressPercent } from '../../s
 import { EventBus } from '../../events/EventBus'
 import { GAME_EVENTS } from '../../events/GameEvents'
 import { ProgressRing } from '../components/ProgressRing'
+import { isFolded, isNewReady, setFolded } from '../../systems/QuestWindowFolds'
+import {
+  TAB_HEIGHT,
+  TAB_PRESS_REACH,
+  TAB_PRESS_WIDTH,
+  SIGN_COLOR,
+  bounceOnce,
+  createKeyHint,
+  createPressZone,
+  drawTab,
+  type FoldableWindow,
+} from './foldParts'
 
 export const TRACKER_WIDTH = 320
 const TRACKER_PADDING = 10  // Padding from visible area edge
 const MAX_DISPLAYED_QUESTS = 3
+const TAB_WIDTH = 116
+/** The minus in the first quest's row, left of its progress ring. */
+const SIGN_X = 264
+const SIGN_Y = 18
 
 const QUEST_TYPE_ICONS: Record<QuestType, string> = {
   defeat: '⚔️',
@@ -33,23 +49,125 @@ interface QuestEntry {
   readonly progressRing: ProgressRing | null
 }
 
-export class QuestTrackerHUD {
+export class QuestTrackerHUD implements FoldableWindow {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
   private questEntries: Map<string, QuestEntry> = new Map()
   private currentQuests: ReadonlyArray<QuestProgress> = []
   private flashTweens: Map<string, Phaser.Tweens.Tween> = new Map()
   private emptyStateText: Phaser.GameObjects.Text | null = null
+  private listHeight: number = 0
+  private hasNews: boolean = false
+  private tab!: Phaser.GameObjects.Graphics
+  private tabIcon!: Phaser.GameObjects.Text
+  private tabWords!: Phaser.GameObjects.Text
+  private sign!: Phaser.GameObjects.Text
+  private keyHint: Phaser.GameObjects.Container | null = null
+  private pressZone!: Phaser.GameObjects.Zone
+  private readonly canPress: () => boolean
+  private readonly pressBottom: number
+  private readonly home: { x: number; y: number }
 
-  constructor(scene: Phaser.Scene) {
+  /**
+   * @param canPress Whether a press may reach the list: not while something covers the map.
+   * @param pressBottom The height in the game's canvas below which presses belong to other controls.
+   */
+  constructor(scene: Phaser.Scene, canPress: () => boolean, pressBottom: number = Infinity) {
     this.scene = scene
+    this.canPress = canPress
+    this.pressBottom = pressBottom
     this.container = scene.add.container(0, 0)
     this.container.setScrollFactor(0)
     this.container.setDepth(DEPTH.UI)
 
     this.updatePosition()
+    this.home = { x: this.container.x, y: this.container.y }
     this.createEmptyState()
+    this.createFoldParts()
     this.setupEventListeners()
+  }
+
+  private createFoldParts(): void {
+    this.tab = this.scene.add.graphics()
+    this.tabIcon = this.scene.add.text(9, TAB_HEIGHT / 2, '', { fontSize: '16px' }).setOrigin(0, 0.5)
+    this.tabWords = this.scene.add
+      .text(33, TAB_HEIGHT / 2, '', { ...TEXT_STYLES.SMALL, fontSize: '13px', fontStyle: 'bold' })
+      .setOrigin(0, 0.5)
+    this.sign = this.scene.add
+      .text(0, 0, '', { ...TEXT_STYLES.BODY, fontSize: '18px', color: SIGN_COLOR })
+      .setOrigin(0.5)
+    this.keyHint = createKeyHint(this.scene, SIGN_X - 19, SIGN_Y)
+    this.pressZone = createPressZone(
+      this.scene,
+      () => {
+        if (this.hasWindow() && this.canPress()) this.setFolded(!this.isFolded())
+      },
+      () => this.sign,
+    )
+    this.container.add([this.tab, this.tabIcon, this.tabWords, this.sign, this.pressZone])
+    if (this.keyHint) this.container.add(this.keyHint)
+    this.applyFold()
+  }
+
+  hasWindow(): boolean {
+    return this.questEntries.size > 0
+  }
+
+  isFolded(): boolean {
+    return isFolded('list')
+  }
+
+  setFolded(folded: boolean): void {
+    setFolded('list', folded)
+    this.applyFold()
+  }
+
+  playNews(isUncovered: boolean): void {
+    if (!this.hasNews || !isUncovered) return
+    this.hasNews = false
+    if (this.hasWindow() && this.isFolded()) {
+      bounceOnce(this.scene, this.container, this.home, { x: TAB_WIDTH / 2, y: TAB_HEIGHT / 2 })
+    }
+  }
+
+  /** Draws the list open or as its tab, and puts the press area where that is. */
+  private applyFold(): void {
+    const hasWindow = this.hasWindow()
+    const isTab = hasWindow && this.isFolded()
+    const isOpen = hasWindow && !isTab
+
+    for (const [, entry] of this.questEntries) entry.container.setVisible(isOpen)
+    for (const part of [this.tab, this.tabIcon, this.tabWords]) part.setVisible(isTab)
+    this.sign.setVisible(hasWindow)
+    this.keyHint?.setVisible(isOpen)
+    this.pressZone.setVisible(hasWindow)
+    // Rows drawn anew would otherwise lie over the minus and take its place in the press order
+    for (const part of [this.sign, this.keyHint, this.pressZone]) {
+      if (part) this.container.bringToTop(part)
+    }
+
+    if (isTab) {
+      this.drawTabNews()
+      this.sign.setText('+').setPosition(TAB_WIDTH - 13, TAB_HEIGHT / 2)
+      this.pressZone
+        .setPosition(-TRACKER_PADDING, -TRACKER_PADDING)
+        .setSize(TAB_PRESS_WIDTH, TRACKER_PADDING + TAB_HEIGHT + TAB_PRESS_REACH)
+    } else {
+      this.sign.setText('−').setPosition(SIGN_X, SIGN_Y)
+      this.pressZone
+        .setPosition(0, 0)
+        .setSize(TRACKER_WIDTH, Math.min(this.listHeight, this.pressBottom - this.home.y))
+    }
+  }
+
+  private drawTabNews(): void {
+    const ready = this.currentQuests.filter((quest) => quest.status === 'completed').length
+    const count = this.questEntries.size
+    drawTab(this.tab, 0, TAB_WIDTH, ready > 0)
+    this.tabIcon.setText(ready > 0 ? '✓' : '📋').setColor('#66bb6a')
+    this.tabWords
+      .setText(ready > 0 ? `${ready} ready` : `${count} ${count === 1 ? 'quest' : 'quests'}`)
+      .setColor(ready > 0 ? '#66bb6a' : '#ffd54f')
   }
 
   /**
@@ -130,6 +248,10 @@ export class QuestTrackerHUD {
     }
 
     this.currentQuests = displayedQuests
+
+    const ready = displayedQuests.filter((quest) => quest.status === 'completed')
+    if (isNewReady(ready.map((quest) => quest.questId))) this.hasNews = true
+    this.applyFold()
   }
 
   private rebuildEntries(quests: ReadonlyArray<QuestProgress>): void {
@@ -137,6 +259,7 @@ export class QuestTrackerHUD {
     this.clearEntries()
 
     let yOffset = 0
+    this.listHeight = 0
 
     for (const progress of quests) {
       const quest = getQuest(progress.questId)
@@ -145,6 +268,7 @@ export class QuestTrackerHUD {
       const entry = this.createQuestEntry(quest, progress, yOffset)
       this.questEntries.set(progress.questId, entry)
 
+      this.listHeight = yOffset + this.getEntryHeight(quest, progress)
       yOffset += this.getEntryHeight(quest, progress) + 8
     }
   }

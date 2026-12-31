@@ -185,6 +185,11 @@ export class InputSystem {
     this.cancelButton?.setVisible(visible)
   }
 
+  /** The top of the direction pad's touch reach in the game's canvas, or undefined without one. */
+  getPadReachTop(): number | undefined {
+    return this.dpad?.getReachTop()
+  }
+
   /**
    * Check if touch controls are active
    */

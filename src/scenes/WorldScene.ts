@@ -128,6 +128,8 @@ import {
 } from '../systems/AchievementSystem'
 import type { QuestDefinition, AchievementDefinition } from '../models/types'
 import { QuestTrackerHUD } from '../ui/hud/QuestTrackerHUD'
+import type { FoldableWindow } from '../ui/hud/foldParts'
+import { forgetQuestNews, openQuestWindows } from '../systems/QuestWindowFolds'
 import { AutoSaveIndicator } from '../ui/components/AutoSaveIndicator'
 import { GuidanceHUD } from '../ui/hud/GuidanceHUD'
 import { MapNews } from '../ui/hud/MapNews'
@@ -243,6 +245,8 @@ export class WorldScene extends Phaser.Scene {
       this.giveStarterContent()
       // Reset tutorial completion state so first battle tutorials trigger again
       resetAllTutorials()
+      // Your Quest teaches the first steps, so a new player sees both windows open
+      openQuestWindows()
     }
 
     // Apply boss defeat rewards if returning from boss battle
@@ -270,7 +274,10 @@ export class WorldScene extends Phaser.Scene {
     initDebug(this, getGameState, setGameState)
 
     // Create quest tracker HUD
-    this.questTrackerHUD = new QuestTrackerHUD(this)
+    // What a loaded hero did long ago is no news, nor is what is left of the game played before
+    if (data.newGame || data.savedState) forgetQuestNews()
+    const canPress = (): boolean => this.covers.size === 0
+    this.questTrackerHUD = new QuestTrackerHUD(this, canPress, this.inputSystem.getPadReachTop())
     this.updateQuestTracker()
 
     // Create auto-save indicator
@@ -278,7 +285,7 @@ export class WorldScene extends Phaser.Scene {
     if (data.justSaved) this.showSavedBadge()
 
     // Create guidance HUD for new player guidance
-    this.guidanceHUD = new GuidanceHUD(this)
+    this.guidanceHUD = new GuidanceHUD(this, canPress)
     this.guidanceHUD.setMilestones(getAllMilestones())
     this.updateGuidance()
     // What a loaded hero did long ago is no news, nor is what is left of the game played before
@@ -396,6 +403,7 @@ export class WorldScene extends Phaser.Scene {
 
     const input = this.inputSystem.getState()
     this.player.update(input)
+    if (input.cancel) this.toggleQuestWindows()
 
     // Manual transition zone check as fallback
     this.checkTransitionZones()
@@ -1966,6 +1974,20 @@ export class WorldScene extends Phaser.Scene {
     const { isRunning, isComplete, direction: toBlack } = this.cameras.main.fadeEffect
     const isCovered = this.covers.size > 0 || isRunning || (isComplete && toBlack)
     if (!isCovered && !this.rowMessages.get('upper')?.active) this.news.update()
+    for (const window of this.questWindows()) window.playNews(!isCovered)
+  }
+
+  private questWindows(): FoldableWindow[] {
+    return [this.questTrackerHUD, this.guidanceHUD].filter((window) => window !== null)
+  }
+
+  /** Folds whatever is open, or opens both when both are folded. */
+  private toggleQuestWindows(): void {
+    // The X that closes a tip or a level up is not also meant for what lies under it
+    if (this.covers.size > 0) return
+    const windows = this.questWindows().filter((window) => window.hasWindow())
+    const fold = windows.some((window) => !window.isFolded())
+    for (const window of windows) window.setFolded(fold)
   }
 
   private coverMapUntil(closed: Promise<unknown>): void {

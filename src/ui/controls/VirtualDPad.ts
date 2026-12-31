@@ -14,6 +14,7 @@ const BASE_BUTTON_RADIUS = 20
 const BASE_PADDING = 15  // Base padding from edge
 const MOBILE_BOTTOM_PADDING = 45  // Extra padding for mobile browser chrome
 const DEAD_ZONE = 15
+const TOUCH_SLACK = 15  // How far past the drawn pad a touch still counts
 
 /**
  * Virtual D-Pad for touch controls
@@ -112,10 +113,15 @@ export class VirtualDPad {
     // So we need to calculate percentage relative to visible dimensions
     this.dpadScreenXPercent = (x - offsetX) / visibleWidth
     this.dpadScreenYPercent = (y - offsetY) / visibleHeight
-    this.hitRadiusPercent = (this.dpadRadius + 15) / Math.min(visibleWidth, visibleHeight)
+    this.hitRadiusPercent = (this.dpadRadius + TOUCH_SLACK) / Math.min(visibleWidth, visibleHeight)
 
     // Update visuals with new sizes
     this.updateVisuals()
+  }
+
+  /** The top of the circle in which a touch counts, in the game's canvas. */
+  getReachTop(): number {
+    return this.container.y - (this.dpadRadius + TOUCH_SLACK)
   }
 
   private createVisuals(): void {
