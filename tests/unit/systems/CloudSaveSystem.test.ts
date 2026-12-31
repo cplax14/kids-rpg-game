@@ -32,16 +32,19 @@ vi.mock('../../../src/lib/supabase', () => ({
   isSupabaseConfigured: vi.fn(() => true),
 }))
 
+const user = {
+  id: 'user-123',
+  email: 'test@example.com',
+  name: 'Test User',
+  avatarUrl: null,
+  provider: 'google',
+  createdAt: '2024-01-01T00:00:00Z',
+}
+let signedIn = true
+
 vi.mock('../../../src/systems/AuthSystem', () => ({
-  isAuthenticated: vi.fn(() => true),
-  getUser: vi.fn(() => ({
-    id: 'user-123',
-    email: 'test@example.com',
-    name: 'Test User',
-    avatarUrl: null,
-    provider: 'google',
-    createdAt: '2024-01-01T00:00:00Z',
-  })),
+  isAuthenticated: vi.fn(() => signedIn),
+  getUser: vi.fn(() => (signedIn ? user : null)),
 }))
 
 vi.mock('../../../src/config', async (original) => ({
@@ -157,6 +160,7 @@ describe('CloudSaveSystem', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     Object.keys(mockStorage).forEach((key) => delete mockStorage[key])
+    signedIn = true
   })
 
   // Intent: a sync never puts the cloud's older save over the save here. When this computer has had the
@@ -645,17 +649,17 @@ describe('CloudSaveSystem', () => {
       it('deletes it once the player was told of it, but not one that came after', async () => {
         const told = await deleteAndHear()
         row = cloudRow(third)
-        const toldAgain = await deleteInCloud(0, told.savedAt)
+        const toldAgain = await deleteInCloud(0, user.id, told.savedAt)
         expect([toldAgain?.save, row.save_data]).toEqual([third, third])
 
-        expect(await deleteInCloud(0, third.timestamp)).toBeNull()
+        expect(await deleteInCloud(0, user.id, third.timestamp)).toBeNull()
         expect(row).toBeUndefined()
       })
 
       it('deletes it at a later sync when the cloud refuses after the player was told', async () => {
         const told = await deleteAndHear()
         refusal = { data: null, error: { message: 'Service unavailable' } }
-        await deleteInCloud(0, told.savedAt)
+        await deleteInCloud(0, user.id, told.savedAt)
         expect(row?.save_data, 'refused').toEqual(other)
         refusal = undefined
         await syncSlot(0)
@@ -712,6 +716,46 @@ describe('CloudSaveSystem', () => {
       expect(row?.save_data).toEqual(earlier)
       expect(await play(here)).toEqual({ success: true, action: 'uploaded' })
       expect(row?.save_data).toEqual(here)
+    })
+
+    // Intent: work on a save stays with the slots it began with when the sign-in ends or comes back, and
+    // the cloud holds nothing of a game played signed out. The work went on with the slots of whoever was
+    // signed in by then.
+    describe('when the sign-in changes', () => {
+      const save = savedAt('10:00:00.000')
+
+      it("brings the cloud's save to the player's slot when they sign out on the way", async () => {
+        row = cloudRow(save)
+        const release = holdBack('*')
+        const syncing = syncSlot(0)
+        await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(1))
+        signedIn = false
+        release()
+        await syncing
+        expect({ signedOut: loadSaveGame(0, null), player: loadSaveGame(0, user.id) }).toEqual({
+          signedOut: null,
+          player: save,
+        })
+      })
+
+      it('sends no save of a game played signed out to the player who signs in', async () => {
+        signedIn = false
+        saveGame(0, save, null)
+        signedIn = true
+        await uploadSave(0, null)
+        await syncSlot(0, null)
+        expect([row, loadSaveGame(0, null)]).toEqual([undefined, save])
+      })
+
+      it('deletes a save in the cloud once the player is back, when they deleted it signed out', async () => {
+        await play(save)
+        signedIn = false
+        await deleteSlot(0, user.id)
+        expect(row?.save_data).toEqual(save)
+        signedIn = true
+        await syncSlot(0)
+        expect([loadSaveGame(0), row]).toEqual([null, undefined])
+      })
     })
   })
 })

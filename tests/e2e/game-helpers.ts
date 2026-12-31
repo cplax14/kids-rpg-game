@@ -570,6 +570,20 @@ export async function openQuestsPage(
   await clickText(page, 'Quests')
 }
 
+/** What the sign-in client keeps for a signed-in player. */
+export const sessionOf = (name?: string) => ({
+  access_token: 'access',
+  refresh_token: 'refresh',
+  token_type: 'bearer',
+  expires_at: Date.now() / 1000 + 3600,
+  user: {
+    id: 'player',
+    email: 'player@example.com',
+    app_metadata: {},
+    user_metadata: name ? { full_name: name } : {},
+  },
+})
+
 /**
  * Signs a player in, with `answer` standing in for the cloud service. Call it before the page opens.
  * Cloud saves are set up when the server starts, and the tests' server starts without them. A player
@@ -590,18 +604,8 @@ export async function signIn(
   })
   await page.route('http://cloud.test/**', answer)
   await page.addInitScript(
-    (user_metadata) =>
-      localStorage.setItem(
-        'kids-rpg-auth',
-        JSON.stringify({
-          access_token: 'access',
-          refresh_token: 'refresh',
-          token_type: 'bearer',
-          expires_at: Date.now() / 1000 + 3600,
-          user: { id: 'player', email: 'player@example.com', app_metadata: {}, user_metadata },
-        }),
-      ),
-    name ? { full_name: name } : {},
+    (session) => localStorage.setItem('kids-rpg-auth', JSON.stringify(session)),
+    sessionOf(name),
   )
 }
 
@@ -779,17 +783,21 @@ export function saveNamed(name: string, timestamp?: string): SaveGame {
   }
 }
 
-/** Puts these players' saves, with any changes, in the three slots of each page opened from now on. */
+/**
+ * Puts saves with these names, and any changes, in three slots of each page opened from now on: those used
+ * signed out, or those of a signed-in user.
+ */
 export async function storeSaves(
   page: Page,
   names: (string | null)[],
   changes: Partial<SaveGame> = {},
+  user?: string,
 ): Promise<Slots> {
   const saves = names.map((name) => name && JSON.stringify({ ...saveNamed(name), ...changes }))
   await page.addInitScript(
     ({ saves, keys }) =>
       saves.forEach((save, slot) => save && localStorage.setItem(keys[slot], save)),
-    { saves, keys: slotKeys() },
+    { saves, keys: slotKeys(user) },
   )
   return saves
 }

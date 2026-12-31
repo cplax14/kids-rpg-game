@@ -12,9 +12,34 @@ import { SAVE_SLOTS, CLOUD_SAVE_ENABLED } from '../config'
 const SAVE_VERSION = '1.0.0'
 const EXPORT_MAGIC = 'MQRPG_SAVE'
 
-function currentSaveKey(slot: number): string {
-  const user = getUser()
-  return generateSaveId(slot, user?.id)
+const SAVE_PLACE_KEY = 'savePlace'
+
+/** Whose set of slots: that of a signed-in player, by their id, or null for the one used signed out. */
+export type SaveOwner = string | null
+
+export const currentOwner = (): SaveOwner => getUser()?.id ?? null
+
+export interface SavePlace {
+  readonly slot: number
+  readonly owner: SaveOwner
+}
+
+/**
+ * Where the game being played saves. It is kept here, not handed from scene to scene, because a scene
+ * that forgot to hand it on would make the map save over whoever is in the first slot. The owner is kept
+ * with the slot, because a sign-in can end or come back during play, and the same slot of the other set
+ * is someone else's. Before a game starts, the slots are those of whoever is signed in.
+ */
+export function getSavePlace(scene: { registry: { get(key: string): unknown } }): SavePlace {
+  const place = scene.registry.get(SAVE_PLACE_KEY) as SavePlace | undefined
+  return place ?? { slot: 0, owner: currentOwner() }
+}
+
+export function setSavePlace(
+  scene: { registry: { set(key: string, value: unknown): void } },
+  place: SavePlace,
+): void {
+  scene.registry.set(SAVE_PLACE_KEY, place)
 }
 
 export interface SaveSlotInfo {
@@ -50,14 +75,14 @@ export function createSaveGame(state: GameState, settings: GameSettings, playTim
   }
 }
 
-export function loadSaveGame(slot: number): SaveGame | null {
+export function loadSaveGame(slot: number, owner = currentOwner()): SaveGame | null {
   if (slot < 0 || slot >= SAVE_SLOTS) {
     logger.warn('SaveSystem: Invalid save slot', { slot })
     return null
   }
 
   try {
-    const key = currentSaveKey(slot)
+    const key = generateSaveId(slot, owner)
     const saveData = loadFromStorage<SaveGame>(key)
 
     if (!saveData) {
@@ -77,14 +102,14 @@ export function loadSaveGame(slot: number): SaveGame | null {
   }
 }
 
-export function saveGame(slot: number, saveGame: SaveGame): boolean {
+export function saveGame(slot: number, saveGame: SaveGame, owner = currentOwner()): boolean {
   if (slot < 0 || slot >= SAVE_SLOTS) {
     logger.warn('SaveSystem: Invalid save slot', { slot })
     return false
   }
 
   try {
-    const key = currentSaveKey(slot)
+    const key = generateSaveId(slot, owner)
     const result = saveToStorage(key, saveGame)
 
     if (result) {
@@ -98,14 +123,14 @@ export function saveGame(slot: number, saveGame: SaveGame): boolean {
   }
 }
 
-export function deleteSave(slot: number): void {
+export function deleteSave(slot: number, owner = currentOwner()): void {
   if (slot < 0 || slot >= SAVE_SLOTS) {
     logger.warn('SaveSystem: Invalid save slot', { slot })
     return
   }
 
   try {
-    const key = currentSaveKey(slot)
+    const key = generateSaveId(slot, owner)
     removeFromStorage(key)
     logger.info('SaveSystem: Save deleted', { slot })
   } catch (error) {
@@ -113,13 +138,13 @@ export function deleteSave(slot: number): void {
   }
 }
 
-export function getSaveSlotInfo(slot: number): SaveSlotInfo {
+export function getSaveSlotInfo(slot: number, owner = currentOwner()): SaveSlotInfo {
   if (slot < 0 || slot >= SAVE_SLOTS) {
     return { exists: false }
   }
 
   try {
-    const key = currentSaveKey(slot)
+    const key = generateSaveId(slot, owner)
     const saveData = loadFromStorage<SaveGame>(key)
 
     if (!saveData) {
@@ -140,11 +165,11 @@ export function getSaveSlotInfo(slot: number): SaveSlotInfo {
   }
 }
 
-export function getAllSaveSlotInfo(): ReadonlyArray<SaveSlotInfo> {
+export function getAllSaveSlotInfo(owner = currentOwner()): ReadonlyArray<SaveSlotInfo> {
   const slots: SaveSlotInfo[] = []
 
   for (let i = 0; i < SAVE_SLOTS; i++) {
-    slots.push(getSaveSlotInfo(i))
+    slots.push(getSaveSlotInfo(i, owner))
   }
 
   return slots
@@ -210,13 +235,13 @@ export function gameStateFromSave(save: SaveGame): GameState {
   }
 }
 
-/** What the map starts with to go on from the save in a slot, or null without one. */
-export function worldStartFromSlot(slot: number) {
-  const save = loadSaveGame(slot)
+/** What the map starts with to go on from the save in a place, or null without one. */
+export function worldStartFrom(savePlace: SavePlace) {
+  const save = loadSaveGame(savePlace.slot, savePlace.owner)
   return (
     save && {
       newGame: false,
-      saveSlot: slot,
+      savePlace,
       savedState: gameStateFromSave(save),
       playTime: save.playTime,
       areaId: save.currentAreaId,
@@ -224,16 +249,17 @@ export function worldStartFromSlot(slot: number) {
   )
 }
 
-export function autoSave(scene: Phaser.Scene, slot: number, playTime: number): boolean {
+export function autoSave(scene: Phaser.Scene, playTime: number): boolean {
+  const { slot, owner } = getSavePlace(scene)
   try {
     const state = getGameState(scene)
     const settings = loadSettings()
     const save = createSaveGame(state, settings, playTime)
-    const success = saveGame(slot, save)
+    const success = saveGame(slot, save, owner)
 
     // Trigger cloud sync in background if enabled
     if (success && CLOUD_SAVE_ENABLED) {
-      triggerCloudSync(slot)
+      triggerCloudSync(slot, owner)
     }
 
     return success
@@ -244,7 +270,7 @@ export function autoSave(scene: Phaser.Scene, slot: number, playTime: number): b
 }
 
 // Cloud sync trigger (non-blocking)
-function triggerCloudSync(slot: number): void {
+function triggerCloudSync(slot: number, owner: SaveOwner): void {
   // Dynamic import to avoid circular dependency
   import('./AuthSystem').then(({ isAuthenticated }) => {
     if (!isAuthenticated()) {
@@ -252,7 +278,7 @@ function triggerCloudSync(slot: number): void {
     }
 
     import('./CloudSaveSystem').then(({ uploadSave }) => {
-      uploadSave(slot).catch((error) => {
+      uploadSave(slot, owner).catch((error) => {
         logger.warn('SaveSystem: Background cloud sync failed', { slot, error })
       })
     })
@@ -333,8 +359,8 @@ export interface ExportedSave {
   readonly data: SaveGame
 }
 
-export function exportSaveToJson(slot: number): string | null {
-  const save = loadSaveGame(slot)
+export function exportSaveToJson(slot: number, owner = currentOwner()): string | null {
+  const save = loadSaveGame(slot, owner)
   if (!save) {
     logger.warn('SaveSystem: No save found to export', { slot })
     return null
@@ -350,14 +376,14 @@ export function exportSaveToJson(slot: number): string | null {
   return JSON.stringify(exportData, null, 2)
 }
 
-export function downloadSave(slot: number): boolean {
-  const json = exportSaveToJson(slot)
+export function downloadSave(slot: number, owner = currentOwner()): boolean {
+  const json = exportSaveToJson(slot, owner)
   if (!json) {
     return false
   }
 
   try {
-    const save = loadSaveGame(slot)
+    const save = loadSaveGame(slot, owner)
     const playerName = save?.player.name ?? 'Hero'
     const timestamp = new Date().toISOString().slice(0, 10)
     const filename = `monster-quest-${playerName}-slot${slot + 1}-${timestamp}.json`
@@ -419,7 +445,11 @@ export function importSaveFromJson(json: string): ImportResult {
   }
 }
 
-export function importSaveToSlot(slot: number, importedSave: SaveGame): boolean {
+export function importSaveToSlot(
+  slot: number,
+  importedSave: SaveGame,
+  owner = currentOwner(),
+): boolean {
   if (slot < 0 || slot >= SAVE_SLOTS) {
     logger.warn('SaveSystem: Invalid slot for import', { slot })
     return false
@@ -431,7 +461,7 @@ export function importSaveToSlot(slot: number, importedSave: SaveGame): boolean 
     timestamp: new Date().toISOString(),
   }
 
-  const success = saveGame(slot, saveWithNewTimestamp)
+  const success = saveGame(slot, saveWithNewTimestamp, owner)
   if (success) {
     logger.info('SaveSystem: Save imported successfully', { slot })
   }

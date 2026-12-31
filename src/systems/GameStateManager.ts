@@ -30,7 +30,6 @@ export interface GameState {
 }
 
 const REGISTRY_KEY = 'gameState'
-const SAVE_SLOT_KEY = 'saveSlot'
 const PLAYED_SINCE_KEY = 'playedSince'
 
 // ── Factory ──
@@ -88,21 +87,6 @@ export function setGameState(
 
 export function hasGameState(scene: { registry: { get(key: string): unknown } }): boolean {
   return scene.registry.get(REGISTRY_KEY) !== undefined && scene.registry.get(REGISTRY_KEY) !== null
-}
-
-/**
- * The slot the game being played saves to. It is kept here, not handed from scene to scene, because a
- * scene that forgot to hand it on would make the map save over whoever is in the first slot.
- */
-export function getSaveSlot(scene: { registry: { get(key: string): unknown } }): number {
-  return (scene.registry.get(SAVE_SLOT_KEY) as number | undefined) ?? 0
-}
-
-export function setSaveSlot(
-  scene: { registry: { set(key: string, value: unknown): void } },
-  slot: number,
-): void {
-  scene.registry.set(SAVE_SLOT_KEY, slot)
 }
 
 /**
