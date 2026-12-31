@@ -76,6 +76,19 @@ export const MONSTER_ICON_NUMBERS: Readonly<Record<string, number>> = {
   'thunder-wave': 69,
   'glue-globber': 70,
   'dark-dragon': 71,
+  bogwitch: 72,
+  cinderbird: 73,
+  coraldragon: 74,
+  dreadwyrm: 75,
+  emberlord: 76,
+  gloomtoad: 77,
+  glowjelly: 78,
+  magmaslime: 79,
+  mistweaver: 80,
+  obsidiangolem: 81,
+  pearlqueen: 82,
+  shellwhisper: 83,
+  umbralsovereign: 84,
 }
 
 // Legacy: Monster species ID to creature sheet frame index (16x16)
@@ -216,6 +229,7 @@ export const BATTLE_SPRITE_ICONS: ReadonlySet<number> = new Set([
   51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63,  // hand-drawn originals
   64,  // toughchunkice (hand-drawn)
   65, 66, 67, 68, 69, 70, 71,  // drawings moved in from the Monster Lab
+  72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84,  // volcano, grotto and marsh monsters
 ])
 
 /**
