@@ -2,7 +2,7 @@ import type { SaveGame, GameSettings } from '../models/types'
 import { SaveGameSchema } from '../models/schemas'
 import { saveToStorage, loadFromStorage, removeFromStorage } from '../utils/storage'
 import { generateSaveId } from '../utils/id'
-import { getGameState, type GameState } from './GameStateManager'
+import { addCompletedGuidanceMilestone, getGameState, type GameState } from './GameStateManager'
 import { loadSettings } from './SettingsManager'
 import { createInitialAchievementStats } from './AchievementSystem'
 import { getUser } from './AuthSystem'
@@ -249,13 +249,20 @@ export function worldStartFrom(savePlace: SavePlace) {
   )
 }
 
+export function saveCurrentGame(
+  scene: Phaser.Scene,
+  { slot, owner }: SavePlace,
+  playTime: number,
+): boolean {
+  // The map ticks this step once a save has succeeded, which is too late for that save to hold it
+  const state = addCompletedGuidanceMilestone(getGameState(scene), 'save-game')
+  return saveGame(slot, createSaveGame(state, loadSettings(), playTime), owner)
+}
+
 export function autoSave(scene: Phaser.Scene, playTime: number): boolean {
   const { slot, owner } = getSavePlace(scene)
   try {
-    const state = getGameState(scene)
-    const settings = loadSettings()
-    const save = createSaveGame(state, settings, playTime)
-    const success = saveGame(slot, save, owner)
+    const success = saveCurrentGame(scene, { slot, owner }, playTime)
 
     // Trigger cloud sync in background if enabled
     if (success && CLOUD_SAVE_ENABLED) {

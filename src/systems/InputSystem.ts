@@ -30,7 +30,7 @@ const KEY_BINDINGS = {
   left: ['ArrowLeft', 'KeyA'],
   right: ['ArrowRight', 'KeyD'],
   interact: ['KeyE', 'Space'],
-  menu: ['Escape'],
+  menu: ['Escape', 'KeyM'],
   cancel: ['KeyX'],
 } as const
 
