@@ -169,6 +169,8 @@ describe("Dark Dragon's fight", () => {
     expect(dragonOf(turn.battle).cooldowns.map((c) => c.abilityId)).toContain(
       'dark-dragon-power-ball',
     )
+    // Thrown, so Copy can repeat it.
+    expect(dragonOf(turn.battle).lastMove?.ability?.abilityId).toBe('dark-dragon-power-ball')
   })
 
   it.each(['hazard-spikes-left', 'hazard-spikes-right'])(
@@ -208,6 +210,8 @@ describe("Dark Dragon's fight", () => {
     expect(health(turn.battle)).toEqual(health(battle))
     expect(dragonOf(turn.battle).stats.currentHp).toBe(dragonOf(battle).stats.currentHp)
     expect(dragonOf(turn.battle).stats.currentMp).toBe(dragonOf(battle).stats.currentMp - 13)
+    // Stopped before he made it, so it is no move for Copy.
+    expect(dragonOf(turn.battle).lastMove).toEqual(dragonOf(battle).lastMove)
   })
 
   it('holds the attack back until someone who could answer has had a turn', () => {

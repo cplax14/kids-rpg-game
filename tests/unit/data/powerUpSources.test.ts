@@ -6,6 +6,7 @@ import { getShopInventory } from '../../../src/systems/ShopSystem'
 
 // Intent: each power-up can be found in a chest, bought in a shop and won from a boss.
 // Source: the answer on where power-ups come from: chests, shops and bosses, carried in the bag.
+// The list is the seven the tray holds, with Size and Copy from the ask that added them.
 
 vi.mock('../../../src/events/EventBus', () => ({ EventBus: { emit: vi.fn() } }))
 
@@ -17,9 +18,11 @@ interface Drop {
 }
 
 const EVERY_POWER_UP = [
+  'power-up-copy',
   'power-up-fire',
   'power-up-lightning',
   'power-up-plant',
+  'power-up-size',
   'power-up-speed',
   'power-up-strength',
 ]

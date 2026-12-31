@@ -418,5 +418,29 @@
     "useEffect": null,
     "buyPrice": 120,
     "sellPrice": 60
+  },
+  {
+    "itemId": "power-up-size",
+    "name": "Size Power-up",
+    "description": "Grow a pet to hit harder, or shrink an enemy, for 3 turns. Use it with Power-ups in battle.",
+    "category": "power_up",
+    "iconKey": "power-up-size",
+    "stackable": true,
+    "maxStack": 10,
+    "useEffect": null,
+    "buyPrice": 150,
+    "sellPrice": 75
+  },
+  {
+    "itemId": "power-up-copy",
+    "name": "Copy Power-up",
+    "description": "A pet repeats an enemy's last move. Use it with Power-ups in battle.",
+    "category": "power_up",
+    "iconKey": "power-up-copy",
+    "stackable": true,
+    "maxStack": 10,
+    "useEffect": null,
+    "buyPrice": 150,
+    "sellPrice": 75
   }
 ]

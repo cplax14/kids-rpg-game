@@ -27,6 +27,8 @@ const PRACTICE_ITEMS: Readonly<Record<string, number>> = {
   'power-up-plant': 3,
   'power-up-speed': 3,
   'power-up-strength': 3,
+  'power-up-size': 3,
+  'power-up-copy': 3,
 }
 
 export function createPracticeState(items: ReadonlyArray<Item>): GameState {

@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, COLORS, DEPTH, TEXT_STYLES } from '../config'
 import { getMonsterFrame, getMonsterIconKey, getMonsterBattleKey } from '../config/spriteMapping'
-import type { Battle, BattleCombatant, BattleAction, MonsterElement, MonsterInstance, BossDefinition } from '../models/types'
+import type { Ability, Battle, BattleCombatant, BattleAction, MonsterElement, MonsterInstance, BossDefinition } from '../models/types'
 import { initAudioSystem, playMusic, crossfadeMusic, playSfx, stopMusic, MUSIC_KEYS, SFX_KEYS } from '../systems/AudioSystem'
 import { loadSettings } from '../systems/SettingsManager'
 import { checkAndShowTutorial, isTutorialComplete } from '../systems/TutorialSystem'
@@ -53,13 +53,14 @@ import { addToSquad, applyPostBattleBond, isSquadFull } from '../systems/SquadSy
 import { discoverSpecies, discoverMultipleSpecies } from '../systems/BestiarySystem'
 import { getSquadMonsterAction } from '../systems/SquadAI'
 import { playCaptureAnimation } from '../ui/animations/CaptureAnimation'
-import { playBattleEffect, playKnockout } from '../ui/animations/BattleEffects'
+import { playBattleEffect, playCopy, playKnockout } from '../ui/animations/BattleEffects'
 import { selectBattleEffect, selectPowerUpEffects } from '../ui/animations/battleEffectPlan'
 import {
   POWER_UPS,
   findPowerUp,
   isMatchingPet,
   powerUpNeedsTarget,
+  getSizeFactor,
   type PowerUpId,
 } from '../systems/PowerUpSystem'
 import { requiresTargetSelection, getValidTargets } from '../systems/TargetingSystem'
@@ -108,6 +109,15 @@ interface PendingAction {
 
 type BattleSprite = Phaser.GameObjects.Rectangle | Phaser.GameObjects.Sprite
 
+interface DrawnSize {
+  readonly factor: number
+  /** The picture's scale without Size. */
+  readonly base: number
+  readonly tween: Phaser.Tweens.Tween
+}
+
+const SIZE_CHANGE_MS = 350
+
 // Time window for detecting double-clicks (ms)
 const DOUBLE_CLICK_THRESHOLD = 400
 
@@ -139,6 +149,8 @@ export class BattleScene extends Phaser.Scene {
   /** Set only while the players fight Dark Dragon */
   private dragonFight: DragonFight | null = null
   private dragonArt: DarkDragonArt | null = null
+  /** The fighters drawn bigger or smaller by Size, or changing back. */
+  private readonly drawnSizes = new Map<BattleSprite, DrawnSize>()
 
   constructor() {
     super({ key: SCENE_KEYS.BATTLE })
@@ -153,6 +165,7 @@ export class BattleScene extends Phaser.Scene {
     this.areaId = data.areaId ?? 'sunlit-village'
     this.captureHintShown = false
     this.activeTooltip = null
+    this.drawnSizes.clear()
     const isDarkDragon = this.isBossBattle && this.bossData?.bossId === DARK_DRAGON_BOSS_ID
     this.dragonFight = isDarkDragon ? createDragonFight() : null
     this.dragonArt = isDarkDragon ? new DarkDragonArt(this) : null
@@ -893,6 +906,7 @@ export class BattleScene extends Phaser.Scene {
 
     // Tick cooldowns for this combatant (reduce by 1 turn)
     this.battle = tickCombatantCooldowns(this.battle, current.combatantId)
+    this.drawSizes()
 
     const updatedCurrent = this.findCurrentCombatant(current.combatantId)
     if (updatedCurrent && updatedCurrent.stats.currentHp <= 0) {
@@ -1227,12 +1241,15 @@ export class BattleScene extends Phaser.Scene {
    */
   private handlePowerUpCommand(actor: BattleCombatant, targetId?: string, itemId?: string): void {
     const inventory = getGameState(this).inventory
-
-    if (!itemId) {
+    const showTray = (notice?: string): void => {
       const counts = Object.fromEntries(
         Object.values(POWER_UPS).map(({ id, itemId }) => [id, getItemQuantity(inventory, itemId)]),
       ) as Record<PowerUpId, number>
-      this.hud.showPowerUpTray(counts, actor.name)
+      this.hud.showPowerUpTray(counts, actor.name, notice)
+    }
+
+    if (!itemId) {
+      showTray()
       return
     }
 
@@ -1241,7 +1258,31 @@ export class BattleScene extends Phaser.Scene {
 
     const enemies = this.battle.enemySquad.filter((e) => e.stats.currentHp > 0)
     const needsTarget = powerUpNeedsTarget(actor, used.id)
-    const canChoose = enemies.length > 1 || this.getHazardTargets(actor, null).length > 0
+    const target = needsTarget ? (targetId ?? (enemies.length === 1 ? enemies[0].combatantId : null)) : null
+
+    // Said before anything is used up or the turn is spent, and the tray stays for another pick.
+    if (used.id === 'copy') {
+      const chosen = target ? this.findCurrentCombatant(target) : undefined
+      const nothingToCopy = chosen ? !chosen.lastMove : !enemies.some((e) => e.lastMove)
+      if (nothingToCopy) {
+        this.phase = 'player_input'
+        this.pendingAction = null
+        this.hud.hideTargetSelection()
+        this.hud.showCommandMenu()
+        showTray(
+          chosen
+            ? `${chosen.name} has not made a move yet.`
+            : 'No enemy has made a move yet.',
+        )
+        return
+      }
+    }
+
+    // Size always asks, since the pet itself is a choice as well as any enemy.
+    const canChoose =
+      used.id === 'size' ||
+      enemies.length > 1 ||
+      (used.id !== 'copy' && this.getHazardTargets(actor, null).length > 0)
     if (needsTarget && !targetId && canChoose) {
       this.enterTargetingPhase('power_up', itemId, actor)
       return
@@ -1255,11 +1296,19 @@ export class BattleScene extends Phaser.Scene {
     this.executeActionAndAnimate({
       type: 'power_up',
       actorId: actor.combatantId,
-      targetId: needsTarget ? (targetId ?? enemies[0]?.combatantId ?? null) : null,
+      targetId: target,
       targetIds: [],
       abilityId: null,
       itemId,
     })
+  }
+
+  /** Who a power-up can be aimed at: Size at any pet or enemy, Copy at enemies only. */
+  private getPowerUpTargets(actor: BattleCombatant, id: PowerUpId): ReadonlyArray<BattleCombatant> {
+    const enemies = getValidTargets(this.battle, actor.combatantId, 'single_enemy')
+    if (id !== 'size') return enemies
+    const pets = this.battle.playerSquad.filter((c) => c.isMonster && c.stats.currentHp > 0)
+    return [...pets, ...enemies]
   }
 
   private enterTargetingPhase(choice: CommandChoice, abilityId: string | null, actor: BattleCombatant): void {
@@ -1275,10 +1324,15 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Get valid targets
+    // A power-up's pending action carries its item where an attack carries its ability.
+    const powerUp = choice === 'power_up' ? findPowerUp(abilityId ?? '') : undefined
+    const hazards =
+      powerUp?.id === 'size' || powerUp?.id === 'copy' ? [] : this.getHazardTargets(actor, abilityId)
     const validTargets = [
-      ...getValidTargets(this.battle, actor.combatantId, targetType),
-      ...this.getHazardTargets(actor, abilityId),
+      ...(powerUp
+        ? this.getPowerUpTargets(actor, powerUp.id)
+        : getValidTargets(this.battle, actor.combatantId, targetType)),
+      ...hazards,
     ]
 
     this.hud.showTargetSelection(
@@ -1615,6 +1669,7 @@ export class BattleScene extends Phaser.Scene {
       const turn = takeDragonTurn(this.dragonFight, this.battle, dragon.combatantId)
       this.dragonFight = turn.fight
       this.battle = turn.battle
+      this.settleSizes()
       if (turn.outcome === 'waiting') {
         this.hud.showMessage(turn.message).then(() => this.advanceToNextTurn())
         return
@@ -1719,19 +1774,22 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Animate attack
+    this.settleSizes()
     let attackAnimation: Promise<void> = Promise.resolve()
-    if (result.damage > 0) {
+    if (result.copied) {
+      attackAnimation = this.animateCopy(action, result)
+    } else if (result.damage > 0) {
       attackAnimation =
         action.type === 'power_up'
           ? this.animatePowerUp(action, result)
           : this.animateAttack(action, result)
-
-      // Check if we should show capture hint (first battle only)
-      if (action.targetId) this.checkAndShowCaptureHint(action.targetId)
     }
+    // Check if we should show capture hint (first battle only)
+    if (result.damage > 0 && action.targetId) this.checkAndShowCaptureHint(action.targetId)
+    const sizing = this.drawSizes()
 
-    // Show message; the next turn waits for both the message and the animation
-    Promise.all([this.hud.showMessage(result.message), attackAnimation]).then(() => {
+    // Show message; the next turn waits for both the message and the animations
+    Promise.all([this.hud.showMessage(result.message), attackAnimation, sizing]).then(() => {
       this.hud.updatePlayerStats(this.battle.playerSquad)
       this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
@@ -1799,11 +1857,28 @@ export class BattleScene extends Phaser.Scene {
     })
   }
 
-  private animateAttack(action: BattleAction, result: ActionResult): Promise<void> {
+  /** The arrow and star of Copy, then the copied move as the pet makes it. */
+  private animateCopy(action: BattleAction, result: ActionResult): Promise<void> {
+    const { ability, fromId } = result.copied!
+    const from = this.findSprite(fromId)
+    const to = this.findSprite(action.actorId)
+    const copy = from && to ? playCopy(this, from, to) : Promise.resolve()
+    return copy.then(() =>
+      result.damage > 0 ? this.animateAttack(action, result, ability) : undefined,
+    )
+  }
+
+  /** @param copied the move Copy repeated, which is not among the attacker's own */
+  private animateAttack(
+    action: BattleAction,
+    result: ActionResult,
+    copied?: Ability | null,
+  ): Promise<void> {
     const attacker = this.findCurrentCombatant(action.actorId)
-    const known = action.abilityId
+    const own = action.abilityId
       ? (attacker?.abilities.find((a) => a.abilityId === action.abilityId) ?? null)
       : null
+    const known = copied === undefined ? own : copied
     // Saved monsters carry their own copy of each attack, which can be older
     // than the game's data, so the look is read from the data.
     const ability = known && (getAbility(known.abilityId) ?? known)
@@ -1825,7 +1900,7 @@ export class BattleScene extends Phaser.Scene {
   private animatePowerUp(action: BattleAction, result: ActionResult): Promise<void> {
     const attacker = this.findCurrentCombatant(action.actorId)
     const used = findPowerUp(action.itemId ?? '')
-    if (!attacker || !used || used.id === 'speed' || used.id === 'strength') {
+    if (!attacker || !used || (used.id !== 'fire' && used.id !== 'lightning' && used.id !== 'plant')) {
       return Promise.resolve()
     }
     const look =
@@ -1834,6 +1909,7 @@ export class BattleScene extends Phaser.Scene {
       look,
       result.targetResults,
       (targetId) => this.findCurrentCombatant(targetId)?.stats.currentHp ?? 0,
+      getSizeFactor(attacker),
     )
     const hits = result.targetResults.flatMap((hit, i) => {
       const sprite = this.findSprite(hit.targetId)
@@ -1844,6 +1920,56 @@ export class BattleScene extends Phaser.Scene {
       { scene: this, attacker: this.findSprite(action.actorId) },
       hits,
     )
+  }
+
+  /**
+   * Draws every fighter at the size its Size power-up gives it, or back at its own. Resolves once
+   * the changes have been seen.
+   */
+  private drawSizes(): Promise<void> {
+    const changes = [...this.battle.playerSquad, ...this.battle.enemySquad].map((combatant) => {
+      const sprite = this.findSprite(combatant.combatantId)
+      const factor = getSizeFactor(combatant)
+      const drawn = sprite && this.drawnSizes.get(sprite)
+      const from = drawn?.factor ?? 1
+      if (!sprite || factor === from) return Promise.resolve()
+
+      drawn?.tween.stop()
+      const base = drawn?.base ?? sprite.scaleX
+      return new Promise<void>((resolve) => {
+        const tween = this.tweens.addCounter({
+          from,
+          to: factor,
+          duration: SIZE_CHANGE_MS,
+          ease: 'Back.easeOut',
+          onUpdate: (tw) => this.drawSize(sprite, base, tw.getValue() ?? factor),
+          onComplete: () => {
+            this.drawSize(sprite, base, factor)
+            resolve()
+          },
+          onStop: () => resolve(),
+        })
+        this.drawnSizes.set(sprite, { factor, base, tween })
+      })
+    })
+    return Promise.all(changes).then(() => undefined)
+  }
+
+  /** A shrunken fighter keeps its feet where they were; a grown one swells about its middle. */
+  private drawSize(sprite: BattleSprite, base: number, factor: number): void {
+    sprite.setScale(base * factor)
+    sprite.setOrigin(0.5, factor < 1 ? 1 - 0.5 / factor : 0.5)
+  }
+
+  /**
+   * Finishes any size still changing. An attack's look reads a picture's scale and puts it back
+   * afterwards, so it must not start halfway through a change.
+   */
+  private settleSizes(): void {
+    this.drawnSizes.forEach(({ factor, base, tween }, sprite) => {
+      tween.stop()
+      this.drawSize(sprite, base, factor)
+    })
   }
 
   private handleVictory(): void {
@@ -2130,6 +2256,7 @@ export class BattleScene extends Phaser.Scene {
 
   private cleanUp(): void {
     this.hud.destroy()
+    this.drawnSizes.clear()
     this.playerSprites = []
     this.enemySprites = []
     this.enemyPositions = []

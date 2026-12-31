@@ -5,8 +5,8 @@ import type { BattleEffectPlan } from './battleEffectPlan'
 
 /**
  * Battle attack animations: Bonk!, CRITICAL HIT!!, Tidal Tiger Splash, the
- * fire, leaf and lightning looks, the Plant power-up's vines, and Knocked Out!. Built from the
- * ninja-adventure fx strips (32x32 frames); the vines are drawn.
+ * fire, leaf and lightning looks, the Plant power-up's vines, Copy's arrow and star, and Knocked
+ * Out!. Built from the ninja-adventure fx strips (32x32 frames); vines, arrow and star are drawn.
  * For an attack, selectBattleEffect() in battleEffectPlan.ts decides which one plays.
  * playKnockout() plays Knocked Out! alone.
  */
@@ -350,7 +350,9 @@ async function playVines(ctx: BattleEffectContext, hits: Hits, giant: boolean): 
   const struck = [...byTarget]
 
   const vines = struck.flatMap(([target, strikes]) =>
-    strikes.map((_, i) => createVine(scene, target, giant, spread(i, strikes.length))),
+    strikes.map((hit, i) =>
+      createVine(scene, target, giant, spread(i, strikes.length), hit.plan.vineSize),
+    ),
   )
   await Promise.all(vines.map((vine) => vine.grow()))
 
@@ -391,12 +393,14 @@ function createVine(
   target: EffectSprite,
   giant: boolean,
   place: number,
+  bigger = 1,
 ): { grow: () => Promise<void>; wither: () => Promise<void> } {
   const size = spriteSize(target)
   const baseX = target.x + place * size * 0.6
-  const baseY = target.y + target.displayHeight * 0.5
-  const height = Math.min(baseY - 10, size * (giant ? 1.5 : 1.05))
-  const width = giant ? 30 : 18
+  // The ground is under the picture's feet, which a shrunken monster does not carry at its middle.
+  const baseY = target.getBounds().bottom
+  const height = Math.min(baseY - 10, size * (giant ? 1.5 : 1.05) * bigger)
+  const width = (giant ? 30 : 18) * bigger
   const lean = place === 0 ? 1 : -Math.sign(place)
   const graphics = scene.add.graphics()
   graphics.setDepth(DEPTH.ABOVE_PLAYER + 1)
@@ -499,6 +503,76 @@ async function playKnockedOut(
 
   playFx(scene, BATTLE_FX.SMOKE, target.x, target.y, spriteSize(target) * 1.1, 480)
   await tween(scene, { targets: target, alpha: 0, duration: 180 })
+}
+
+/**
+ * Copy, drawn as its icon: a brown arrow swings from the monster copied to the pet copying it, and
+ * a gold star pops over the pet. ~1.1s
+ */
+export function playCopy(
+  scene: Phaser.Scene,
+  from: EffectSprite,
+  to: EffectSprite,
+): Promise<void> {
+  return withWatchdog(scene, drawCopy(scene, from, to))
+}
+
+async function drawCopy(scene: Phaser.Scene, from: EffectSprite, to: EffectSprite): Promise<void> {
+  const start = new Phaser.Math.Vector2(from.x, from.y - 30)
+  const end = new Phaser.Math.Vector2(to.x, to.y - 50)
+  const over = new Phaser.Math.Vector2((start.x + end.x) / 2, Math.min(start.y, end.y) - 170)
+  const curve = new Phaser.Curves.QuadraticBezier(start, over, end)
+  const arrow = scene.add.graphics()
+  arrow.setDepth(DEPTH.UI + 4)
+
+  const draw = (drawn: number): void => {
+    const steps = Math.max(2, Math.ceil(drawn * 40))
+    const points = Array.from({ length: steps + 1 }, (_, i) => curve.getPoint((drawn * i) / steps))
+    const tip = points[points.length - 1]
+    const along = curve.getTangent(drawn)
+    const head = [
+      new Phaser.Math.Vector2(tip.x + along.x * 30, tip.y + along.y * 30),
+      new Phaser.Math.Vector2(tip.x - along.y * 22, tip.y + along.x * 22),
+      new Phaser.Math.Vector2(tip.x + along.y * 22, tip.y - along.x * 22),
+    ]
+    arrow.clear()
+    for (const [width, color] of [
+      [18, 0x3e2723],
+      [10, 0xa1662f],
+    ]) {
+      arrow.lineStyle(width, color, 1)
+      arrow.strokePoints(points)
+    }
+    arrow.fillStyle(0xa1662f, 1)
+    arrow.fillPoints(head, true)
+    arrow.lineStyle(4, 0x3e2723, 1)
+    arrow.strokePoints(head, true)
+  }
+
+  playSfx(SFX_KEYS.MENU_CONFIRM)
+  await new Promise<void>((resolve) => {
+    scene.tweens.addCounter({
+      from: 0,
+      to: 1,
+      duration: 500,
+      ease: 'Sine.easeInOut',
+      onUpdate: (tw) => draw(tw.getValue() ?? 0),
+      onComplete: () => {
+        draw(1)
+        resolve()
+      },
+    })
+  })
+
+  const star = scene.add.star(end.x, end.y - 6, 5, 18, 42, 0xffd54f)
+  star.setStrokeStyle(4, 0x5d4037)
+  star.setDepth(DEPTH.UI + 5)
+  star.setScale(0.2)
+  await tween(scene, { targets: star, scale: 1, angle: 72, duration: 260, ease: 'Back.easeOut' })
+  await wait(scene, 260)
+  await tween(scene, { targets: [star, arrow], alpha: 0, duration: 180 })
+  star.destroy()
+  arrow.destroy()
 }
 
 // ── Building blocks ──

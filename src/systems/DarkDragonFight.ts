@@ -3,6 +3,7 @@ import {
   applyCombatantDamage,
   executeAction,
   isAbilityOnCooldown,
+  rememberMove,
   rollAbilityAccuracy,
   spendAbility,
   type ActionResult,
@@ -195,7 +196,9 @@ export function takeDragonTurn(fight: DragonFight, battle: Battle, dragonId: str
   }
 
   if (warning?.isAnswered && ability) {
-    const spent = spendAbility(battle, dragonId, ability)
+    const paid = spendAbility(battle, dragonId, ability)
+    // A dodged Power Ball was still thrown. Stopped spikes and claw never were.
+    const spent = warning.attack === 'power-ball' ? rememberMove(paid, dragonId, ability) : paid
     return {
       ...turn,
       fight: showNext(fight, spent, dragonId),

@@ -7,7 +7,7 @@ import { getAbility, getSpecies } from './MonsterSystem'
  * `power_up` category. Every number here is a draft, to be tuned in play.
  */
 
-export type PowerUpId = 'fire' | 'lightning' | 'plant' | 'speed' | 'strength'
+export type PowerUpId = 'fire' | 'lightning' | 'plant' | 'size' | 'speed' | 'strength' | 'copy'
 
 export interface PowerUp {
   readonly id: PowerUpId
@@ -21,8 +21,10 @@ export const POWER_UPS = {
   fire: powerUp('fire', 'Fire'),
   lightning: powerUp('lightning', 'Lightning'),
   plant: powerUp('plant', 'Plant'),
+  size: powerUp('size', 'Size'),
   speed: powerUp('speed', 'Speed'),
   strength: powerUp('strength', 'Strength'),
+  copy: powerUp('copy', 'Copy'),
 } as const satisfies Record<PowerUpId, PowerUp>
 
 /** Loads each power-up's picture under its item's id, for a scene's preload. */
@@ -32,10 +34,10 @@ export function preloadPowerUpIcons(load: Phaser.Loader.LoaderPlugin): void {
   }
 }
 
-/** The tray's two rows. The empty places are kept for Size and Copy. */
-export const TRAY_ROWS: ReadonlyArray<ReadonlyArray<PowerUpId | null>> = [
-  ['fire', 'lightning', 'plant', null],
-  ['speed', 'strength', null],
+/** The tray's two rows. */
+export const TRAY_ROWS: ReadonlyArray<ReadonlyArray<PowerUpId>> = [
+  ['fire', 'lightning', 'plant', 'size'],
+  ['speed', 'strength', 'copy'],
 ]
 
 export const STRIKE_POWER = 60
@@ -46,6 +48,16 @@ export const GIANT_VINE_COUNT = 3
 export const SPEED_TURNS = 3
 export const STRENGTH_TURNS = 3
 export const STRENGTH_MULTIPLIER = 1.3
+export const SIZE_TURNS = 3
+/** How much harder a grown fighter hits, and how much bigger it and its vines are drawn. */
+export const GROWN_FACTOR = 1.3
+/** The same for a shrunken one: softer and smaller. */
+export const SHRUNK_FACTOR = 0.7
+
+export function getSizeFactor(combatant: BattleCombatant): number {
+  const has = (type: string) => combatant.statusEffects.some((se) => se.effect.type === type)
+  return has('big') ? GROWN_FACTOR : has('small') ? SHRUNK_FACTOR : 1
+}
 
 export function findPowerUp(itemId: string): PowerUp | undefined {
   return Object.values(POWER_UPS).find((p) => p.itemId === itemId)
@@ -76,8 +88,11 @@ export function isMatchingPet(combatant: BattleCombatant, id: PowerUpId): boolea
   }
 }
 
-/** Whether the player picks an enemy. A plant pet's giant vines pick their own. */
+/**
+ * Whether the player picks who it is for: any pet or enemy for Size, and an enemy otherwise. A
+ * plant pet's giant vines pick their own.
+ */
 export function powerUpNeedsTarget(combatant: BattleCombatant, id: PowerUpId): boolean {
-  if (id === 'fire' || id === 'lightning') return true
+  if (id === 'fire' || id === 'lightning' || id === 'size' || id === 'copy') return true
   return id === 'plant' && !isMatchingPet(combatant, id)
 }

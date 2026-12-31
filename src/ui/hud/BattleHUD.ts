@@ -166,7 +166,11 @@ export class BattleHUD {
   }
 
   /** Opens the tray of power-ups, with how many of each the bag holds. */
-  showPowerUpTray(counts: Readonly<Record<PowerUpId, number>>, actorName: string): void {
+  showPowerUpTray(
+    counts: Readonly<Record<PowerUpId, number>>,
+    actorName: string,
+    notice?: string,
+  ): void {
     this.hideAbilityMenu()
     const wasShown = this.elements.messageBox.visible
     const before = this.messageText.text
@@ -181,9 +185,8 @@ export class BattleHUD {
 
     TRAY_ROWS.forEach((places, row) => {
       // The shorter second row sits between the places of the first.
-      const left = 6 + ((4 - places.length) * TRAY_CELL) / 2
+      const left = 6 + ((TRAY_ROWS[0].length - places.length) * TRAY_CELL) / 2
       places.forEach((id, column) => {
-        if (!id) return
         container.add(
           this.createTrayEntry(left + column * TRAY_CELL, 6 + row * TRAY_CELL, id, counts[id]),
         )
@@ -194,11 +197,10 @@ export class BattleHUD {
 
     this.elements = { ...this.elements, abilityMenu: container }
     this.drawPowerUpButton(true)
-    this.messageText.setText(
-      Object.values(counts).some((count) => count > 0)
-        ? `Pick a power-up for ${actorName}`
-        : 'No power-ups yet. Find them in chests and shops.',
-    )
+    const prompt = Object.values(counts).some((count) => count > 0)
+      ? `Pick a power-up for ${actorName}`
+      : 'No power-ups yet. Find them in chests and shops.'
+    this.messageText.setText(notice ?? prompt)
     this.elements.messageBox.setVisible(true)
     this.closeTray = () => {
       this.messageText.setText(before)

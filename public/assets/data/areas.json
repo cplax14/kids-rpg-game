@@ -184,7 +184,8 @@
           "items": [
             { "itemId": "potion-large", "quantity": 3 },
             { "itemId": "super-capsule", "quantity": 2 },
-            { "itemId": "power-up-strength", "quantity": 1 }
+            { "itemId": "power-up-strength", "quantity": 1 },
+            { "itemId": "power-up-size", "quantity": 1 }
           ],
           "gold": 350
         }
@@ -198,7 +199,8 @@
           "items": [
             { "itemId": "ether-small", "quantity": 2 },
             { "itemId": "antidote", "quantity": 3 },
-            { "itemId": "power-up-lightning", "quantity": 2 }
+            { "itemId": "power-up-lightning", "quantity": 2 },
+            { "itemId": "power-up-copy", "quantity": 1 }
           ],
           "gold": 200
         }
@@ -403,7 +405,8 @@
           "items": [
             { "itemId": "potion-large", "quantity": 5 },
             { "itemId": "ultra-capsule", "quantity": 3 },
-            { "itemId": "power-up-lightning", "quantity": 2 }
+            { "itemId": "power-up-lightning", "quantity": 2 },
+            { "itemId": "power-up-size", "quantity": 2 }
           ],
           "gold": 650
         }
@@ -431,7 +434,8 @@
           "items": [
             { "itemId": "ultra-capsule", "quantity": 2 },
             { "itemId": "potion-large", "quantity": 3 },
-            { "itemId": "power-up-plant", "quantity": 2 }
+            { "itemId": "power-up-plant", "quantity": 2 },
+            { "itemId": "power-up-copy", "quantity": 2 }
           ],
           "gold": 450
         }
@@ -544,7 +548,8 @@
           "items": [
             { "itemId": "ether-large", "quantity": 3 },
             { "itemId": "potion-full", "quantity": 3 },
-            { "itemId": "power-up-lightning", "quantity": 2 }
+            { "itemId": "power-up-lightning", "quantity": 2 },
+            { "itemId": "power-up-size", "quantity": 2 }
           ],
           "gold": 700
         }
@@ -558,7 +563,8 @@
           "items": [
             { "itemId": "ultra-capsule", "quantity": 3 },
             { "itemId": "potion-large", "quantity": 4 },
-            { "itemId": "power-up-fire", "quantity": 2 }
+            { "itemId": "power-up-fire", "quantity": 2 },
+            { "itemId": "power-up-copy", "quantity": 2 }
           ],
           "gold": 600
         }

@@ -26,6 +26,8 @@ export interface BattleEffectPlan {
   readonly superEffective: boolean
   /** Plays Knocked Out! after the hit because the target reached 0 HP. */
   readonly knockedOut: boolean
+  /** A grown pet's vine is drawn this many times bigger. */
+  readonly vineSize?: number
 }
 
 /** The plan for an attack, which never plays a vine. */
@@ -79,14 +81,17 @@ export function selectBattleEffect(
  * strike a monster more than once, so only its last strike knocks it out.
  *
  * @param hpAfter each monster's HP after the whole action
+ * @param vineSize how much bigger than usual the caster's vine is drawn
  */
 export function selectPowerUpEffects(
   hit: 'fire' | 'lightning' | VineEffect,
   results: ReadonlyArray<ResultLike & { readonly targetId: string }>,
   hpAfter: (targetId: string) => number,
+  vineSize = 1,
 ): ReadonlyArray<BattleEffectPlan> {
   return results.map((result, index) => ({
     hit,
+    vineSize,
     critical: result.isCritical,
     superEffective: result.isEffective === 'super',
     knockedOut:
