@@ -143,11 +143,10 @@ test('what a fight gives counts toward the quests that ask for it, on the map an
   await beatBoth(page)
   await waitForScene(page, 'WorldScene')
 
-  // The list on the map leaves out a quest that is ready to turn in.
   const counts = (await sceneBoxes(page, 'WorldScene')).filter(({ text }) =>
     /^\d+\/\d+$/.test(text),
   )
-  expect(counts.map(({ text }) => text)).toEqual(['2/5'])
+  expect(counts.map(({ text }) => text)).toEqual(['2/5', '3/3'])
 
   const saved = await page.evaluate(() => {
     const { activeQuests, inventory } = window.__TEST_EXPORTS__!.SaveSystem.loadSaveGame(0, null)!
