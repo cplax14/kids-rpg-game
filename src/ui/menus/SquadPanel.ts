@@ -149,10 +149,13 @@ export class SquadPanel {
         hpBg.fillRoundedRect(10, belowNameY + 48, 140, 8, 3)
         this.container.add(hpBg)
 
-        const hpFill = this.scene.add.graphics()
-        hpFill.fillStyle(hpColor, 1)
-        hpFill.fillRoundedRect(10, belowNameY + 48, 140 * hpRatio, 8, 3)
-        this.container.add(hpFill)
+        // A rounded bar 0 wide still draws its corners, a speck of color at the left end.
+        if (hpRatio > 0) {
+          const hpFill = this.scene.add.graphics()
+          hpFill.fillStyle(hpColor, 1)
+          hpFill.fillRoundedRect(10, belowNameY + 48, 140 * hpRatio, 8, 3)
+          this.container.add(hpFill)
+        }
 
         // Bond heart indicator
         const bondPercent = monster.bondLevel / 100
@@ -241,10 +244,13 @@ export class SquadPanel {
     xpBg.fillRoundedRect(45, xpY + 2, 180, 10, 4)
     this.detailContainer.add(xpBg)
 
-    const xpFill = this.scene.add.graphics()
-    xpFill.fillStyle(0x64b5f6, 1)
-    xpFill.fillRoundedRect(45, xpY + 2, 180 * xpRatio, 10, 4)
-    this.detailContainer.add(xpFill)
+    // As in the squad list, a bar 0 wide would still show its corners.
+    if (xpRatio > 0) {
+      const xpFill = this.scene.add.graphics()
+      xpFill.fillStyle(0x64b5f6, 1)
+      xpFill.fillRoundedRect(45, xpY + 2, 180 * xpRatio, 10, 4)
+      this.detailContainer.add(xpFill)
+    }
 
     const xpPercent = Math.floor(xpRatio * 100)
     const xpText = this.scene.add.text(235, xpY, `${monster.experience}/${xpToNext} (${xpPercent}%)`, {
@@ -294,10 +300,12 @@ export class SquadPanel {
     bondBg.fillRoundedRect(70, bondY + 2, 150, 12, 4)
     this.detailContainer.add(bondBg)
 
-    const bondFill = this.scene.add.graphics()
-    bondFill.fillStyle(COLORS.DANGER, 1)
-    bondFill.fillRoundedRect(70, bondY + 2, 150 * (monster.bondLevel / 100), 12, 4)
-    this.detailContainer.add(bondFill)
+    if (monster.bondLevel > 0) {
+      const bondFill = this.scene.add.graphics()
+      bondFill.fillStyle(COLORS.DANGER, 1)
+      bondFill.fillRoundedRect(70, bondY + 2, 150 * (monster.bondLevel / 100), 12, 4)
+      this.detailContainer.add(bondFill)
+    }
 
     const bondText = this.scene.add.text(230, bondY, `${monster.bondLevel}%`, {
       ...TEXT_STYLES.SMALL,

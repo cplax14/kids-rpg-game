@@ -408,10 +408,13 @@ export class AchievementPanel {
       barBg.fillRoundedRect(15, barY, barWidth, barHeight, 4)
       this.detailContainer.add(barBg)
 
-      const barFill = this.scene.add.graphics()
-      barFill.fillStyle(isUnlocked ? 0x66bb6a : rarityColor, 1)
-      barFill.fillRoundedRect(15, barY, barWidth * (percent / 100), barHeight, 4)
-      this.detailContainer.add(barFill)
+      // A rounded bar 0 wide still draws its corners, a speck of color at the left end.
+      if (percent > 0) {
+        const barFill = this.scene.add.graphics()
+        barFill.fillStyle(isUnlocked ? 0x66bb6a : rarityColor, 1)
+        barFill.fillRoundedRect(15, barY, barWidth * (percent / 100), barHeight, 4)
+        this.detailContainer.add(barFill)
+      }
 
       const percentText = this.scene.add.text(15 + barWidth / 2, barY + barHeight / 2, `${percent}%`, {
         ...TEXT_STYLES.SMALL,
