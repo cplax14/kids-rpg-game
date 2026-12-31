@@ -542,6 +542,105 @@ test('asks before a save replaces one that a sync has brought since the page was
   expect(cloud.get(2)).toBe(other)
 })
 
+// Intent: when a signed-in player deletes a slot whose cloud save was made on another computer and never
+// reached this one, the game says so before the cloud's save is deleted too.
+
+/** The question about a save that only the cloud has, or undefined while the page does not show it. */
+const cloudQuestion = async (page: Page): Promise<string | undefined> =>
+  (await shownTexts(page)).find((text) => text.startsWith('The cloud has another save'))
+
+const expectCloudQuestion = (page: Page, slot: number, player: string): Promise<void> =>
+  eventually
+    .poll(() => cloudQuestion(page))
+    .toMatch(
+      new RegExp(
+        `^The cloud has another save in slot ${slot}:\\n${player} - Lv.1\\n.+\\nDelete it too\\?$`,
+      ),
+    )
+
+/** Another computer's save of a slot reaches the cloud while the Save page is open, with its own synced. */
+async function landInCloud(page: Page, cloud: Map<number, CloudRow>, slot: number, name: string) {
+  await eventually.poll(async () => (await marks(page))[slot]).toBe('Synced')
+  const other = rowOf(slot, saveNamed(name, new Date().toISOString()))
+  cloud.set(slot, other)
+  return other
+}
+
+/** Presses Delete on a slot, and answers where its question has Confirm. */
+async function askToDelete(page: Page, slot: number): Promise<Box> {
+  await press(page, 'Delete', slot)
+  await expectShown(page, `Delete the save in slot ${slot}?`)
+  return find(page, 'Confirm')
+}
+
+test("asks before Delete removes another computer's save from the cloud", async ({ page }) => {
+  const { cloud } = await signInToCloud(page)
+  await openMenuWithSaves(page, ['Ada', null, null])
+  await press(page, 'Save')
+  const other = await landInCloud(page, cloud, 0, 'Robin')
+  const confirm = await askToDelete(page, 1)
+  const time = await wellAfter(page)
+  await pressAtTime(page, confirm, time)
+  await expectCloudQuestion(page, 1, 'Robin')
+  const [deleteIt, keepIt] = [await find(page, 'Delete it'), await find(page, 'Keep it')]
+
+  await pressAtTime(page, keepIt, time + 200)
+  await pressAtTime(page, deleteIt, time + 400)
+  expect(await cloudQuestion(page), 'after a double click').toBeDefined()
+  expect([await storedSaves(page), cloud.get(0)]).toEqual([[null, null, null], other])
+
+  await pressAtTime(page, deleteIt, time + 2000)
+  await eventually.poll(() => slotsIn(cloud)).toEqual([])
+  expect(await cloudQuestion(page)).toBeUndefined()
+  expect(await storedSaves(page)).toEqual([null, null, null])
+})
+
+test("goes on from the cloud's save when it is kept for the slot being played", async ({
+  page,
+}) => {
+  const { cloud } = await signInToCloud(page)
+  await openMenuWithSaves(page, ['Ada', null, null])
+  await press(page, 'Save')
+  const other = await landInCloud(page, cloud, 0, 'Robin')
+  const confirm = await askToDelete(page, 1)
+  const time = await wellAfter(page)
+  await pressAtTime(page, confirm, time)
+  await expectCloudQuestion(page, 1, 'Robin')
+  await pressAtTime(page, await find(page, 'Keep it'), time + 1000)
+  await waitForScene(page, 'WorldScene')
+  expect(JSON.parse((await storedSaves(page))[0]!)).toEqual(other.save_data)
+
+  // The deleted game would otherwise go on, and its next save would replace the one just kept
+  await page.keyboard.press('F5')
+  await eventually.poll(() => cloud.get(0)).not.toBe(other)
+  expect(cloud.get(0)!.player_name, 'the next save on the map').toBe('Robin')
+})
+
+test("keeps an open question when the cloud answers about another slot's delete", async ({
+  page,
+}) => {
+  const heldSlots: number[] = []
+  const { cloud, release } = await signInToCloud(page, heldSlots)
+  const [, , juno] = await openMenuWithSaves(page, ['Ada', 'Hero', 'Juno'])
+  await press(page, 'Save')
+  const other = await landInCloud(page, cloud, 0, 'Robin')
+  await expectMarks(page, ['Synced', 'Synced', 'Synced'])
+  heldSlots.push(0)
+  await clickMiddle(page, await askToDelete(page, 1))
+  const confirm = await askToDelete(page, 2)
+  const answer = page.waitForResponse(/slot_number=eq\.0/)
+  release()
+  await answer
+  const time = await wellAfter(page)
+  expect(await shownTexts(page)).toContain('Delete the save in slot 2?')
+  expect(await cloudQuestion(page)).toBeUndefined()
+
+  await pressAtTime(page, confirm, time)
+  await expectCloudQuestion(page, 1, 'Robin')
+  await eventually.poll(() => slotsIn(cloud)).toEqual([0, 2])
+  expect([await storedSaves(page), cloud.get(0)]).toEqual([[null, null, juno], other])
+})
+
 // Intent: on the title screen, a double click on Continue only opens the Load page, and never picks the
 // save that comes up under the pointer.
 

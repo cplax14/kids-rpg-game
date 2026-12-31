@@ -14,8 +14,14 @@ import { getGameState } from '../../systems/GameStateManager'
 import { loadSettings } from '../../systems/SettingsManager'
 import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
 import { isAuthenticated } from '../../systems/AuthSystem'
-import { syncSlot, uploadSave, deleteSlot, resolveConflict } from '../../systems/CloudSaveSystem'
-import type { SyncResult, SyncStatus, ConflictInfo } from '../../models/auth-types'
+import {
+  syncSlot,
+  uploadSave,
+  deleteSlot,
+  deleteInCloud,
+  resolveConflict,
+} from '../../systems/CloudSaveSystem'
+import type { CloudSaveInfo, SyncResult, SyncStatus, ConflictInfo } from '../../models/auth-types'
 import { ConflictResolutionPanel } from './ConflictResolutionPanel'
 import { SyncStatusIndicator } from '../components/SyncStatusIndicator'
 
@@ -36,6 +42,11 @@ interface SaveLoadPanelOptions {
   readonly onSelect?: (slot: number) => void
   readonly onCancel?: () => void
   readonly playTime?: number
+}
+
+interface Answer {
+  readonly label: string
+  readonly onPick?: () => void
 }
 
 const PANEL_WIDTH = 600
@@ -65,6 +76,8 @@ export class SaveLoadPanel {
   private slotToLoad: number | null = null
   private confirmDialog: Phaser.GameObjects.Container | null = null
   private conflictPanel: ConflictResolutionPanel | null = null
+  /** Questions the cloud's answers brought up while another was open. */
+  private waitingQuestions: (() => void)[] = []
   private slots: Phaser.GameObjects.Container
   private slotRows: Phaser.GameObjects.Container[] = []
   private cloudMarks: (SyncStatusIndicator | undefined)[] = []
@@ -368,39 +381,45 @@ export class SaveLoadPanel {
     // Two saves made in quick succession can both be in conflict. The second then stays Not synced.
     if (this.conflictPanel) return
 
-    const slot = conflict.slotNumber
     this.conflictPanel = new ConflictResolutionPanel(
       this.container,
       PANEL_WIDTH / 2,
       PANEL_HEIGHT / 2,
       {
         conflict,
-        onResolve: async (resolution) => {
+        onResolve: (resolution) => {
           if (this.isSecondPress()) return
 
           this.conflictPanel?.destroy()
           this.conflictPanel = null
 
-          if (resolution === 'cancel') return
-
-          const result = await this.markCloudWork(
-            slot,
-            resolveConflict(conflict, resolution),
-            markAfterSync,
-          )
-          if (!this.container.active) return
-
-          if (result.conflictInfo) {
-            this.showConflictResolution(result.conflictInfo)
-          } else if (result.success) {
-            this.drawSlot(slot)
-            if (this.mode === 'load' || resolution === 'use_cloud') {
-              this.onSelect?.(slot)
-            }
-          }
+          if (resolution !== 'cancel') this.settleConflict(conflict, resolution)
+          this.askNext()
         },
       },
     )
+  }
+
+  private async settleConflict(
+    conflict: Pick<ConflictInfo, 'slotNumber' | 'cloudSave'>,
+    resolution: 'use_local' | 'use_cloud',
+  ): Promise<void> {
+    const slot = conflict.slotNumber
+    const result = await this.markCloudWork(
+      slot,
+      resolveConflict(conflict, resolution),
+      markAfterSync,
+    )
+    if (!this.container.active) return
+
+    if (result.conflictInfo) {
+      this.showConflictResolution(result.conflictInfo)
+    } else if (result.success) {
+      this.drawSlot(slot)
+      if (this.mode === 'load' || resolution === 'use_cloud') {
+        this.onSelect?.(slot)
+      }
+    }
   }
 
   private confirmOverwrite(slot: number, onConfirm: () => void): void {
@@ -410,7 +429,7 @@ export class SaveLoadPanel {
   private confirmDelete(slot: number): void {
     this.showConfirmDialog(`Delete the save in slot ${slot + 1}?`, () => {
       if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
-        deleteSlot(slot)
+        this.askAfterDelete(slot, deleteSlot(slot))
       } else {
         deleteSave(slot)
       }
@@ -418,7 +437,59 @@ export class SaveLoadPanel {
     })
   }
 
+  private async askAfterDelete(
+    slot: number,
+    deleting: Promise<CloudSaveInfo | null>,
+  ): Promise<void> {
+    const another = await deleting
+    if (!another) return
+
+    this.waitingQuestions.push(() => this.askAboutCloudSave(slot, another))
+    this.askNext()
+  }
+
+  /** Asks the next question that waits, unless one is open: it would replace that one under a press. */
+  private askNext(): void {
+    while (this.container.active && !this.confirmDialog && !this.conflictPanel) {
+      const ask = this.waitingQuestions.shift()
+      if (!ask) return
+      ask()
+    }
+  }
+
+  /** Asks whether a cloud save goes too, after the save here in its slot was deleted. */
+  private askAboutCloudSave(slot: number, cloudInfo: CloudSaveInfo): void {
+    // A save made in the slot since then comes with a question of its own, about it and the cloud's
+    if (getSaveSlotInfo(slot).exists) return
+
+    const { playerName, playerLevel, savedAt, save } = cloudInfo
+    // Keep it lies where Confirm was, so that pressing there once more deletes nothing
+    this.showQuestion(
+      [
+        `The cloud has another save in slot ${slot + 1}:`,
+        `${playerName} - Lv.${playerLevel}`,
+        formatTimestamp(savedAt),
+        'Delete it too?',
+      ].join('\n'),
+      { label: 'Delete it', onPick: () => this.askAfterDelete(slot, deleteInCloud(slot, savedAt)) },
+      {
+        label: 'Keep it',
+        onPick: () => this.settleConflict({ slotNumber: slot, cloudSave: save }, 'use_cloud'),
+      },
+      { comesByItself: true },
+    )
+  }
+
   private showConfirmDialog(message: string, onConfirm: () => void): void {
+    this.showQuestion(message, { label: 'Cancel' }, { label: 'Confirm', onPick: onConfirm })
+  }
+
+  private showQuestion(
+    message: string,
+    left: Answer,
+    right: Answer,
+    { comesByItself = false } = {},
+  ): void {
     if (this.confirmDialog) {
       this.confirmDialog.destroy()
     }
@@ -442,37 +513,41 @@ export class SaveLoadPanel {
     )
     this.confirmDialog.add(pressBlocker.setOrigin(0).setInteractive())
 
-    // Dialog background
-    const dialogBg = this.scene.add.graphics()
-    dialogBg.fillStyle(COLORS.DARK_BG, 1)
-    dialogBg.fillRoundedRect(0, 0, 300, 120, 12)
-    dialogBg.lineStyle(2, COLORS.WARNING)
-    dialogBg.strokeRoundedRect(0, 0, 300, 120, 12)
-    this.confirmDialog.add(dialogBg)
-
-    // Message
     const text = this.scene.add.text(150, 30, message, {
       ...TEXT_STYLES.BODY,
       fontSize: '16px',
       align: 'center',
+      lineSpacing: 6,
     })
-    text.setOrigin(0.5)
+    // More lines make the box grow upward, since its buttons have to stay clear of the slots
+    const lines = message.split('\n').length
+    const growth = (text.height * (lines - 1)) / lines
+    text.setOrigin(0.5).setY(30 - growth / 2)
+
+    // Dialog background
+    const dialogBg = this.scene.add.graphics()
+    dialogBg.fillStyle(COLORS.DARK_BG, 1)
+    dialogBg.fillRoundedRect(0, -growth, 300, 120 + growth, 12)
+    dialogBg.lineStyle(2, COLORS.WARNING)
+    dialogBg.strokeRoundedRect(0, -growth, 300, 120 + growth, 12)
+    this.confirmDialog.add(dialogBg)
     this.confirmDialog.add(text)
 
-    // Cancel button
-    const cancelBtn = this.createDialogButton(50, 75, 'Cancel', COLORS.DANGER, () => {
-      this.confirmDialog?.destroy()
-      this.confirmDialog = null
-    })
-    this.confirmDialog.add(cancelBtn)
+    // The press before it can be the first of a double click, whose second is no answer to this question
+    if (comesByItself) this.lastPressTime = this.scene.input.activePointer.downTime
 
-    // Confirm button
-    const confirmBtn = this.createDialogButton(170, 75, 'Confirm', COLORS.SUCCESS, () => {
+    const pick = ({ onPick }: Answer): void => {
+      if (comesByItself && this.isSecondPress()) return
+
       this.confirmDialog?.destroy()
       this.confirmDialog = null
-      onConfirm()
-    })
-    this.confirmDialog.add(confirmBtn)
+      onPick?.()
+      this.askNext()
+    }
+    this.confirmDialog.add([
+      this.createDialogButton(50, 75, left.label, COLORS.DANGER, () => pick(left)),
+      this.createDialogButton(170, 75, right.label, COLORS.SUCCESS, () => pick(right)),
+    ])
   }
 
   private createDialogButton(
