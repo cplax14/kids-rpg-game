@@ -15,9 +15,6 @@ test.use({
   deviceScaleFactor: 3,
 })
 
-// The game is drawn without a graphics card, and loading it takes most of the time.
-test.slow()
-
 test('the hero walks for a finger on an arrow, and stands for one near the middle', async ({
   page,
 }) => {
