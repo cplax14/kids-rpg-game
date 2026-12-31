@@ -18,9 +18,6 @@ import {
  * Whispering Forest.
  */
 
-// Starting a game takes most of a minute on a busy computer
-test.slow()
-
 /** The west arrow's contrast with the bare floor, read before the brick was drawn there. */
 const CONTRAST_BEFORE_THE_WALL = { brightest: 3.79, dimmest: 1.99 }
 const GLOW = { brightest: 1, dimmest: 0.4 }
