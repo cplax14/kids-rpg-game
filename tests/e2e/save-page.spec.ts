@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { test, expect, type Page, type Route } from '@playwright/test'
+import { test, expect, type Page, type Response, type Route } from '@playwright/test'
 import type { CloudSaveRow } from '../../src/models/auth-types'
 import type { SaveGame } from '../../src/models/types'
 import {
@@ -142,8 +142,9 @@ type CloudRow = Omit<CloudSaveRow, 'id' | 'user_id' | 'created_at' | 'save_data'
 
 /**
  * Signs in to a stand-in cloud, which holds back its answers about some slots until released. It
- * refuses every upload to the slots in `refused`, and every read of those in `unreadable`. Like the
- * service, it adds a save only to an empty slot, and updates only the save that the request names.
+ * refuses every write to the slots in `refused`, and every read of those in `unreadable`. Like the
+ * service, it adds a save only to an empty slot, updates or deletes only the save that the request
+ * names, and answers with the rows it changed.
  */
 async function signInToCloud(page: Page, heldSlots: number[] = []) {
   const cloud = new Map<number, CloudRow>()
@@ -158,15 +159,11 @@ async function signInToCloud(page: Page, heldSlots: number[] = []) {
     const query = new URL(request.url()).searchParams
     const slot = row?.slot_number ?? Number(query.get('slot_number')?.replace('eq.', ''))
     if (heldSlots.includes(slot)) await released
-    if ((row && refused.has(slot)) || (method === 'GET' && unreadable.has(slot))) {
+    if ((method !== 'GET' && refused.has(slot)) || (method === 'GET' && unreadable.has(slot))) {
       return route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
     }
     const held = cloud.get(slot)
-    if (method === 'DELETE') {
-      cloud.delete(slot)
-      return route.fulfill({ status: 204 })
-    }
-    if (!row) {
+    if (method === 'GET') {
       // The service's own answer when a slot has no save
       return route.fulfill(held ? { json: held } : { status: 406, json: { code: 'PGRST116' } })
     }
@@ -174,10 +171,11 @@ async function signInToCloud(page: Page, heldSlots: number[] = []) {
       return route.fulfill({ status: 409, json: { code: '23505' } })
     }
     const named = query.get('save_data->>timestamp')
-    if (method === 'PATCH' && named !== `eq.${held?.save_data.timestamp}`) {
+    if (method !== 'POST' && (!held || (named && named !== `eq.${held.save_data.timestamp}`))) {
       return route.fulfill({ json: [] })
     }
-    cloud.set(slot, row)
+    if (row) cloud.set(slot, row)
+    else cloud.delete(slot)
     return route.fulfill({ json: [{ slot_number: slot }] })
   })
   return { cloud, refused, unreadable, release }
@@ -224,6 +222,63 @@ test('deletes a save whose cloud sync is under way, and leaves no cloud mark on 
   expect(await storedSaves(page)).toEqual([null, robin, juno])
   expect((await shownTexts(page)).filter((text) => MARKS.includes(text))).toEqual([])
   expect(errors).toEqual([])
+})
+
+// Intent: when a signed-in player deletes a save and the cloud refuses, or the game closes before the
+// delete is sent, the save does not come back. The game deletes it again at a later sync.
+
+const isDelete = (response: Response): boolean => response.request().method() === 'DELETE'
+
+test('keeps a save deleted that the cloud refuses to delete, and deletes it there later', async ({
+  page,
+}) => {
+  const { cloud, refused } = await signInToCloud(page)
+  const [, robin] = await openMenuWithSaves(page, ['Ada', 'Robin', null])
+  await press(page, 'Save')
+  await expectMarks(page, ['Synced', 'Synced', null])
+  refused.add(0)
+  const refusal = page.waitForResponse(isDelete)
+  await press(page, 'Delete', 1)
+  await expectShown(page, 'Confirm')
+  await press(page, 'Confirm')
+  await refusal
+
+  const refusedAgain = page.waitForResponse(isDelete)
+  await press(page, 'Inventory')
+  await press(page, 'Save')
+  await refusedAgain
+  await expectMarks(page, [null, 'Synced', null])
+  expect([await storedSaves(page), slotsIn(cloud)]).toEqual([
+    [null, robin, null],
+    [0, 1],
+  ])
+
+  await page.goto('/')
+  await waitForScene(page, 'TitleScene')
+  refused.clear()
+  await pressContinue(page)
+  await eventually.poll(() => slotsIn(cloud)).toEqual([1])
+  await expectMarks(page, [null, 'Synced', null], 'TitleScene')
+  expect(await storedSaves(page)).toEqual([null, robin, null])
+})
+
+test('keeps a save deleted when the game closes before the cloud is asked', async ({ page }) => {
+  const { cloud, release } = await signInToCloud(page, [0])
+  const [ada, robin] = await openMenuWithSaves(page, ['Ada', 'Robin', null])
+  cloud.set(0, rowOf(0, JSON.parse(ada!)))
+  await press(page, 'Save')
+  await press(page, 'Delete', 1)
+  await expectShown(page, 'Confirm')
+  await press(page, 'Confirm')
+  await page.goto('/')
+  expect(slotsIn(cloud)).toContain(0)
+
+  release()
+  await waitForScene(page, 'TitleScene')
+  await pressContinue(page)
+  await eventually.poll(() => slotsIn(cloud)).toEqual([1])
+  await expectMarks(page, [null, 'Synced', null], 'TitleScene')
+  expect(await storedSaves(page)).toEqual([null, robin, null])
 })
 
 // Intent: after a player saves in the menu's Save page, the words Game saved! show for a moment. For a

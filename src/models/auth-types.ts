@@ -43,7 +43,7 @@ export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'offline'
 
 export interface SyncResult {
   readonly success: boolean
-  readonly action: 'uploaded' | 'downloaded' | 'conflict' | 'skipped' | 'error'
+  readonly action: 'uploaded' | 'downloaded' | 'deleted' | 'conflict' | 'skipped' | 'error'
   readonly error?: string
   readonly conflictInfo?: ConflictInfo
 }

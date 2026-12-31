@@ -74,13 +74,13 @@ vi.mock('../../../src/utils/storage', () => ({
 }))
 
 import {
-  deleteCloudSave,
+  deleteSlot,
   detectConflict,
   resolveConflict,
   syncSlot,
   uploadSave,
 } from '../../../src/systems/CloudSaveSystem'
-import { deleteSave, loadSaveGame, saveGame } from '../../../src/systems/SaveSystem'
+import { loadSaveGame, saveGame } from '../../../src/systems/SaveSystem'
 
 describe('CloudSaveSystem', () => {
   const mockSaveGame: SaveGame = {
@@ -241,6 +241,8 @@ describe('CloudSaveSystem', () => {
     let misread: unknown
     let held: { kind: string; answer: Promise<void> } | undefined
     let answersLost = false
+    /** What the cloud answers to a delete that it does not do. */
+    let refusal: unknown
 
     /**
      * One request to the cloud. While its kind is held back, a write waits to be done, and a read waits
@@ -291,16 +293,12 @@ describe('CloudSaveSystem', () => {
       return uploadSave(0)
     }
 
-    const remove = (): Promise<boolean> => {
-      deleteSave(0)
-      return deleteCloudSave(0)
-    }
-
     beforeEach(() => {
       row = undefined
       misread = undefined
       held = undefined
       answersLost = false
+      refusal = undefined
       mockFrom.mockReturnValue({
         select: (columns: string) =>
           request(columns, () => {
@@ -328,7 +326,17 @@ describe('CloudSaveSystem', () => {
             },
             true,
           ),
-        delete: () => request('delete', () => ((row = undefined), { error: null }), true),
+        delete: () =>
+          request(
+            'delete',
+            ({ 'save_data->>timestamp': named = row?.save_data.timestamp }) => {
+              if (refusal) return refusal
+              if (!row || row.save_data.timestamp !== named) return { data: [], error: null }
+              row = undefined
+              return { data: [{ slot_number: 0 }], error: null }
+            },
+            true,
+          ),
       })
     })
 
@@ -346,7 +354,7 @@ describe('CloudSaveSystem', () => {
       const release = holdBack(kind)
       const syncing = syncSlot(0)
       await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(kind === '*' ? 1 : 2))
-      const removing = remove()
+      const removing = deleteSlot(0)
       release()
       await Promise.all([syncing, removing])
       expect([loadSaveGame(0), row]).toEqual([null, undefined])
@@ -357,7 +365,7 @@ describe('CloudSaveSystem', () => {
       const uploading = play(savedAt('10:00:00.000'))
       const syncing = syncSlot(0)
       await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(2))
-      const removing = remove()
+      const removing = deleteSlot(0)
       release()
       await Promise.all([uploading, syncing, removing])
       expect([loadSaveGame(0), row]).toEqual([null, undefined])
@@ -367,13 +375,103 @@ describe('CloudSaveSystem', () => {
       saveGame(0, savedAt('10:00:00.000'))
       row = cloudRow(savedAt('10:00:00.000'))
       const release = holdBack('delete')
-      const removing = remove()
+      const removing = deleteSlot(0)
       const syncing = syncSlot(0)
       // Every answer not held back arrives before the next timer
       await new Promise((resolve) => setTimeout(resolve))
       release()
       await Promise.all([syncing, removing])
       expect([loadSaveGame(0), row]).toEqual([null, undefined])
+    })
+
+    // Intent: when a signed-in player deletes a save and the cloud refuses, the save does not come back: a
+    // later sync deletes it again. The next sync took it for another computer's save and brought it here.
+    describe('deleted while the cloud refuses', () => {
+      const [deleted, other] = [savedAt('10:00:00.000'), savedAt('12:00:00.000')]
+      const unavailable = { data: null, error: { message: 'Service unavailable' } }
+
+      const deleteRefused = async (answer: unknown = unavailable): Promise<void> => {
+        refusal = answer
+        await deleteSlot(0)
+        refusal = undefined
+      }
+
+      it.each<[string, unknown]>([
+        ['is unavailable', unavailable],
+        ['cannot be reached', { data: null, error: { message: 'TypeError: Failed to fetch' } }],
+        ['gets the delete signed out and finds nothing', { data: [], error: null }],
+      ])('stays deleted, and leaves the cloud at the next sync, when it %s', async (_, answer) => {
+        await play(deleted)
+        await deleteRefused(answer)
+        refusal = answer
+        await syncSlot(0)
+        expect([loadSaveGame(0), row?.save_data], 'still refused').toEqual([null, deleted])
+        refusal = undefined
+        expect(await syncSlot(0)).toEqual({ success: true, action: 'deleted' })
+        expect([loadSaveGame(0), row]).toEqual([null, undefined])
+      })
+
+      // As for a save older than the game's notes of the cloud saves it has seen
+      it('stays deleted when nothing here notes that its copy is in the cloud', async () => {
+        saveGame(0, deleted)
+        row = cloudRow(deleted)
+        await deleteRefused()
+        await syncSlot(0)
+        expect([loadSaveGame(0), row]).toEqual([null, undefined])
+      })
+
+      it('stays deleted with an older copy in the cloud, as after a failed upload', async () => {
+        await play(savedAt('09:00:00.000'))
+        saveGame(0, deleted)
+        await deleteRefused()
+        await syncSlot(0)
+        expect([loadSaveGame(0), row]).toEqual([null, undefined])
+      })
+
+      it('stays deleted when its upload ends after the delete was confirmed', async () => {
+        const release = holdBack('upload')
+        const uploading = play(deleted)
+        await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(2))
+        const removing = deleteRefused()
+        release()
+        await Promise.all([uploading, removing])
+        await syncSlot(0)
+        expect([loadSaveGame(0), row]).toEqual([null, undefined])
+      })
+
+      it("brings another computer's save, and does not delete it", async () => {
+        await play(deleted)
+        await deleteRefused()
+        row = cloudRow(other)
+        expect(await syncSlot(0)).toEqual({ success: true, action: 'downloaded' })
+        expect([loadSaveGame(0), row.save_data]).toEqual([other, other])
+      })
+
+      it("leaves another computer's save that lands before the later delete", async () => {
+        await play(deleted)
+        await deleteRefused()
+        mockFrom.mockClear()
+        const release = holdBack('delete')
+        const syncing = syncSlot(0)
+        await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(2))
+        row = cloudRow(other)
+        release()
+        await syncing
+        expect(row.save_data).toEqual(other)
+      })
+
+      it('gives its place to a save made hours later without asking, but only once', async () => {
+        await play(deleted)
+        await deleteRefused()
+        saveGame(0, other)
+        expect(await syncSlot(0)).toEqual({ success: true, action: 'uploaded' })
+        expect([loadSaveGame(0), row?.save_data]).toEqual([other, other])
+
+        // Another computer that still has the deleted save puts it back
+        row = cloudRow(deleted)
+        expect(await syncSlot(0)).toMatchObject({ success: false, action: 'conflict' })
+        expect([loadSaveGame(0), row.save_data]).toEqual([other, deleted])
+      })
     })
 
     it('keeps a save made while its sync downloads another, and asks about the two', async () => {
