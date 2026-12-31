@@ -12,11 +12,12 @@ import {
 } from './game-helpers'
 
 /**
- * Intent: on the menu's Quests page a press anywhere on a quest's row opens it, its progress ring
- * included, its details name each reward item as the rest of the game does, and the bar of a quest
- * at 0 percent is empty.
- * Source: a bug where a press on the ring did nothing, a reward read potion-small x3, and the empty
- * bar had a speck of color at its left end.
+ * Intent: the menu's Quests page opens with a hint to select a quest on its right side. A press
+ * anywhere on a quest's row opens it, its progress ring included, its details name each reward item
+ * as the rest of the game does, and the bar of a quest at 0 percent is empty.
+ * Source: a bug where the right side stayed blank until a press on a tab or a quest, a press on the
+ * ring did nothing, a reward read potion-small x3, and the empty bar had a speck of color at its left
+ * end.
  */
 
 const NOT_STARTED = { questId: 'slime-slayer' }
@@ -60,6 +61,15 @@ async function expectOpen(page: Page, id: string, place: string): Promise<void> 
     )
     .toEqual(expect.arrayContaining([quest(id).description, ...rewardLines(id)]))
 }
+
+test('the page opens with a hint to select a quest on its right side', async ({ page }) => {
+  await openQuestsPage(page, { active: [NOT_STARTED] })
+  const hints = async () =>
+    (await menuBoxes(page))
+      .filter(({ text }) => text === 'Select a quest to view details')
+      .map(({ left }) => (left > ROW.right ? 'right side' : 'left side'))
+  await expect.poll(hints).toEqual(['right side'])
+})
 
 test('a quest opens from its ring and both ends of its row, and names its rewards', async ({
   page,
