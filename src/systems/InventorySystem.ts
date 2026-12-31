@@ -47,12 +47,19 @@ export function canAddItem(inventory: Inventory, itemId: string, quantity: numbe
   return inventory.items.length < inventory.maxSlots && quantity <= item.maxStack
 }
 
+/** How many more an item's stack takes. Below zero when a one-time reward took it past its limit. */
+export function getStackRoom(inventory: Inventory, itemId: string): number {
+  const slot = inventory.items.find((s) => s.item.itemId === itemId)
+  const item = slot?.item ?? getItem(itemId)
+  return (item?.maxStack ?? 0) - (slot?.quantity ?? 0)
+}
+
 // ── Inventory Mutations (Immutable) ──
 
-interface AddItemOptions {
+export interface AddItemOptions {
   /**
-   * For a reward the player cannot come back for, such as an opened chest's or a finished quest's:
-   * refusing it at a full stack would lose it.
+   * For a reward the player cannot come back for, such as an opened chest's, a finished quest's or a
+   * beaten boss's: refusing it at a full stack would lose it.
    */
   readonly pastMaxStack?: boolean
 }
