@@ -168,7 +168,7 @@
         "zoneId": "caves-to-volcano",
         "targetAreaId": "volcanic-peak",
         "targetPosition": { "x": 200, "y": 640 },
-        "triggerBounds": { "x": 1024, "y": 512, "width": 128, "height": 192 },
+        "triggerBounds": { "x": 1024, "y": 512, "width": 96, "height": 192 },
         "requiredLevel": 12,
         "requiredBossDefeated": "crystallix"
       }
