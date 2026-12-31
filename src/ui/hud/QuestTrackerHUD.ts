@@ -110,22 +110,20 @@ export class QuestTrackerHUD {
   }
 
   update(activeQuests: ReadonlyArray<QuestProgress>): void {
-    // Filter to only active quests (not yet completed)
-    const activeOnly = activeQuests.filter((q) => q.status === 'active')
-
     // Take only the first MAX_DISPLAYED_QUESTS
-    const displayedQuests = activeOnly.slice(0, MAX_DISPLAYED_QUESTS)
+    const displayedQuests = activeQuests.slice(0, MAX_DISPLAYED_QUESTS)
 
     // Show/hide empty state based on quest count
     if (this.emptyStateText) {
       this.emptyStateText.setVisible(displayedQuests.length === 0)
     }
 
-    // Check if quests changed
-    const currentIds = this.currentQuests.map((q) => q.questId).join(',')
-    const newIds = displayedQuests.map((q) => q.questId).join(',')
+    // A quest that becomes ready to turn in is drawn anew, with its own colors and line
+    const drawnAs = (q: QuestProgress): string => `${q.questId} ${q.status}`
+    const currentRows = this.currentQuests.map(drawnAs).join(',')
+    const newRows = displayedQuests.map(drawnAs).join(',')
 
-    if (currentIds !== newIds) {
+    if (currentRows !== newRows) {
       this.rebuildEntries(displayedQuests)
     } else {
       this.updateProgress(displayedQuests)
@@ -147,7 +145,7 @@ export class QuestTrackerHUD {
       const entry = this.createQuestEntry(quest, progress, yOffset)
       this.questEntries.set(progress.questId, entry)
 
-      yOffset += this.getEntryHeight(quest) + 8
+      yOffset += this.getEntryHeight(quest, progress) + 8
     }
   }
 
@@ -159,7 +157,7 @@ export class QuestTrackerHUD {
     const entryContainer = this.scene.add.container(0, yOffset)
     this.container.add(entryContainer)
 
-    const entryHeight = this.getEntryHeight(quest)
+    const entryHeight = this.getEntryHeight(quest, progress)
     const isReadyToTurnIn = progress.status === 'completed'
 
     // Get quest type from first objective
@@ -246,10 +244,10 @@ export class QuestTrackerHUD {
       entryContainer.add(objText)
       progressTexts.push(objText)
 
-      // Progress bar (narrower to make room for ring)
+      // Progress bar (narrower to make room for count and ring)
       const barBg = this.scene.add.graphics()
       barBg.fillStyle(0x333333, 1)
-      barBg.fillRoundedRect(10, objY + 14, TRACKER_WIDTH - 70, 5, 2)
+      barBg.fillRoundedRect(10, objY + 14, TRACKER_WIDTH - 80, 5, 2)
       entryContainer.add(barBg)
 
       const barFill = this.scene.add.graphics()
@@ -275,12 +273,21 @@ export class QuestTrackerHUD {
       objY += 24
     }
 
+    if (isReadyToTurnIn) {
+      const readyText = this.scene.add.text(10, objY, '✓ Ready to turn in!', {
+        ...TEXT_STYLES.SMALL,
+        fontSize: '10px',
+        color: '#66bb6a',
+      })
+      entryContainer.add(readyText)
+    }
+
     return { container: entryContainer, progressBars, progressTexts, progressRing: ring }
   }
 
   private drawProgressBar(graphics: Phaser.GameObjects.Graphics, current: number, required: number, yPos: number): void {
     const progress = Math.min(current / required, 1)
-    const barWidth = (TRACKER_WIDTH - 70) * progress
+    const barWidth = (TRACKER_WIDTH - 80) * progress
     const color = progress >= 1 ? COLORS.SUCCESS : COLORS.PRIMARY
 
     graphics.clear()
@@ -290,8 +297,9 @@ export class QuestTrackerHUD {
     }
   }
 
-  private getEntryHeight(quest: QuestDefinition): number {
-    return 26 + quest.objectives.length * 24 + 6
+  private getEntryHeight(quest: QuestDefinition, progress: QuestProgress): number {
+    const readyLineHeight = progress.status === 'completed' ? 16 : 0
+    return 26 + quest.objectives.length * 24 + readyLineHeight + 6
   }
 
   private updateProgress(quests: ReadonlyArray<QuestProgress>): void {
@@ -401,6 +409,8 @@ export class QuestTrackerHUD {
   private clearEntries(): void {
     for (const [, entry] of this.questEntries) {
       if (entry.progressRing) {
+        // The pulse of a ready quest's ring repeats forever, also on a destroyed ring
+        this.scene.tweens.killTweensOf(entry.progressRing.getContainer())
         entry.progressRing.destroy()
       }
       entry.container.destroy()

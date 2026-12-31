@@ -162,3 +162,47 @@ test('a quest abandoned in the menu is on offer again, as the marker says at onc
   expect(await onMap()).not.toContain('Slime Slayer')
   expect(await askForQuests(page, 'guide', 'Any quests for me?')).toEqual(['Slime Slayer'])
 })
+
+// Source: a bug where a finished quest left the map's quest list before it was turned in, so only
+// the marker over a villager still told of it.
+test('a finished quest stays on the map list, ready to turn in, until it is turned in', async ({
+  page,
+}) => {
+  await startNewGame(page)
+  await hideVillage(page)
+  for (const [choice, take] of [
+    ['Monster Friendship (Lv.1)', "I'll visit her!"],
+    ['Slime Slayer (Lv.1)', "I'll handle it!"],
+  ]) {
+    await talkTo(page, 'guide')
+    await answer(page, 'Any quests for me?')
+    await answer(page, choice)
+    await answer(page, take)
+    await sayGoodbye(page)
+  }
+  /** The list's quests and ready lines, from the top down. */
+  const onList = async () =>
+    (await sceneBoxes(page, 'WorldScene'))
+      .filter(({ text }) => [...QUEST_NAMES, '✓ Ready to turn in!'].includes(text))
+      .sort((a, b) => a.top - b.top)
+      .map(({ text }) => text)
+  expect(await onList()).toEqual(['Monster Friendship', 'Slime Slayer'])
+
+  await talkTo(page, 'evolution-sage')
+  await answer(page, 'Maybe later')
+  await sayGoodbye(page)
+  expect(await onList()).toEqual(['Monster Friendship', '✓ Ready to turn in!', 'Slime Slayer'])
+
+  await talkTo(page, 'evolution-sage')
+  await answer(page, 'Turn in Monster Friendship quest')
+  await readToTheEnd(page)
+  await page.keyboard.press('Space')
+  // The reward screen takes a key only once its rewards are all shown.
+  await page.waitForFunction(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { keyboard } = (window as any).game.scene.getScene('DialogScene').input
+    return keyboard.listenerCount('keydown') > 0
+  })
+  await sayGoodbye(page)
+  expect(await onList()).toEqual(['Slime Slayer'])
+})
