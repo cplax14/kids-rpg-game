@@ -726,6 +726,14 @@ describe('CloudSaveSystem', () => {
         expect([loadSaveGame(0, user.id), row.save_data]).toEqual([here, before])
       })
 
+      it('leaves a save put back like that when the next save comes before any sync', async () => {
+        await play(before)
+        await deleteSlot(0, user.id)
+        row = cloudRow(before)
+        expect(await play(here)).toMatchObject({ action: 'conflict' })
+        expect([loadSaveGame(0, user.id), row.save_data]).toEqual([here, before])
+      })
+
       it.each([
         ['another slot', { slot: 1, owner: user.id }],
         ['the same slot of the set used signed out', { slot: 0, owner: null }],

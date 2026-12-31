@@ -110,12 +110,6 @@ const seeToo = (slot: number, owner: SaveOwner, savedAt: string): void => {
   saveToStorage(seenKey(slot, owner), [...new Set([...seenSaves(slot, owner), savedAt])])
 }
 
-/** Counts a cloud save as made elsewhere again, so that only the player may have it replaced. */
-const forgetSeen = (slot: number, owner: SaveOwner, savedAt: string): void => {
-  const others = seenSaves(slot, owner).filter((seen) => seen !== savedAt)
-  saveToStorage(seenKey(slot, owner), others)
-}
-
 // Which saves of a slot the player deleted here, until the cloud is known to have none of them. A sync that
 // finds one there must not bring it back.
 const deletedKey = (slot: number, owner: SaveOwner): string =>
@@ -242,6 +236,8 @@ async function deleteRow(slot: number, owner: SaveOwner, savedAt: string): Promi
     }
 
     removeFromStorage(deletedKey(slot, owner))
+    // Another computer can put the same save back, and then only the player may have it replaced
+    removeFromStorage(seenKey(slot, owner))
     logger.info('CloudSaveSystem: Cloud save deleted', { slot })
     return true
   } catch (error) {
@@ -362,9 +358,6 @@ async function sync(slot: number, owner: SaveOwner, wasEmpty: boolean): Promise<
         return { success: deleted, action: deleted ? 'deleted' : 'error' }
       }
       if (!isBeingPlayed(slot, owner)) return take(slot, owner, cloudInfo.save)
-
-      // Another computer can put back a save that was here before it was deleted
-      forgetSeen(slot, owner, cloudInfo.savedAt)
       return { success: false, action: 'conflict', leftInCloud: cloudInfo }
     }
 
