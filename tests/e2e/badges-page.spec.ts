@@ -1,8 +1,10 @@
 import { test, expect } from '@playwright/test'
 import {
   clickText,
+  expectReadableTabs,
   filledWidth,
   menuBoxes,
+  openMenuWith,
   readFrame,
   startNewGame,
   waitForScene,
@@ -11,6 +13,9 @@ import {
 /**
  * Intent: on the menu's Badges page the bar in the details of a badge at 0 percent is empty.
  * Source: a bug where the empty bar had a speck of color at its left end.
+ *
+ * Intent: the words on the page's tabs are easy to read, lit or not, at 4.5 to 1 or more.
+ * Source: a bug where the lit tab's word was white on blue, at 2.8 to 2.9 to 1.
  */
 
 /** Two gold badges, by the short name in the grid, and how far each is. */
@@ -63,4 +68,16 @@ test('the bar of a badge at 0 percent is empty', async ({ page }) => {
   expect(await filledFor(NOT_STARTED.short, '0%')).toBe(0)
   // Two fifths of 350, so the width above does read the bar.
   expect(await filledFor(TEN_OF_25.short, '40%')).toBe(140)
+})
+
+test("the words on the page's tabs are easy to read, whichever is lit", async ({ page }) => {
+  await openMenuWith(page, 'toughchunkice', 5)
+  await clickText(page, 'Badges')
+  const labels = ['All', 'Combat', 'Collection', 'Explore', 'Social', 'Mastery']
+  const tabs = async () => (await menuBoxes(page)).filter(({ text }) => labels.includes(text))
+  await expect.poll(async () => (await tabs()).map(({ text }) => text)).toEqual(labels)
+  await expectReadableTabs(page, await tabs(), 'All')
+
+  await clickText(page, 'Combat')
+  await expectReadableTabs(page, await tabs(), 'Combat')
 })

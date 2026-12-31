@@ -21,9 +21,8 @@ import {
  * where the Inventory page's Sell Value was twice what the shop pays. A third where the shop's first
  * row stayed lit beside the one pointed at, and the next row was lit after an item's last sale.
  *
- * Intent: the words on the shop's tabs and on the menu's Badges page's tabs are easy to read, lit or
- * not, at 4.5 to 1 or more.
- * Source: a bug where a lit tab's word was white on blue, at 2.5 to 1 in the shop and 2.9 on the page.
+ * Intent: the words on the shop's two tabs are easy to read, lit or not, at 4.5 to 1 or more.
+ * Source: a bug where the lit tab's word was white on blue, at 2.5 to 1.
  */
 
 async function openShop(page: Page, mode: 'buy' | 'sell'): Promise<void> {
@@ -216,16 +215,4 @@ test("the words on the shop's tabs are easy to read, whichever is lit", async ({
     .poll(async () => (await sceneBoxes(page, 'ShopScene')).map(({ text }) => text))
     .toContain('Sell Items')
   await expectReadableTabs(page, await tabs(), 'Sell')
-})
-
-test("the words on the Badges page's tabs are easy to read, whichever is lit", async ({ page }) => {
-  await openMenuWith(page, 'toughchunkice', 5)
-  await clickText(page, 'Badges')
-  const labels = ['All', 'Combat', 'Collection', 'Explore', 'Social', 'Mastery']
-  const tabs = async () => (await menuBoxes(page)).filter(({ text }) => labels.includes(text))
-  await expect.poll(async () => (await tabs()).map(({ text }) => text)).toEqual(labels)
-  await expectReadableTabs(page, await tabs(), 'All')
-
-  await clickText(page, 'Combat')
-  await expectReadableTabs(page, await tabs(), 'Combat')
 })
