@@ -1,13 +1,15 @@
-import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
 import {
   clickBattleCommand,
-  clickText,
   markTutorialComplete,
+  press,
   pressContinue,
   QUICK_FIGHT,
-  sceneBoxes,
+  readSlots,
   setFightSpeed,
+  type Slots,
+  slotsSavedSince,
+  storeSaves,
   waitForPlayerTurn,
   waitForScene,
   withRolls,
@@ -19,36 +21,15 @@ import {
  * save of whoever plays from that slot.
  */
 
-type Slots = (string | null)[]
-
-const readSlots = (page: Page): Promise<Slots> =>
-  page.evaluate(() => [0, 1, 2].map((slot) => localStorage.getItem(`kids-rpg:save-slot-${slot}`)))
-
 /** Opens the game with Ada's save in slot 1 and Robin's in slot 2, and loads Robin's. */
 async function playFromSlotTwo(page: Page): Promise<Slots> {
-  const stored = JSON.parse(readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'))
-  const save = JSON.parse(stored['kids-rpg:save-slot-0'])
-  const saves = ['Ada', 'Robin'].map((name) =>
-    JSON.stringify({ ...save, player: { ...save.player, name } }),
-  )
-  await page.addInitScript(
-    (saves) =>
-      saves.forEach((save, slot) => localStorage.setItem(`kids-rpg:save-slot-${slot}`, save)),
-    saves,
-  )
+  const saves = await storeSaves(page, ['Ada', 'Robin', null])
   await page.goto('/')
   await waitForScene(page, 'TitleScene')
   await pressContinue(page)
   await press(page, 'Robin - Lv.1', 'TitleScene')
   await waitForScene(page, 'WorldScene')
-  return [...saves, null]
-}
-
-async function press(page: Page, label: string, scene: string): Promise<void> {
-  await expect
-    .poll(async () => (await sceneBoxes(page, scene)).map(({ text }) => text), { timeout: 0 })
-    .toContain(label)
-  await clickText(page, label, scene)
+  return saves
 }
 
 /** Starts a fight that one turn can win, flee or lose. */
@@ -84,16 +65,6 @@ async function startFight(page: Page): Promise<void> {
   await waitForScene(page, 'BattleScene')
   await setFightSpeed(page, QUICK_FIGHT)
   await waitForPlayerTurn(page)
-}
-
-/** Waits for the next save and answers which slots changed. */
-async function slotsSavedSince(page: Page, before: Slots): Promise<number[]> {
-  const changed = await page.waitForFunction((before) => {
-    const now = [0, 1, 2].map((slot) => localStorage.getItem(`kids-rpg:save-slot-${slot}`))
-    const slots = [1, 2, 3].filter((slot) => now[slot - 1] !== before[slot - 1])
-    return slots.length > 0 && slots
-  }, before)
-  return (await changed.jsonValue()) as number[]
 }
 
 test('the save after a won fight goes to the slot the player loaded', async ({ page }) => {

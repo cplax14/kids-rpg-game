@@ -14,6 +14,7 @@ import {
   openMenuWith,
   outside,
   overlaps,
+  pressAtTime,
   pressContinue,
   readFrame,
   sceneBoxes,
@@ -424,30 +425,6 @@ async function frameIn(page: Page, color: number): Promise<Area> {
 /** Where the open box has these words. It is drawn last, over a page that has a Cancel too. */
 async function onBox(page: Page, words: string, scene = 'TitleScene'): Promise<Box> {
   return (await sceneBoxes(page, scene)).findLast(({ text }) => text === words)!
-}
-
-/**
- * Presses a place at times the test sets, by the page's clock. A busy computer spreads two real clicks
- * further apart than the presses of a double click, and a quick one brings two separate clicks as close.
- * The game draws nothing between presses given together.
- */
-async function pressAtTime(page: Page, place: Area, ...times: number[]): Promise<void> {
-  await page.evaluate(
-    async ({ x, y, times }) => {
-      const { game } = window as unknown as { game: Phaser.Game }
-      // A button can be clicked only from the game's next step after it appears
-      await new Promise((resolve) => game.events.once('poststep', resolve))
-      const { left, top, width } = game.canvas.getBoundingClientRect()
-      const at = { clientX: left + (x * width) / 1280, clientY: top + (y * width) / 1280 }
-      for (const time of times) {
-        for (const type of ['mousedown', 'mouseup']) {
-          const event = new MouseEvent(type, { ...at, bubbles: true })
-          game.canvas.dispatchEvent(Object.defineProperty(event, 'timeStamp', { value: time }))
-        }
-      }
-    },
-    { x: (place.left + place.right) / 2, y: (place.top + place.bottom) / 2, times },
-  )
 }
 
 /** A time well after every real click so far, by the page's clock. */

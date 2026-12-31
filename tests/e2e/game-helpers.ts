@@ -646,18 +646,95 @@ export async function clickText(page: Page, label: string, scene = 'MenuScene'):
   await clickMiddle(page, target)
 }
 
-/**
- * Opens the title screen's Load page and waits until a press on it counts. The page takes none that could
- * be the second of a double click on Continue, and a press a second later is one of its own.
- */
-export async function pressContinue(page: Page): Promise<void> {
-  const shown = async () => (await sceneBoxes(page, 'TitleScene')).map(({ text }) => text)
-  await expect.poll(shown, { timeout: 0 }).toContain('Continue')
-  await clickText(page, 'Continue', 'TitleScene')
+/** Waits until a scene shows a text, and clicks it. */
+export async function press(page: Page, label: string, scene: string): Promise<void> {
+  await expect
+    .poll(async () => (await sceneBoxes(page, scene)).map(({ text }) => text), { timeout: 0 })
+    .toContain(label)
+  await clickText(page, label, scene)
+}
+
+/** Waits until a press counts: a page takes none that could be the second of a double click. */
+export async function waitOutDoubleClick(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     const { game } = window as unknown as { game: Phaser.Game }
     return performance.now() - game.input.activePointer.downTime > 1000
   })
+}
+
+/** Opens the title screen's Load page and waits until a press on it counts. */
+export async function pressContinue(page: Page): Promise<void> {
+  await press(page, 'Continue', 'TitleScene')
+  await waitOutDoubleClick(page)
+}
+
+/**
+ * Presses a place at times the test sets, by the page's clock. A busy computer spreads two real clicks
+ * further apart than the presses of a double click, and a quick one brings two separate clicks as close.
+ * The game draws nothing between presses given together.
+ */
+export async function pressAtTime(page: Page, place: Area, ...times: number[]): Promise<void> {
+  await page.evaluate(
+    async ({ x, y, times }) => {
+      const { game } = window as unknown as { game: Phaser.Game }
+      // A button can be clicked only from the game's next step after it appears
+      await new Promise((resolve) => game.events.once('poststep', resolve))
+      const { left, top, width } = game.canvas.getBoundingClientRect()
+      const at = { clientX: left + (x * width) / 1280, clientY: top + (y * width) / 1280 }
+      for (const time of times) {
+        for (const type of ['mousedown', 'mouseup']) {
+          const event = new MouseEvent(type, { ...at, bubbles: true })
+          game.canvas.dispatchEvent(Object.defineProperty(event, 'timeStamp', { value: time }))
+        }
+      }
+    },
+    { x: (place.left + place.right) / 2, y: (place.top + place.bottom) / 2, times },
+  )
+}
+
+/** The stored save of each slot, or null for an empty one. */
+export type Slots = (string | null)[]
+
+const slotKeys = (user?: string): string[] =>
+  [0, 1, 2].map((slot) => `kids-rpg:save-slot-${user ? `${user}-` : ''}${slot}`)
+
+export const readSlots = (page: Page, user?: string): Promise<Slots> =>
+  page.evaluate((keys) => keys.map((key) => localStorage.getItem(key)), slotKeys(user))
+
+/** A save the game made, under this player's name. */
+export function saveOf(name: string): string {
+  const stored = JSON.parse(readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'))
+  const save = JSON.parse(stored['kids-rpg:save-slot-0'])
+  return JSON.stringify({ ...save, player: { ...save.player, name } })
+}
+
+/** Puts these players' saves in the three slots of each page opened from now on. */
+export async function storeSaves(page: Page, names: (string | null)[]): Promise<Slots> {
+  const saves = names.map((name) => name && saveOf(name))
+  await page.addInitScript(
+    ({ saves, keys }) =>
+      saves.forEach((save, slot) => save && localStorage.setItem(keys[slot], save)),
+    { saves, keys: slotKeys() },
+  )
+  return saves
+}
+
+/** Waits for the next save and answers which slots changed. */
+export async function slotsSavedSince(
+  page: Page,
+  before: Slots,
+  user?: string,
+): Promise<number[]> {
+  const changed = await page.waitForFunction(
+    ({ before, keys }) => {
+      const slots = [1, 2, 3].filter(
+        (slot) => localStorage.getItem(keys[slot - 1]) !== before[slot - 1],
+      )
+      return slots.length > 0 && slots
+    },
+    { before, keys: slotKeys(user) },
+  )
+  return (await changed.jsonValue()) as number[]
 }
 
 /** Sets the hero down beside a person in the village and talks to them. */

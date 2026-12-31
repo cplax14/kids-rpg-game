@@ -19,11 +19,20 @@ import type { SyncResult, SyncStatus, ConflictInfo } from '../../models/auth-typ
 import { ConflictResolutionPanel } from './ConflictResolutionPanel'
 import { SyncStatusIndicator } from '../components/SyncStatusIndicator'
 
-export type SaveLoadMode = 'save' | 'load'
+export type SaveLoadMode = 'save' | 'load' | 'new'
+
+const TITLES: Record<SaveLoadMode, string> = {
+  save: 'Save Game',
+  load: 'Load Game',
+  new: 'Pick a slot for your new game',
+}
 
 interface SaveLoadPanelOptions {
   readonly mode: SaveLoadMode
-  /** The slot to play: the one loaded, or on the Save page the one the player gave to the cloud's save. */
+  /**
+   * The slot to play: the one loaded or picked for a new game, or on the Save page the one the player gave
+   * to the cloud's save.
+   */
   readonly onSelect?: (slot: number) => void
   readonly onCancel?: () => void
   readonly playTime?: number
@@ -70,9 +79,10 @@ export class SaveLoadPanel {
     this.onSelect = options.onSelect
     this.onCancel = options.onCancel
     this.playTime = options.playTime ?? 0
-    // The title screen's Continue lies over a slot, so the press that opened the page counts as the first of
-    // a double click. The menu's Save lies clear of the slots, and a quick press on one after it is meant.
-    this.lastPressTime = this.mode === 'load' ? scene.input.activePointer.downTime : -Infinity
+    // The title screen's Continue and New Game lie over a slot, so the press that opened the page counts as
+    // the first of a double click. The menu's Save lies clear of the slots, and a quick press on one after it
+    // is meant.
+    this.lastPressTime = this.mode === 'save' ? -Infinity : scene.input.activePointer.downTime
 
     this.container = scene.add.container(x, y)
     this.container.setDepth(DEPTH.OVERLAY + 2)
@@ -123,15 +133,10 @@ export class SaveLoadPanel {
     bg.strokeRoundedRect(0, 0, PANEL_WIDTH, PANEL_HEIGHT, 12)
     this.container.add(bg)
 
-    const title = this.scene.add.text(
-      PANEL_WIDTH / 2,
-      20,
-      this.mode === 'save' ? 'Save Game' : 'Load Game',
-      {
-        ...TEXT_STYLES.HEADING,
-        fontSize: '24px',
-      },
-    )
+    const title = this.scene.add.text(PANEL_WIDTH / 2, 20, TITLES[this.mode], {
+      ...TEXT_STYLES.HEADING,
+      fontSize: '24px',
+    })
     title.setOrigin(0.5, 0)
     this.container.add(title)
 
@@ -276,10 +281,12 @@ export class SaveLoadPanel {
         if (info.exists) {
           this.handleLoad(slotIndex)
         }
+      } else if (this.mode === 'new') {
+        this.pickForNewGame(slotIndex)
       } else {
         // Not by the row: a sync begun on an earlier page can have filled the slot since it was drawn
         if (getSaveSlotInfo(slotIndex).exists) {
-          this.confirmOverwrite(slotIndex)
+          this.confirmOverwrite(slotIndex, () => this.saveToSlot(slotIndex))
         } else {
           this.saveToSlot(slotIndex)
         }
@@ -339,6 +346,22 @@ export class SaveLoadPanel {
     this.onSelect?.(slot)
   }
 
+  private pickForNewGame(slot: number): void {
+    const pick = (): void => this.onSelect?.(slot)
+    if (getSaveSlotInfo(slot).exists) {
+      this.confirmOverwrite(slot, pick)
+    } else if (this.isUnsure(slot)) {
+      this.showConfirmDialog(`The cloud may have a save in slot ${slot + 1}.\nOverwrite it?`, pick)
+    } else {
+      pick()
+    }
+  }
+
+  /** Whether a signed-in player's slot could have a save in the cloud that is not here. */
+  private isUnsure(slot: number): boolean {
+    return CLOUD_SAVE_ENABLED && isAuthenticated() && this.cloudStatus[slot] !== 'synced'
+  }
+
   private showConflictResolution(conflict: ConflictInfo): void {
     // Two saves made in quick succession can both be in conflict. The second then stays Not synced.
     if (this.conflictPanel) return
@@ -378,10 +401,8 @@ export class SaveLoadPanel {
     )
   }
 
-  private confirmOverwrite(slot: number): void {
-    this.showConfirmDialog(`Overwrite the save in slot ${slot + 1}?`, () => {
-      this.saveToSlot(slot)
-    })
+  private confirmOverwrite(slot: number, onConfirm: () => void): void {
+    this.showConfirmDialog(`Overwrite the save in slot ${slot + 1}?`, onConfirm)
   }
 
   private confirmDelete(slot: number): void {
@@ -431,6 +452,7 @@ export class SaveLoadPanel {
     const text = this.scene.add.text(150, 30, message, {
       ...TEXT_STYLES.BODY,
       fontSize: '16px',
+      align: 'center',
     })
     text.setOrigin(0.5)
     this.confirmDialog.add(text)

@@ -9,7 +9,7 @@ import {
   CLOUD_SAVE_ENABLED,
 } from '../config'
 import { hasSaveData } from '../utils/storage'
-import { SaveLoadPanel } from '../ui/menus/SaveLoadPanel'
+import { SaveLoadPanel, type SaveLoadMode } from '../ui/menus/SaveLoadPanel'
 import { SettingsPanel } from '../ui/menus/SettingsPanel'
 import { AuthPanel } from '../ui/menus/AuthPanel'
 import { worldStartFromSlot } from '../systems/SaveSystem'
@@ -22,7 +22,12 @@ import {
   getUserDisplayName,
   onAuthStateChange,
 } from '../systems/AuthSystem'
-import { hasLocalSavesToMigrate, syncAllSlots } from '../systems/CloudSaveSystem'
+import { findEmptySlot, hasLocalSavesToMigrate, syncAllSlots } from '../systems/CloudSaveSystem'
+
+const MENU_Y = 300
+
+// A cloud that does not answer must not keep a player from a new game
+const EMPTY_SLOT_WAIT_MS = 5000
 
 export class TitleScene extends Phaser.Scene {
   private saveLoadPanel: SaveLoadPanel | null = null
@@ -207,7 +212,7 @@ export class TitleScene extends Phaser.Scene {
     this.mainMenuContainer = this.add.container(0, 0)
 
     const centerX = GAME_WIDTH / 2
-    const startY = 300
+    const startY = MENU_Y
 
     this.createButton(centerX, startY, 'New Game', () => {
       playSfx(SFX_KEYS.MENU_CONFIRM)
@@ -219,7 +224,7 @@ export class TitleScene extends Phaser.Scene {
     const continueButton = this.createButton(centerX, startY + 70, 'Continue', () => {
       if (hasSave) {
         playSfx(SFX_KEYS.MENU_SELECT)
-        this.showSaveLoadPanel()
+        this.showSaveLoadPanel('load')
       }
     })
 
@@ -506,15 +511,19 @@ export class TitleScene extends Phaser.Scene {
     })
   }
 
-  private showSaveLoadPanel(): void {
+  private showSaveLoadPanel(mode: Exclude<SaveLoadMode, 'save'>): void {
+    // Two quick presses of a menu button both arrive here, and only the last page would ever close
+    if (this.saveLoadPanel) return
+
     if (this.mainMenuContainer) {
       this.mainMenuContainer.setVisible(false)
     }
 
     this.saveLoadPanel = new SaveLoadPanel(this, GAME_WIDTH / 2 - 300, GAME_HEIGHT / 2 - 200, {
-      mode: 'load',
+      mode,
       onSelect: (slot) => {
-        this.loadFromSlot(slot)
+        if (mode === 'load') this.loadFromSlot(slot)
+        else this.playNewGame(slot)
       },
       onCancel: () => {
         this.hideSaveLoadPanel()
@@ -527,9 +536,8 @@ export class TitleScene extends Phaser.Scene {
       this.saveLoadPanel.destroy()
       this.saveLoadPanel = null
     }
-    if (this.mainMenuContainer) {
-      this.mainMenuContainer.setVisible(true)
-    }
+    // The cloud can have brought the first saves here since the menu was drawn, for Continue to offer
+    this.rebuildMainMenu()
   }
 
   private showSettingsPanel(): void {
@@ -624,10 +632,32 @@ export class TitleScene extends Phaser.Scene {
     })
   }
 
-  private startNewGame(): void {
+  /** Starts a new game in an empty slot, or asks for the slot when none is sure to be empty. */
+  private async startNewGame(): Promise<void> {
+    this.mainMenuContainer?.setVisible(false)
+    const looking = this.add.text(GAME_WIDTH / 2, MENU_Y, 'Looking for an empty slot...', {
+      ...TEXT_STYLES.BODY,
+      fontSize: '20px',
+    })
+    looking.setOrigin(0.5)
+
+    const slot = await Promise.race([
+      findEmptySlot(),
+      new Promise<null>((resolve) =>
+        this.time.delayedCall(EMPTY_SLOT_WAIT_MS, () => resolve(null)),
+      ),
+    ])
+    looking.destroy()
+    this.mainMenuContainer?.setVisible(true)
+
+    if (slot === null) this.showSaveLoadPanel('new')
+    else this.playNewGame(slot)
+  }
+
+  private playNewGame(slot: number): void {
     this.cameras.main.fadeOut(500, 0, 0, 0)
     this.cameras.main.once('camerafadeoutcomplete', () => {
-      this.scene.start(SCENE_KEYS.WORLD, { newGame: true })
+      this.scene.start(SCENE_KEYS.WORLD, { newGame: true, saveSlot: slot })
     })
   }
 }

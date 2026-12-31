@@ -4,7 +4,7 @@ import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase'
 import { isAuthenticated, getUser } from './AuthSystem'
 import { deleteSave, loadSaveGame, saveGame as saveLocalGame } from './SaveSystem'
 import { SAVE_SLOTS, SYNC_CONFIG } from '../config'
-import { loadFromStorage, removeFromStorage, saveToStorage } from '../utils/storage'
+import { hasSaveData, loadFromStorage, removeFromStorage, saveToStorage } from '../utils/storage'
 import { generateSaveId } from '../utils/id'
 import { logger } from '../utils/logger'
 
@@ -354,6 +354,24 @@ export async function syncAllSlots(): Promise<ReadonlyArray<SyncResult>> {
   }
 
   return results
+}
+
+/**
+ * The first slot that has no save, or null without one. A signed-in player's save can be in the cloud and
+ * not here yet, so a slot whose cloud save cannot be read does not count as empty.
+ */
+export async function findEmptySlot(): Promise<number | null> {
+  const isTaken = (slot: number): boolean => hasSaveData(slot, getUser()?.id)
+
+  for (let slot = 0; slot < SAVE_SLOTS; slot++) {
+    if (isTaken(slot)) continue
+    if (!isAuthenticated()) return slot
+
+    // The sync brings a save that was only in the cloud
+    const { success } = await syncSlot(slot)
+    if (success && !isTaken(slot)) return slot
+  }
+  return null
 }
 
 /**

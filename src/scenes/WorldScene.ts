@@ -143,7 +143,7 @@ import type { QuestIndicatorType } from '../entities/NPC'
 
 interface WorldSceneData {
   readonly newGame: boolean
-  /** Set when a save is loaded. Without it the game being played goes on in the slot it has. */
+  /** Set when a game starts or a save is loaded. Without it the game being played keeps its slot. */
   readonly saveSlot?: number
   readonly areaId?: string
   readonly spawnPosition?: { x: number; y: number }
@@ -225,8 +225,7 @@ export class WorldScene extends Phaser.Scene {
     this.playTime = data.playTime ?? 0
     this.playTimeStart = Date.now()
 
-    const saveSlot = data.newGame ? 0 : data.saveSlot
-    if (saveSlot !== undefined) setSaveSlot(this, saveSlot)
+    if (data.saveSlot !== undefined) setSaveSlot(this, data.saveSlot)
 
     const isNewGame = !hasGameState(this)
 
