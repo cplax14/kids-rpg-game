@@ -356,11 +356,15 @@ export class WorldScene extends Phaser.Scene {
     }
     EventBus.on(GAME_EVENTS.MONSTER_CAPTURED, monsterCapturedHandler, this)
 
+    const menuSaveHandler = () => this.completeMilestone('save-game')
+    EventBus.on(GAME_EVENTS.SAVE_GAME, menuSaveHandler, this)
+
     // Clean up event listeners when scene shuts down
     this.events.once('shutdown', () => {
       EventBus.off(GAME_EVENTS.FAST_TRAVEL_REQUESTED, fastTravelHandler, this)
       EventBus.off(GAME_EVENTS.ITEM_ADDED, itemAddedHandler, this)
       EventBus.off(GAME_EVENTS.MONSTER_CAPTURED, monsterCapturedHandler, this)
+      EventBus.off(GAME_EVENTS.SAVE_GAME, menuSaveHandler, this)
 
       // Keys, touches and quest progress come from outside the scene, so a closed map would go on
       // hearing them
@@ -427,7 +431,6 @@ export class WorldScene extends Phaser.Scene {
       this.handleInteractableInteraction(prevInteractable)
     }
 
-    // Open menu on ESC
     if (input.menu) {
       this.openMenu()
     }
@@ -2669,7 +2672,7 @@ export class WorldScene extends Phaser.Scene {
       // A quest may have been abandoned in the menu
       this.updateQuestTracker()
       this.updateNpcQuestIndicators()
-      // Check if player saved while in menu
+      // A save made in the menu finishes a step
       this.updateGuidance()
     })
   }

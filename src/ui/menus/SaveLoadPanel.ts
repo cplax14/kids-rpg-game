@@ -3,9 +3,8 @@ import { COLORS, TEXT_STYLES, DEPTH, SAVE_SLOTS, CLOUD_SAVE_ENABLED } from '../.
 import {
   getSaveSlotInfo,
   loadSaveGame,
-  saveGame,
+  saveCurrentGame,
   deleteSave,
-  createSaveGame,
   formatPlayTime,
   formatTimestamp,
   getSavePlace,
@@ -13,8 +12,8 @@ import {
   type SavePlace,
   type SaveSlotInfo,
 } from '../../systems/SaveSystem'
-import { getGameState } from '../../systems/GameStateManager'
-import { loadSettings } from '../../systems/SettingsManager'
+import { EventBus } from '../../events/EventBus'
+import { GAME_EVENTS } from '../../events/GameEvents'
 import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
 import {
   syncSlot,
@@ -633,12 +632,10 @@ export class SaveLoadPanel {
 
   private async saveToSlot(slot: number): Promise<void> {
     try {
-      const state = getGameState(this.scene)
-      const settings = loadSettings()
-      const save = createSaveGame(state, settings, this.playTime)
-      const success = saveGame(slot, save, this.owner)
+      const success = saveCurrentGame(this.scene, this.placeOf(slot), this.playTime)
 
       if (success) {
+        EventBus.emit(GAME_EVENTS.SAVE_GAME, { slot })
         playSfx(SFX_KEYS.MENU_CONFIRM)
         this.drawSlot(slot)
         this.showSaveSuccess()
