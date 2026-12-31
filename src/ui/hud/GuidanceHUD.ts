@@ -63,7 +63,7 @@ export class GuidanceHUD implements FoldableWindow {
   private keyHint: Phaser.GameObjects.Container | null = null
   private pressZone!: Phaser.GameObjects.Zone
   private hasNews: boolean = false
-  private readonly canPress: () => boolean
+  private readonly canPress: (pointer: Phaser.Input.Pointer) => boolean
   private home!: { x: number; y: number }
 
   private isVisible: boolean = true
@@ -72,8 +72,8 @@ export class GuidanceHUD implements FoldableWindow {
   private allMilestones: ReadonlyArray<GuidanceMilestone> = []
   private allCompleteHandled: boolean = false
 
-  /** @param canPress Whether a press may reach the panel: not while something covers the map. */
-  constructor(scene: Phaser.Scene, canPress: () => boolean) {
+  /** @param canPress Whether a press is the panel's to take. */
+  constructor(scene: Phaser.Scene, canPress: (pointer: Phaser.Input.Pointer) => boolean) {
     this.scene = scene
     this.canPress = canPress
     this.container = this.createContainer()
@@ -135,9 +135,9 @@ export class GuidanceHUD implements FoldableWindow {
 
     this.pressZone = createPressZone(
       this.scene,
-      () => {
+      (pointer) => {
         // The panel can still be clicked while it fades away
-        if (this.hasWindow() && this.canPress()) this.setFolded(!this.isFolded())
+        if (this.hasWindow() && this.canPress(pointer)) this.setFolded(!this.isFolded())
       },
       () => this.collapseButton,
     )
@@ -204,8 +204,6 @@ export class GuidanceHUD implements FoldableWindow {
     this.stepIcons.forEach((icon) => icon.setVisible(!isTab))
     this.strikethroughLines.forEach((line) => line.setVisible(!isTab))
     this.keyHint?.setVisible(!isTab)
-    // Steps drawn after it would otherwise lie over the press area
-    this.container.bringToTop(this.pressZone)
     this.drawHeader()
 
     if (isTab) {

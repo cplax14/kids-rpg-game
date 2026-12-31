@@ -185,9 +185,9 @@ export class InputSystem {
     this.cancelButton?.setVisible(visible)
   }
 
-  /** The top of the direction pad's touch reach in the game's canvas, or undefined without one. */
-  getPadReachTop(): number | undefined {
-    return this.dpad?.getReachTop()
+  /** Whether a press is one the direction pad takes as its own. A mouse never steers the pad. */
+  isPadPress(pointer: Phaser.Input.Pointer): boolean {
+    return pointer.wasTouch && (this.dpad?.takesTouchAt(pointer.x, pointer.y) ?? false)
   }
 
   /**

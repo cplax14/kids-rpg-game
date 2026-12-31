@@ -24,7 +24,7 @@ export const SIGN_COLOR = '#90caf9'
 
 export function createPressZone(
   scene: Phaser.Scene,
-  onPress: () => void,
+  onPress: (pointer: Phaser.Input.Pointer) => void,
   sign: () => Phaser.GameObjects.Text,
 ): Phaser.GameObjects.Zone {
   const zone = scene.add

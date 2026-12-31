@@ -276,8 +276,9 @@ export class WorldScene extends Phaser.Scene {
     // Create quest tracker HUD
     // What a loaded hero did long ago is no news, nor is what is left of the game played before
     if (data.newGame || data.savedState) forgetQuestNews()
-    const canPress = (): boolean => this.covers.size === 0
-    this.questTrackerHUD = new QuestTrackerHUD(this, canPress, this.inputSystem.getPadReachTop())
+    const canPress = (pointer: Phaser.Input.Pointer): boolean =>
+      this.covers.size === 0 && !this.inputSystem.isPadPress(pointer)
+    this.questTrackerHUD = new QuestTrackerHUD(this, canPress)
     this.updateQuestTracker()
 
     // Create auto-save indicator

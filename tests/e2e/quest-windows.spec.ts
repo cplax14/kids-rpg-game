@@ -15,7 +15,7 @@ import {
  * Source: the accepted plan for folding the map's quest windows.
  */
 
-type Fold = 'open' | 'folded'
+type Fold = 'open' | 'folded' | 'partly'
 interface Windows {
   readonly list: Fold
   readonly steps: Fold
@@ -35,12 +35,20 @@ async function readWindows(page: Page): Promise<Windows> {
   return page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { questTrackerHUD, guidanceHUD } = (window as any).game.scene.getScene('WorldScene')
-    const shown = (parts: Iterable<{ visible: boolean }>) =>
-      [...parts].filter(({ visible }) => visible).length
-    const rows = [...questTrackerHUD.questEntries.values()].map((entry) => entry.container)
+    const fold = (parts: { visible: boolean }[], hasTab: boolean) => {
+      const shown = parts.filter(({ visible }) => visible).length
+      if (shown === parts.length && !hasTab) return 'open'
+      return shown === 0 && hasTab ? 'folded' : 'partly'
+    }
     return {
-      list: shown(rows) === rows.length && !questTrackerHUD.tab.visible ? 'open' : 'folded',
-      steps: shown(guidanceHUD.stepTexts) === guidanceHUD.stepTexts.length ? 'open' : 'folded',
+      list: fold(
+        [...questTrackerHUD.questEntries.values()].map((entry) => entry.container),
+        questTrackerHUD.tab.visible,
+      ),
+      steps: fold(
+        [...guidanceHUD.stepTexts, ...guidanceHUD.stepIcons],
+        guidanceHUD.collapseButton.text === '+',
+      ),
     } as const
   })
 }
@@ -393,14 +401,20 @@ test.describe('on a phone-sized touch screen', () => {
     expect(await readWindows(page)).toEqual(BOTH_OPEN)
   })
 
-  test("the open list takes no press where the direction pad's reach starts", async ({ page }) => {
-    // With a quest of two goals among three ready ones, the list reaches 399 down
+  test('the open list takes no press the direction pad takes', async ({ page }) => {
+    // With a quest of two goals among three ready ones, the list reaches 399 down and far into the
+    // pad's circle, which starts 291 down and ends 362 across
     const ready = ['slime-slayer', 'herbal-helper', 'fire-and-water']
     await startOnPhone(page, ready, ready)
 
-    await tap(page, 300, 395)
-    expect(await readWindows(page)).toEqual(BOTH_OPEN)
-    await tap(page, 300, 384)
+    for (const [x, y] of [
+      [135, 350],
+      [300, 384],
+    ]) {
+      await tap(page, x, y)
+      expect(await readWindows(page), `a tap at ${x} by ${y}`).toEqual(BOTH_OPEN)
+    }
+    await tap(page, 420, 384)
     expect(await readWindows(page)).toEqual({ list: 'folded', steps: 'open' })
   })
 })

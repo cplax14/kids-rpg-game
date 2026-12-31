@@ -64,18 +64,13 @@ export class QuestTrackerHUD implements FoldableWindow {
   private sign!: Phaser.GameObjects.Text
   private keyHint: Phaser.GameObjects.Container | null = null
   private pressZone!: Phaser.GameObjects.Zone
-  private readonly canPress: () => boolean
-  private readonly pressBottom: number
+  private readonly canPress: (pointer: Phaser.Input.Pointer) => boolean
   private readonly home: { x: number; y: number }
 
-  /**
-   * @param canPress Whether a press may reach the list: not while something covers the map.
-   * @param pressBottom The height in the game's canvas below which presses belong to other controls.
-   */
-  constructor(scene: Phaser.Scene, canPress: () => boolean, pressBottom: number = Infinity) {
+  /** @param canPress Whether a press is the list's to take. */
+  constructor(scene: Phaser.Scene, canPress: (pointer: Phaser.Input.Pointer) => boolean) {
     this.scene = scene
     this.canPress = canPress
-    this.pressBottom = pressBottom
     this.container = scene.add.container(0, 0)
     this.container.setScrollFactor(0)
     this.container.setDepth(DEPTH.UI)
@@ -99,8 +94,8 @@ export class QuestTrackerHUD implements FoldableWindow {
     this.keyHint = createKeyHint(this.scene, SIGN_X - 19, SIGN_Y)
     this.pressZone = createPressZone(
       this.scene,
-      () => {
-        if (this.hasWindow() && this.canPress()) this.setFolded(!this.isFolded())
+      (pointer) => {
+        if (this.hasWindow() && this.canPress(pointer)) this.setFolded(!this.isFolded())
       },
       () => this.sign,
     )
@@ -141,8 +136,8 @@ export class QuestTrackerHUD implements FoldableWindow {
     this.sign.setVisible(hasWindow)
     this.keyHint?.setVisible(isOpen)
     this.pressZone.setVisible(hasWindow)
-    // Rows drawn anew would otherwise lie over the minus and take its place in the press order
-    for (const part of [this.sign, this.keyHint, this.pressZone]) {
+    // Rows drawn anew would otherwise lie over the minus and the X key
+    for (const part of [this.sign, this.keyHint]) {
       if (part) this.container.bringToTop(part)
     }
 
@@ -154,9 +149,7 @@ export class QuestTrackerHUD implements FoldableWindow {
         .setSize(TAB_PRESS_WIDTH, TRACKER_PADDING + TAB_HEIGHT + TAB_PRESS_REACH)
     } else {
       this.sign.setText('−').setPosition(SIGN_X, SIGN_Y)
-      this.pressZone
-        .setPosition(0, 0)
-        .setSize(TRACKER_WIDTH, Math.min(this.listHeight, this.pressBottom - this.home.y))
+      this.pressZone.setPosition(0, 0).setSize(TRACKER_WIDTH, this.listHeight)
     }
   }
 
