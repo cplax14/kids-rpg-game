@@ -460,12 +460,17 @@ describe('CloudSaveSystem', () => {
         expect(row.save_data).toEqual(other)
       })
 
-      it('gives its place to a save made hours later, without asking', async () => {
+      it('gives its place to a save made hours later without asking, but only once', async () => {
         await play(deleted)
         await deleteRefused()
         saveGame(0, other)
         expect(await syncSlot(0)).toEqual({ success: true, action: 'uploaded' })
         expect([loadSaveGame(0), row?.save_data]).toEqual([other, other])
+
+        // Another computer that still has the deleted save puts it back
+        row = cloudRow(deleted)
+        expect(await syncSlot(0)).toMatchObject({ success: false, action: 'conflict' })
+        expect([loadSaveGame(0), row.save_data]).toEqual([other, deleted])
       })
     })
 
