@@ -31,6 +31,7 @@ export interface GameState {
 
 const REGISTRY_KEY = 'gameState'
 const SAVE_SLOT_KEY = 'saveSlot'
+const PLAYED_SINCE_KEY = 'playedSince'
 
 // ── Factory ──
 
@@ -102,6 +103,22 @@ export function setSaveSlot(
   slot: number,
 ): void {
   scene.registry.set(SAVE_SLOT_KEY, slot)
+}
+
+/**
+ * Seconds the game being played has been played, up to now. What is kept is the moment a game with
+ * that play time would have begun, so the time in a fight or on the rest screen counts too.
+ */
+export function getPlayTime(scene: { registry: { get(key: string): unknown } }): number {
+  const playedSince = scene.registry.get(PLAYED_SINCE_KEY) as number | undefined
+  return playedSince === undefined ? 0 : Math.floor((Date.now() - playedSince) / 1000)
+}
+
+export function setPlayTime(
+  scene: { registry: { set(key: string, value: unknown): void } },
+  seconds: number,
+): void {
+  scene.registry.set(PLAYED_SINCE_KEY, Date.now() - seconds * 1000)
 }
 
 // ── Immutable Updaters ──
