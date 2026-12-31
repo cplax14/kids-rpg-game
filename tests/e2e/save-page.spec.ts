@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs'
-import { test, expect, type Page, type Response, type Route } from '@playwright/test'
-import type { CloudSaveRow } from '../../src/models/auth-types'
-import type { SaveGame } from '../../src/models/types'
+import { test, expect, type Page, type Response } from '@playwright/test'
 import {
   type Area,
   type Box,
+  type CloudRow,
   clearMonsters,
   clickMiddle,
   clickText,
@@ -14,10 +12,14 @@ import {
   openMenuWith,
   outside,
   overlaps,
+  pressAtTime,
   pressContinue,
   readFrame,
+  rowOf,
+  saveNamed,
   sceneBoxes,
-  signIn,
+  signInToCloud,
+  storedSave,
   waitForScene,
 } from './game-helpers'
 
@@ -135,51 +137,6 @@ test('keeps a press on an open question from the empty slots under it', async ({
   expect(await shownTexts(page)).toContain(words)
   expect(await storedSaves(page)).toEqual([ada, null, null])
 })
-
-type CloudRow = Omit<CloudSaveRow, 'id' | 'user_id' | 'created_at' | 'save_data'> & {
-  save_data: SaveGame
-}
-
-/**
- * Signs in to a stand-in cloud, which holds back its answers about some slots until released. It
- * refuses every write to the slots in `refused`, and every read of those in `unreadable`. Like the
- * service, it adds a save only to an empty slot, updates or deletes only the save that the request
- * names, and answers with the rows it changed.
- */
-async function signInToCloud(page: Page, heldSlots: number[] = []) {
-  const cloud = new Map<number, CloudRow>()
-  const refused = new Set<number>()
-  const unreadable = new Set<number>()
-  let release = () => {}
-  const released = new Promise<void>((resolve) => (release = resolve))
-  await signIn(page, async (route: Route) => {
-    const request = route.request()
-    const method = request.method()
-    const row: CloudRow | null = ['POST', 'PATCH'].includes(method) ? request.postDataJSON() : null
-    const query = new URL(request.url()).searchParams
-    const slot = row?.slot_number ?? Number(query.get('slot_number')?.replace('eq.', ''))
-    if (heldSlots.includes(slot)) await released
-    if ((method !== 'GET' && refused.has(slot)) || (method === 'GET' && unreadable.has(slot))) {
-      return route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
-    }
-    const held = cloud.get(slot)
-    if (method === 'GET') {
-      // The service's own answer when a slot has no save
-      return route.fulfill(held ? { json: held } : { status: 406, json: { code: 'PGRST116' } })
-    }
-    if (method === 'POST' && held) {
-      return route.fulfill({ status: 409, json: { code: '23505' } })
-    }
-    const named = query.get('save_data->>timestamp')
-    if (method !== 'POST' && (!held || (named && named !== `eq.${held.save_data.timestamp}`))) {
-      return route.fulfill({ json: [] })
-    }
-    if (row) cloud.set(slot, row)
-    else cloud.delete(slot)
-    return route.fulfill({ json: [{ slot_number: slot }] })
-  })
-  return { cloud, refused, unreadable, release }
-}
 
 const slotsIn = (cloud: Map<number, CloudRow>): number[] => [...cloud.keys()].sort()
 
@@ -310,31 +267,6 @@ test('marks each save in its row by how its own cloud copy fares', async ({ page
   await expectMarks(page, ['Synced', 'Sync failed', null])
 })
 
-const storedSave: string = JSON.parse(
-  readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'),
-)['kids-rpg:save-slot-0']
-
-function saveNamed(name: string, timestamp?: string): SaveGame {
-  const save: SaveGame = JSON.parse(storedSave)
-  return {
-    ...save,
-    timestamp: timestamp ?? save.timestamp,
-    player: { ...save.player, name },
-  }
-}
-
-/** A save as the cloud holds it. */
-const rowOf = (slot: number, save: SaveGame): CloudRow => ({
-  slot_number: slot,
-  save_data: save,
-  version: save.version,
-  player_name: save.player.name,
-  player_level: save.player.level,
-  play_time: save.playTime,
-  current_area_id: save.currentAreaId,
-  updated_at: save.timestamp,
-})
-
 /** Opens the title screen with these saves of the signed-in player, from slot 1 on. */
 async function openTitle(page: Page, saves: string[]): Promise<void> {
   await page.addInitScript(
@@ -424,30 +356,6 @@ async function frameIn(page: Page, color: number): Promise<Area> {
 /** Where the open box has these words. It is drawn last, over a page that has a Cancel too. */
 async function onBox(page: Page, words: string, scene = 'TitleScene'): Promise<Box> {
   return (await sceneBoxes(page, scene)).findLast(({ text }) => text === words)!
-}
-
-/**
- * Presses a place at times the test sets, by the page's clock. A busy computer spreads two real clicks
- * further apart than the presses of a double click, and a quick one brings two separate clicks as close.
- * The game draws nothing between presses given together.
- */
-async function pressAtTime(page: Page, place: Area, ...times: number[]): Promise<void> {
-  await page.evaluate(
-    async ({ x, y, times }) => {
-      const { game } = window as unknown as { game: Phaser.Game }
-      // A button can be clicked only from the game's next step after it appears
-      await new Promise((resolve) => game.events.once('poststep', resolve))
-      const { left, top, width } = game.canvas.getBoundingClientRect()
-      const at = { clientX: left + (x * width) / 1280, clientY: top + (y * width) / 1280 }
-      for (const time of times) {
-        for (const type of ['mousedown', 'mouseup']) {
-          const event = new MouseEvent(type, { ...at, bubbles: true })
-          game.canvas.dispatchEvent(Object.defineProperty(event, 'timeStamp', { value: time }))
-        }
-      }
-    },
-    { x: (place.left + place.right) / 2, y: (place.top + place.bottom) / 2, times },
-  )
 }
 
 /** A time well after every real click so far, by the page's clock. */

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { Page, Route, expect } from '@playwright/test'
 import sharp from 'sharp'
-import type { QuestDefinition, QuestProgress } from '../../src/models/types'
+import type { CloudSaveRow } from '../../src/models/auth-types'
+import type { QuestDefinition, QuestProgress, SaveGame } from '../../src/models/types'
 
 /**
  * Helper functions for interacting with the Phaser game in E2E tests
@@ -604,6 +605,63 @@ export async function signIn(
   )
 }
 
+export type CloudRow = Omit<CloudSaveRow, 'id' | 'user_id' | 'created_at' | 'save_data'> & {
+  save_data: SaveGame
+}
+
+/** A save as the cloud holds it. */
+export const rowOf = (slot: number, save: SaveGame): CloudRow => ({
+  slot_number: slot,
+  save_data: save,
+  version: save.version,
+  player_name: save.player.name,
+  player_level: save.player.level,
+  play_time: save.playTime,
+  current_area_id: save.currentAreaId,
+  updated_at: save.timestamp,
+})
+
+/**
+ * Signs in to a stand-in cloud, which holds back its answers about some slots until released. It
+ * refuses every write to the slots in `refused`, and every read of those in `unreadable`. Like the
+ * service, it adds a save only to an empty slot, updates or deletes only the save that the request
+ * names, and answers with the rows it changed.
+ */
+export async function signInToCloud(page: Page, heldSlots: number[] = []) {
+  const cloud = new Map<number, CloudRow>()
+  const refused = new Set<number>()
+  const unreadable = new Set<number>()
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await signIn(page, async (route: Route) => {
+    const request = route.request()
+    const method = request.method()
+    const row: CloudRow | null = ['POST', 'PATCH'].includes(method) ? request.postDataJSON() : null
+    const query = new URL(request.url()).searchParams
+    const slot = row?.slot_number ?? Number(query.get('slot_number')?.replace('eq.', ''))
+    if (heldSlots.includes(slot)) await released
+    if ((method !== 'GET' && refused.has(slot)) || (method === 'GET' && unreadable.has(slot))) {
+      return route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
+    }
+    const held = cloud.get(slot)
+    if (method === 'GET') {
+      // The service's own answer when a slot has no save
+      return route.fulfill(held ? { json: held } : { status: 406, json: { code: 'PGRST116' } })
+    }
+    if (method === 'POST' && held) {
+      return route.fulfill({ status: 409, json: { code: '23505' } })
+    }
+    const named = query.get('save_data->>timestamp')
+    if (method !== 'POST' && (!held || (named && named !== `eq.${held.save_data.timestamp}`))) {
+      return route.fulfill({ json: [] })
+    }
+    if (row) cloud.set(slot, row)
+    else cloud.delete(slot)
+    return route.fulfill({ json: [{ slot_number: slot }] })
+  })
+  return { cloud, refused, unreadable, release }
+}
+
 /** Every text and click area a scene is showing, in the game's own 1280 by 720 units. */
 export async function sceneBoxes(page: Page, scene: string): Promise<Box[]> {
   return page.evaluate((scene) => {
@@ -646,18 +704,103 @@ export async function clickText(page: Page, label: string, scene = 'MenuScene'):
   await clickMiddle(page, target)
 }
 
-/**
- * Opens the title screen's Load page and waits until a press on it counts. The page takes none that could
- * be the second of a double click on Continue, and a press a second later is one of its own.
- */
-export async function pressContinue(page: Page): Promise<void> {
-  const shown = async () => (await sceneBoxes(page, 'TitleScene')).map(({ text }) => text)
-  await expect.poll(shown, { timeout: 0 }).toContain('Continue')
-  await clickText(page, 'Continue', 'TitleScene')
+/** Waits until a scene shows a text, and clicks it. */
+export async function press(page: Page, label: string, scene: string): Promise<void> {
+  await expect
+    .poll(async () => (await sceneBoxes(page, scene)).map(({ text }) => text), { timeout: 0 })
+    .toContain(label)
+  await clickText(page, label, scene)
+}
+
+/** Waits until a press counts: a page takes none that could be the second of a double click. */
+export async function waitOutDoubleClick(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     const { game } = window as unknown as { game: Phaser.Game }
     return performance.now() - game.input.activePointer.downTime > 1000
   })
+}
+
+/** Opens the title screen's Load page and waits until a press on it counts. */
+export async function pressContinue(page: Page): Promise<void> {
+  await press(page, 'Continue', 'TitleScene')
+  await waitOutDoubleClick(page)
+}
+
+/**
+ * Presses a place at times the test sets, by the page's clock. A busy computer spreads two real clicks
+ * further apart than the presses of a double click, and a quick one brings two separate clicks as close.
+ * The game draws nothing between presses given together.
+ */
+export async function pressAtTime(page: Page, place: Area, ...times: number[]): Promise<void> {
+  await page.evaluate(
+    async ({ x, y, times }) => {
+      const { game } = window as unknown as { game: Phaser.Game }
+      // A button can be clicked only from the game's next step after it appears
+      await new Promise((resolve) => game.events.once('poststep', resolve))
+      const { left, top, width } = game.canvas.getBoundingClientRect()
+      const at = { clientX: left + (x * width) / 1280, clientY: top + (y * width) / 1280 }
+      for (const time of times) {
+        for (const type of ['mousedown', 'mouseup']) {
+          const event = new MouseEvent(type, { ...at, bubbles: true })
+          game.canvas.dispatchEvent(Object.defineProperty(event, 'timeStamp', { value: time }))
+        }
+      }
+    },
+    { x: (place.left + place.right) / 2, y: (place.top + place.bottom) / 2, times },
+  )
+}
+
+/** The stored save of each slot, or null for an empty one. */
+export type Slots = (string | null)[]
+
+const slotKeys = (user?: string): string[] =>
+  [0, 1, 2].map((slot) => `kids-rpg:save-slot-${user ? `${user}-` : ''}${slot}`)
+
+export const readSlots = (page: Page, user?: string): Promise<Slots> =>
+  page.evaluate((keys) => keys.map((key) => localStorage.getItem(key)), slotKeys(user))
+
+/** A save the game made. */
+export const storedSave: string = JSON.parse(
+  readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'),
+)['kids-rpg:save-slot-0']
+
+/** The same save under this player's name, made at this time. */
+export function saveNamed(name: string, timestamp?: string): SaveGame {
+  const save: SaveGame = JSON.parse(storedSave)
+  return {
+    ...save,
+    timestamp: timestamp ?? save.timestamp,
+    player: { ...save.player, name },
+  }
+}
+
+/** Puts these players' saves in the three slots of each page opened from now on. */
+export async function storeSaves(page: Page, names: (string | null)[]): Promise<Slots> {
+  const saves = names.map((name) => name && JSON.stringify(saveNamed(name)))
+  await page.addInitScript(
+    ({ saves, keys }) =>
+      saves.forEach((save, slot) => save && localStorage.setItem(keys[slot], save)),
+    { saves, keys: slotKeys() },
+  )
+  return saves
+}
+
+/** Waits for the next save and answers which slots changed. */
+export async function slotsSavedSince(
+  page: Page,
+  before: Slots,
+  user?: string,
+): Promise<number[]> {
+  const changed = await page.waitForFunction(
+    ({ before, keys }) => {
+      const slots = [1, 2, 3].filter(
+        (slot) => localStorage.getItem(keys[slot - 1]) !== before[slot - 1],
+      )
+      return slots.length > 0 && slots
+    },
+    { before, keys: slotKeys(user) },
+  )
+  return (await changed.jsonValue()) as number[]
 }
 
 /** Sets the hero down beside a person in the village and talks to them. */
