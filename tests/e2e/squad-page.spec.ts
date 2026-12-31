@@ -3,16 +3,19 @@ import {
   type Area,
   clickText,
   contrastIn,
+  filledWidth,
   longestNamedMonster,
   menuBoxes,
   openMenuWith,
   outside,
   overlaps,
+  readFrame,
 } from './game-helpers'
 
 // Intent: the squad page lists every attack a monster knows, up to six, without covering the
 // buttons below the list. The longest monster name stays inside its squad slot and its picture
-// box, and the Squad heading can be read.
+// box, and the Squad heading can be read. The health, XP and bond bars of a monster with none of them
+// are empty, after a bug where each had a speck of color at its left end.
 
 /** The first squad slot, up to where its element dot starts. */
 const SLOT_NAME_AREA: Area = { left: 70, right: 249, top: 205, bottom: 275 }
@@ -82,4 +85,60 @@ test('draws the Squad heading so it stands out from the panel', async ({ page })
     },
   })
   expect(await contrastIn(picture)).toBeGreaterThan(4.5)
+})
+
+test('the health, XP and bond bars of a monster with none of them are empty', async ({ page }) => {
+  await openMenuWith(page, 'mossbun', 5)
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game } = window as any
+    const { CharacterSystem, GameStateManager } = window.__TEST_EXPORTS__!
+    const state = GameStateManager.getGameState(game)
+    const [monster] = state.squad
+    const holding = (nickname: string, share: number) => ({
+      ...monster,
+      instanceId: nickname,
+      nickname,
+      experience: CharacterSystem.getXpToNextLevel(monster.level) * share,
+      bondLevel: 100 * share,
+      stats: { ...monster.stats, currentHp: monster.stats.maxHp * share },
+    })
+    GameStateManager.setGameState(game, {
+      ...state,
+      squad: [holding('None', 0), holding('Half', 0.5)],
+    })
+  })
+  await clickText(page, 'Squad')
+
+  const shown = async (words: string) =>
+    (await menuBoxes(page)).filter(({ text }) => text === words).sort((a, b) => a.top - b.top)
+  /** The filled width of a bar, by how far it is from the top left of the words beside it. */
+  const filled = async (words: Area, across: number, down: number, width: number, height: number) =>
+    filledWidth(await readFrame(page), {
+      left: Math.round(words.left) + across,
+      top: Math.round(words.top) + down,
+      width,
+      height,
+    })
+
+  await expect.poll(async () => (await shown('Lv. 5')).length).toBe(2)
+  const [none, half] = await shown('Lv. 5')
+  // Read before a row is open, since an open row is blue all over.
+  const health = {
+    None: await filled(none, 0, 20, 140, 8),
+    Half: await filled(half, 0, 20, 140, 8),
+  }
+  const widthsOf = async (name: 'None' | 'Half', bond: string) => {
+    await clickText(page, name)
+    await expect.poll(async () => (await shown(bond)).length).toBe(1)
+    const [[xpWords], [bondWords]] = [await shown('XP:'), await shown('Bond:')]
+    return {
+      health: health[name],
+      xp: await filled(xpWords, 30, 2, 180, 10),
+      bond: await filled(bondWords, 55, 2, 150, 12),
+    }
+  }
+  expect(await widthsOf('None', '0%')).toEqual({ health: 0, xp: 0, bond: 0 })
+  // Half of each bar, so the widths above do read the bars.
+  expect(await widthsOf('Half', '50%')).toEqual({ health: 70, xp: 90, bond: 75 })
 })

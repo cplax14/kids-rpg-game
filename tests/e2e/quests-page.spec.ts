@@ -4,7 +4,7 @@ import type { Item } from '../../src/models/types'
 import {
   clickMiddle,
   clickText,
-  edgesOf,
+  filledWidth,
   menuBoxes,
   openQuestsPage,
   questData,
@@ -107,18 +107,13 @@ test('the bar of a quest at 0 percent is empty', async ({ page }) => {
   await openQuestsPage(page, { active: [NOT_STARTED, TWO_OF_FIVE] })
   const boxes = await menuBoxes(page)
   const colorAt = await readFrame(page)
-  const coloredWidth = (id: string): number => {
+  const filled = (id: string): number => {
     const name = boxes.find(({ text }) => text === quest(id).name)!
     const left = Math.round(name.left)
-    const top = Math.round(name.top)
-    // The bar is 380 wide and 6 high, 35 below the top of the name, with 2 more on each side here.
-    const bar = { left: left - 2, right: left + 382, top: top + 33, bottom: top + 43 }
-    // The track has no color and the row behind it a faint blue, 24 apart.
-    const colored = edgesOf(colorAt, bar, (color) => Math.max(...color) - Math.min(...color) > 60)
-    // With no color at all, the right edge comes out left of the left one.
-    return Math.max(0, colored.right - colored.left)
+    const top = Math.round(name.top) + 35
+    return filledWidth(colorAt, { left, top, width: 380, height: 6 })
   }
-  expect(coloredWidth(NOT_STARTED.questId)).toBe(0)
+  expect(filled(NOT_STARTED.questId)).toBe(0)
   // Two fifths of 380, so the width above does read the bar.
-  expect(Math.abs(coloredWidth(TWO_OF_FIVE.questId) - 152)).toBeLessThan(3)
+  expect(Math.abs(filled(TWO_OF_FIVE.questId) - 152)).toBeLessThan(3)
 })

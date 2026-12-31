@@ -755,6 +755,19 @@ export function edgesOf(
   }
 }
 
+/** How wide the filled part of a menu bar is, 0 when the bar is empty. */
+export function filledWidth(
+  colorAt: (x: number, y: number) => Color,
+  { left, top, width, height }: { left: number; top: number; width: number; height: number },
+): number {
+  // Round corners can draw past the ends of the track.
+  const around = { left: left - 4, right: left + width + 4, top: top - 2, bottom: top + height + 2 }
+  // The track and any words on it have no color and the page behind it a faint blue, 24 apart.
+  const filled = edgesOf(colorAt, around, (color) => Math.max(...color) - Math.min(...color) > 60)
+  // With no color at all, the right edge comes out left of the left one.
+  return Math.max(0, filled.right - filled.left)
+}
+
 /** How far the middle of one area is from the middle of another. */
 export const offMiddle = (area: Area, around: Area): { across: number; down: number } => ({
   across: (area.left + area.right - around.left - around.right) / 2,
