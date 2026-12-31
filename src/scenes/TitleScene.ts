@@ -512,7 +512,8 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private showSaveLoadPanel(mode: Exclude<SaveLoadMode, 'save'>): void {
-    // Two quick presses of a menu button both arrive here, and only the last page would ever close
+    // The menu can come back while an empty slot is looked for, as when the account panel closes. A page
+    // opened from it is then still open when the search ends, and only the last page would ever close.
     if (this.saveLoadPanel) return
 
     if (this.mainMenuContainer) {

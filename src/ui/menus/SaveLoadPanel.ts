@@ -100,9 +100,11 @@ export class SaveLoadPanel {
   }
 
   private async syncOnOpening(slot: number): Promise<void> {
+    const wasEmpty = !getSaveSlotInfo(slot).exists
     await this.markCloudWork(slot, syncSlot(slot), markAfterSync)
-    // The sync can bring a save that was only in the cloud
-    this.drawSlot(slot)
+    // A sync only ever fills an empty slot. Any other row stays, since one drawn again takes no press
+    // until the game's next step.
+    if (wasEmpty && getSaveSlotInfo(slot).exists) this.drawSlot(slot)
   }
 
   /** Shows on the slot's mark that the cloud works on its save, and then how that ended. */

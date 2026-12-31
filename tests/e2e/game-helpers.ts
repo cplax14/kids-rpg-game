@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { Page, Route, expect } from '@playwright/test'
 import sharp from 'sharp'
-import type { QuestDefinition, QuestProgress } from '../../src/models/types'
+import type { CloudSaveRow } from '../../src/models/auth-types'
+import type { QuestDefinition, QuestProgress, SaveGame } from '../../src/models/types'
 
 /**
  * Helper functions for interacting with the Phaser game in E2E tests
@@ -604,6 +605,63 @@ export async function signIn(
   )
 }
 
+export type CloudRow = Omit<CloudSaveRow, 'id' | 'user_id' | 'created_at' | 'save_data'> & {
+  save_data: SaveGame
+}
+
+/** A save as the cloud holds it. */
+export const rowOf = (slot: number, save: SaveGame): CloudRow => ({
+  slot_number: slot,
+  save_data: save,
+  version: save.version,
+  player_name: save.player.name,
+  player_level: save.player.level,
+  play_time: save.playTime,
+  current_area_id: save.currentAreaId,
+  updated_at: save.timestamp,
+})
+
+/**
+ * Signs in to a stand-in cloud, which holds back its answers about some slots until released. It
+ * refuses every write to the slots in `refused`, and every read of those in `unreadable`. Like the
+ * service, it adds a save only to an empty slot, updates or deletes only the save that the request
+ * names, and answers with the rows it changed.
+ */
+export async function signInToCloud(page: Page, heldSlots: number[] = []) {
+  const cloud = new Map<number, CloudRow>()
+  const refused = new Set<number>()
+  const unreadable = new Set<number>()
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await signIn(page, async (route: Route) => {
+    const request = route.request()
+    const method = request.method()
+    const row: CloudRow | null = ['POST', 'PATCH'].includes(method) ? request.postDataJSON() : null
+    const query = new URL(request.url()).searchParams
+    const slot = row?.slot_number ?? Number(query.get('slot_number')?.replace('eq.', ''))
+    if (heldSlots.includes(slot)) await released
+    if ((method !== 'GET' && refused.has(slot)) || (method === 'GET' && unreadable.has(slot))) {
+      return route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
+    }
+    const held = cloud.get(slot)
+    if (method === 'GET') {
+      // The service's own answer when a slot has no save
+      return route.fulfill(held ? { json: held } : { status: 406, json: { code: 'PGRST116' } })
+    }
+    if (method === 'POST' && held) {
+      return route.fulfill({ status: 409, json: { code: '23505' } })
+    }
+    const named = query.get('save_data->>timestamp')
+    if (method !== 'POST' && (!held || (named && named !== `eq.${held.save_data.timestamp}`))) {
+      return route.fulfill({ json: [] })
+    }
+    if (row) cloud.set(slot, row)
+    else cloud.delete(slot)
+    return route.fulfill({ json: [{ slot_number: slot }] })
+  })
+  return { cloud, refused, unreadable, release }
+}
+
 /** Every text and click area a scene is showing, in the game's own 1280 by 720 units. */
 export async function sceneBoxes(page: Page, scene: string): Promise<Box[]> {
   return page.evaluate((scene) => {
@@ -701,16 +759,24 @@ const slotKeys = (user?: string): string[] =>
 export const readSlots = (page: Page, user?: string): Promise<Slots> =>
   page.evaluate((keys) => keys.map((key) => localStorage.getItem(key)), slotKeys(user))
 
-/** A save the game made, under this player's name. */
-export function saveOf(name: string): string {
-  const stored = JSON.parse(readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'))
-  const save = JSON.parse(stored['kids-rpg:save-slot-0'])
-  return JSON.stringify({ ...save, player: { ...save.player, name } })
+/** A save the game made. */
+export const storedSave: string = JSON.parse(
+  readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'),
+)['kids-rpg:save-slot-0']
+
+/** The same save under this player's name, made at this time. */
+export function saveNamed(name: string, timestamp?: string): SaveGame {
+  const save: SaveGame = JSON.parse(storedSave)
+  return {
+    ...save,
+    timestamp: timestamp ?? save.timestamp,
+    player: { ...save.player, name },
+  }
 }
 
 /** Puts these players' saves in the three slots of each page opened from now on. */
 export async function storeSaves(page: Page, names: (string | null)[]): Promise<Slots> {
-  const saves = names.map((name) => name && saveOf(name))
+  const saves = names.map((name) => name && JSON.stringify(saveNamed(name)))
   await page.addInitScript(
     ({ saves, keys }) =>
       saves.forEach((save, slot) => save && localStorage.setItem(keys[slot], save)),

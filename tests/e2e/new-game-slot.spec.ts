@@ -3,9 +3,10 @@ import {
   press,
   pressAtTime,
   readSlots,
-  saveOf,
+  rowOf,
+  saveNamed,
   sceneBoxes,
-  signIn,
+  signInToCloud,
   type Slots,
   slotsSavedSince,
   storeSaves,
@@ -79,31 +80,10 @@ test('a double click on New Game picks no slot', async ({ page }) => {
   expect(await shownTexts(page)).not.toContain('Overwrite the save in slot 1?')
 })
 
-/** Signs in to a stand-in cloud with Ada's save in slot 1, on a computer without saves. */
-async function signInWithCloudSave(page: Page, reads: 'answered' | 'refused' | 'silent') {
-  const ada = { slot_number: 0, player_name: 'Ada', save_data: JSON.parse(saveOf('Ada')) }
-  const cloud = new Map<number, { player_name: string }>([[0, ada]])
-  await signIn(page, async (route) => {
-    const request = route.request()
-    if (request.method() === 'POST') {
-      const row = request.postDataJSON()
-      cloud.set(row.slot_number, row)
-      return route.fulfill({ status: 201, json: [{ slot_number: row.slot_number }] })
-    }
-    if (reads === 'silent') return
-    if (reads === 'refused') {
-      return route.fulfill({ status: 503, json: { message: 'Service unavailable' } })
-    }
-    const slot = Number(new URL(request.url()).searchParams.get('slot_number')?.replace('eq.', ''))
-    const json = cloud.get(slot)
-    // The service's own answer when a slot has no save
-    return route.fulfill(json ? { json } : { status: 406, json: { code: 'PGRST116' } })
-  })
-  return { ada, cloud }
-}
-
 test('a new game leaves a slot whose save is only in the cloud', async ({ page }) => {
-  const { ada, cloud } = await signInWithCloudSave(page, 'answered')
+  const { cloud } = await signInToCloud(page)
+  const ada = rowOf(0, saveNamed('Ada'))
+  cloud.set(0, ada)
   await pressNewGame(page)
   const before = [JSON.stringify(ada.save_data), null, null]
   expect(await saveNewGame(page, before, 'player')).toEqual([2])
@@ -111,11 +91,14 @@ test('a new game leaves a slot whose save is only in the cloud', async ({ page }
   expect(cloud.get(0)).toBe(ada)
 })
 
-for (const reads of ['refused', 'silent'] as const) {
+const ALL_SLOTS = [0, 1, 2]
+
+for (const reads of ['refused', 'silent']) {
   test(`a new game asks before it takes a slot when the cloud's answer is ${reads}`, async ({
     page,
   }) => {
-    await signInWithCloudSave(page, reads)
+    const { unreadable } = await signInToCloud(page, reads === 'silent' ? ALL_SLOTS : [])
+    if (reads === 'refused') ALL_SLOTS.forEach((slot) => unreadable.add(slot))
     await pressNewGame(page)
     await pickSlot(page, 'Empty Slot')
     await expectShown(page, 'The cloud may have a save in slot 1.\nOverwrite it?')
