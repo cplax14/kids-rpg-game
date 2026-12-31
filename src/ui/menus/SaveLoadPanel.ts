@@ -52,7 +52,8 @@ export class SaveLoadPanel {
   private onSelect?: (slot: number) => void
   private onCancel?: () => void
   private playTime: number
-  private selectedSlot: number = -1
+  /** The save the player pressed last, while its cloud copy is checked before it loads. */
+  private slotToLoad: number | null = null
   private confirmDialog: Phaser.GameObjects.Container | null = null
   private conflictPanel: ConflictResolutionPanel | null = null
   private slots: Phaser.GameObjects.Container
@@ -61,7 +62,6 @@ export class SaveLoadPanel {
   private cloudStatus: SyncStatus[] = Array(SAVE_SLOTS).fill('idle')
   private cloudWork: Promise<unknown>[] = []
   private savedWords: Phaser.GameObjects.Text | null = null
-  private isSyncing = false
   private lastPressTime: number
 
   constructor(scene: Phaser.Scene, x: number, y: number, options: SaveLoadPanelOptions) {
@@ -320,12 +320,15 @@ export class SaveLoadPanel {
   }
 
   private async handleLoad(slot: number): Promise<void> {
-    if (CLOUD_SAVE_ENABLED && isAuthenticated() && !this.isSyncing) {
-      // Check for sync/conflict before loading
-      this.isSyncing = true
+    if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
+      // Loading it now would skip the question that its running check can end with
+      if (this.slotToLoad === slot) return
+
+      this.slotToLoad = slot
       const result = await this.markCloudWork(slot, syncSlot(slot), markAfterSync)
-      this.isSyncing = false
-      if (!this.container.active) return
+      // During the check the player can have left the page or pressed another save
+      if (!this.container.active || this.slotToLoad !== slot) return
+      this.slotToLoad = null
 
       if (result.conflictInfo) {
         this.showConflictResolution(result.conflictInfo)
