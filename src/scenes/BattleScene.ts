@@ -202,10 +202,10 @@ export class BattleScene extends Phaser.Scene {
         ? `${this.bossData.name}, ${this.bossData.title}, appears!`
         : 'A wild monster appeared!'
 
-      // Show first battle tutorial
-      checkAndShowTutorial(this, 'first_battle')
-
-      this.hud.showMessage(introMessage).then(() => {
+      // The tip covers the fight, so a turn taken behind it would go unseen. Settled, not fulfilled: a
+      // tip that cannot load must not leave the player stuck in the fight.
+      const tipClosed = checkAndShowTutorial(this, 'first_battle')
+      Promise.allSettled([tipClosed, this.hud.showMessage(introMessage)]).then(() => {
         this.startNextTurn()
       })
     })

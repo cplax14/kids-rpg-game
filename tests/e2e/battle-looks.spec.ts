@@ -1,10 +1,11 @@
 import { test, expect, type Page } from '@playwright/test'
-import { startNewGame, waitForPlayerTurn, waitForScene } from './game-helpers'
+import { markTutorialComplete, startNewGame, waitForPlayerTurn, waitForScene } from './game-helpers'
 
 /**
  * Intent: an attack that hits several monsters shows on each one, from either
  * side, with at most one full-screen flash and no freeze for the fire, leaf and
  * lightning looks. A monster saved before those looks existed plays them too.
+ * Source: the request to give fire, leaf and lightning attacks their own looks.
  */
 
 const TEAM = ['fireflamer', 'plant-grower', 'thunder-wave']
@@ -12,6 +13,7 @@ const FOES = ['glue-globber', 'dirt-duster', 'lightning-electric']
 
 async function startFight(page: Page): Promise<void> {
   await startNewGame(page)
+  await markTutorialComplete(page, 'tutorial-first-battle')
   await page.evaluate(
     ({ team, foes }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

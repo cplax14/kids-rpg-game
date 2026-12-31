@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import {
   clickCanvas,
   enterArea,
+  markTutorialComplete,
   setFightSpeed,
   startNewGame,
   waitForPlayerTurn,
@@ -27,6 +28,7 @@ const SPIKES_CRASH = 220
 
 async function enterMarsh(page: Page): Promise<void> {
   await startNewGame(page)
+  await markTutorialComplete(page, 'tutorial-first-battle')
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const world = (window as any).game.scene.getScene('WorldScene')

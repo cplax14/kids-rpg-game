@@ -28,6 +28,9 @@ import {
  *
  * Intent: the first catch popup stays until the player closes it, and then counts as seen.
  * Source: a bug where the fight ended behind the popup and took it away unread.
+ *
+ * Intent: no one takes a turn in the first battle until the player closes its popup.
+ * Source: a bug where a monster that moved first attacked unseen behind the popup.
  */
 
 interface Tutorial {
@@ -210,6 +213,38 @@ test.describe('First Battle Tutorial Experience', () => {
     await enterWorld(page)
     await meetMonster(page)
     await eventually.poll(() => isPopupShown(page, FIRST_BATTLE)).toBe(true)
+  })
+
+  test('no one takes a turn until the player closes the first battle popup', async ({ page }) => {
+    await meetMonster(page)
+    // The monster moves first, and its attack is the first thing the fight says after its opening line
+    await page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const scene = (window as any).game.scene.getScene('BattleScene')
+      scene.battle = {
+        ...scene.battle,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        enemySquad: scene.battle.enemySquad.map((c: any) => ({
+          ...c,
+          stats: { ...c.stats, speed: 999 },
+        })),
+      }
+    })
+    const message = () =>
+      page.evaluate(
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        () => (window as any).game.scene.getScene('BattleScene').hud.messageText.text as string,
+      )
+    await eventually.poll(() => isPopupShown(page, FIRST_BATTLE)).toBe(true)
+
+    // A fight that does not wait for the popup has the monster's attack over in under 4 seconds
+    await letGameRun(page, 6000)
+    expect(await isPopupShown(page, FIRST_BATTLE)).toBe(true)
+    expect(await message()).toBe('A wild monster appeared!')
+    expect((await getBattleState(page)).phase).toBe('intro')
+
+    await dismiss(page)
+    await eventually.poll(message).toContain('Mad Cheeks')
   })
 
   test('every tutorial popup shows its words from tutorials.json where the file says', async ({
