@@ -59,6 +59,7 @@ export class QuestLogPanel {
 
     this.createTabs()
     this.refreshList()
+    this.refreshDetail()
   }
 
   private createTabs(): void {
