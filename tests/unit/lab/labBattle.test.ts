@@ -77,6 +77,11 @@ function sceneFor(data: BattleSceneData, state: GameState) {
     battle: createBattle(data.playerCombatants, data.enemyCombatants),
     hud,
     areaId: data.areaId,
+    // Nothing is on screen here, so there is no picture for Size to redraw.
+    drawnSizes: new Map(),
+    playerSprites: [],
+    enemySprites: [],
+    enemyPositions: [],
     registry: {
       get: (key: string) => registry.get(key),
       set: (key: string, value: unknown) => registry.set(key, value),
@@ -141,9 +146,11 @@ describe('a lab fight', () => {
       'capture-capsule',
       'ether-small',
       'potion-small',
+      'power-up-copy',
       'power-up-fire',
       'power-up-lightning',
       'power-up-plant',
+      'power-up-size',
       'power-up-speed',
       'power-up-strength',
     ])

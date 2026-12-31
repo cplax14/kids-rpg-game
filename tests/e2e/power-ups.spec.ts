@@ -30,13 +30,15 @@ import {
  * Intent: in battle, a Power-ups button opens a tray of the icons with counts, a pet can use one as
  * its turn, power-ups are found in chests, shops and boss rewards, saved games keep them and old
  * saves still load.
- * Source: the ask for Fire, Lightning, Plant, Speed and Strength power-ups.
+ * Source: the asks for Fire, Lightning, Plant, Speed and Strength power-ups, then Size and Copy. A
+ * grown pet is drawn bigger, a shrunken enemy smaller, and a grown pet's vine is bigger. Copy with
+ * no move to repeat says so and uses nothing up.
  */
 
 type Counts = Record<string, number>
 
 const TEAM = ['magmawyrm', 'thunder-wave', 'plant-grower', 'pebblit']
-const EVERY_ID = ['fire', 'lightning', 'plant', 'speed', 'strength']
+const EVERY_ID = ['fire', 'lightning', 'plant', 'size', 'speed', 'strength', 'copy']
 // The Power-ups button, under the six battle commands.
 const BUTTON = { x: 165, y: 690 }
 
@@ -171,7 +173,7 @@ async function tray(page: Page): Promise<Entry[]> {
 
 const openTray = async (page: Page): Promise<void> => {
   await clickCanvas(page, BUTTON.x, BUTTON.y)
-  await expect.poll(async () => (await tray(page)).length).toBe(5)
+  await expect.poll(async () => (await tray(page)).length).toBe(EVERY_ID.length)
 }
 
 /**
@@ -216,8 +218,10 @@ test('a pet opens the tray from its own button, and the hero has none', async ({
       ['Fire', 'x2', 'fire'],
       ['Lightning', 'x1', 'lightning'],
       ['Plant', 'x3', 'plant'],
+      ['Size', 'x0', 'size'],
       ['Speed', 'x2', 'speed'],
       ['Strength', 'x0', 'strength'],
+      ['Copy', 'x0', 'copy'],
     ].map(([name, count, id]) => [name, count, { key: `power-up-${id}`, width: 64, height: 64 }]),
   )
   const texts = (await sceneBoxes(page, 'BattleScene')).filter(({ text }) => text !== 'click area')
@@ -238,9 +242,9 @@ test('a pet opens the tray from its own button, and the hero has none', async ({
   expect((await teammateBoxes(page)).filter((box) => overlaps(box, panel))).toEqual([])
 
   // None of this one in the bag: a click does nothing.
-  await clickMiddle(page, entries[4])
+  await clickMiddle(page, entries[5])
   await page.waitForTimeout(300)
-  expect(await tray(page)).toHaveLength(5)
+  expect(await tray(page)).toHaveLength(EVERY_ID.length)
 
   const back = (await sceneBoxes(page, 'BattleScene')).find(({ text }) => text === '< Back')!
   await clickMiddle(page, back)
@@ -364,6 +368,197 @@ test('Speed goes first for three rounds, and Strength makes attacks 30% stronger
   await setFightSpeed(page, 0)
   await withRolls(page, [0.5, 0.500001], () => clickBattleCommand(page, 'attack'))
   expect(await enemyHp(page)).toEqual([before - 104])
+})
+
+/** How big each fighter is drawn, against how big it started, and where its feet are. */
+const drawn = (page: Page) =>
+  page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scene = (window as any).game.scene.getScene('BattleScene')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const of = (sprite: any) => ({
+      scale: Math.round(sprite.scaleY * 1000) / 1000,
+      feet: Math.round(sprite.getBounds().bottom),
+    })
+    return { pets: scene.playerSprites.map(of), enemies: scene.enemySprites.map(of) }
+  })
+
+/** Clicks a fighter's place to aim at it. */
+async function aimAt(page: Page, side: 'player' | 'enemy', index: number): Promise<void> {
+  const place = await page.evaluate(
+    ([side, index]) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const scene = (window as any).game.scene.getScene('BattleScene')
+      const areas = scene.getTargetAreas()
+      const squad = side === 'player' ? scene.battle.playerSquad : scene.battle.enemySquad
+      const id = squad[index as number].combatantId
+      return areas.find((area: { combatantId: string }) => area.combatantId === id) as {
+        x: number
+        y: number
+      }
+    },
+    [side, index] as const,
+  )
+  await clickMiddle(page, { left: place.x, right: place.x, top: place.y, bottom: place.y })
+}
+
+/** Records the widest mound of earth a vine has risen from, which grows with the vine. */
+const watchVines = (page: Page) =>
+  page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scene = (window as any).game.scene.getScene('BattleScene')
+    const graphics = scene.add.graphics.bind(scene.add)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const vine = ((window as any).vine = { width: 0 })
+    scene.add.graphics = (...args: unknown[]) => {
+      const made = graphics(...args)
+      const fillEllipse = made.fillEllipse.bind(made)
+      made.fillEllipse = (x: number, y: number, width: number, height: number) => {
+        vine.width = Math.max(vine.width, width)
+        return fillEllipse(x, y, width, height)
+      }
+      return made
+    }
+  })
+
+test('Size draws a grown pet bigger and a shrunken enemy smaller, until it wears off', async ({
+  page,
+}) => {
+  await startFight(page, ['pebblit', 'pebblit'])
+  await giveBag(page, { size: 2 })
+  await turnOf(page, 'thunder-wave')
+  const before = await drawn(page)
+  const place = await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scene = (window as any).game.scene.getScene('BattleScene')
+    return scene.battle.playerSquad.findIndex(
+      (c: { speciesId?: string }) => c.speciesId === 'thunder-wave',
+    ) as number
+  })
+
+  await openTray(page)
+  await pick(page, 'Size', 'free')
+  await aimAt(page, 'player', place)
+  await waitForPlayerTurn(page)
+  const grown = await drawn(page)
+  expect(grown.pets[place].scale).toBeCloseTo(before.pets[place].scale * 1.3, 2)
+  expect(grown.pets[place].feet).toBe(before.pets[place].feet)
+
+  await turnOf(page, 'pebblit')
+  await openTray(page)
+  await pick(page, 'Size', 'free')
+  await aimAt(page, 'enemy', 0)
+  await waitForPlayerTurn(page)
+  const shrunk = await drawn(page)
+  expect(shrunk.enemies[0].scale).toBeCloseTo(before.enemies[0].scale * 0.7, 2)
+  expect(shrunk.enemies[0].feet).toBe(before.enemies[0].feet)
+  expect(shrunk.enemies[1]).toEqual(before.enemies[1])
+  expect(await bag(page)).toEqual({})
+
+  // Both are back to their own size once their turns have gone by. How many player turns that takes
+  // depends on the fighters' order, which speed rolls decide; the unit tests count the three turns.
+  const anySized = () =>
+    page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { battle } = (window as any).game.scene.getScene('BattleScene')
+      return [...battle.playerSquad, ...battle.enemySquad].some(
+        (c: { statusEffects: { effect: { type: string } }[] }) =>
+          c.statusEffects.some(({ effect }) => effect.type === 'big' || effect.type === 'small'),
+      )
+    })
+  for (let turn = 0; turn < 40 && (await anySized()); turn++) {
+    await clickBattleCommand(page, 'defend')
+    await waitForPlayerTurn(page)
+  }
+  expect(await anySized()).toBe(false)
+  await expect.poll(() => drawn(page)).toEqual(before)
+})
+
+test("a grown plant pet's vines are bigger", async ({ page }) => {
+  await startFight(page)
+  await giveBag(page, { size: 1, plant: 2 })
+  await turnOf(page, 'plant-grower')
+  await watchVines(page)
+  await openTray(page)
+  await pick(page, 'Plant', 'free')
+  await waitForPlayerTurn(page)
+  const widest = () =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    page.evaluate(() => (window as any).vine.width as number)
+  const usual = await widest()
+
+  await turnOf(page, 'plant-grower')
+  const place = await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scene = (window as any).game.scene.getScene('BattleScene')
+    return scene.currentTurnIndex as number
+  })
+  const own = await page.evaluate((turn) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scene = (window as any).game.scene.getScene('BattleScene')
+    const id = scene.battle.turnOrder[turn].combatantId
+    return scene.battle.playerSquad.findIndex(
+      (c: { combatantId: string }) => c.combatantId === id,
+    ) as number
+  }, place)
+  await openTray(page)
+  await pick(page, 'Size', 'free')
+  await aimAt(page, 'player', own)
+
+  await turnOf(page, 'plant-grower')
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await page.evaluate(() => ((window as any).vine.width = 0))
+  await openTray(page)
+  await pick(page, 'Plant', 'free')
+  await waitForPlayerTurn(page)
+  expect(await widest()).toBeCloseTo(usual * 1.3, 1)
+})
+
+test('Copy repeats the move an enemy made, and says when there is none', async ({ page }) => {
+  await startFight(page, ['pebblit', 'pebblit'])
+  await giveBag(page, { copy: 2 })
+  // The first turns can come before any enemy's: the move each has made is cleared to be sure.
+  await turnOf(page, 'thunder-wave')
+  const setMoves = (moved: boolean[]) =>
+    page.evaluate((moved) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const scene = (window as any).game.scene.getScene('BattleScene')
+      scene.battle = {
+        ...scene.battle,
+        enemySquad: scene.battle.enemySquad.map((enemy: object, i: number) => ({
+          ...enemy,
+          lastMove: moved[i] ? { ability: null } : undefined,
+        })),
+      }
+    }, moved)
+
+  await setMoves([false, false])
+  await openTray(page)
+  await pick(page, 'Copy', 'free')
+  expect(await message(page)).toBe('No enemy has made a move yet.')
+  expect(await tray(page)).toHaveLength(EVERY_ID.length)
+  expect(await bag(page)).toEqual({ copy: 2 })
+
+  // One has moved: the player picks, and the other one has nothing to give.
+  await setMoves([true, false])
+  await pick(page, 'Copy', 'free')
+  await aimAt(page, 'enemy', 1)
+  expect(await message(page)).toMatch(/^Pebblit.* has not made a move yet\.$/)
+  expect(await bag(page)).toEqual({ copy: 2 })
+  expect(await actorOfTurn(page)).toBe('thunder-wave')
+
+  await levelNumbers(page)
+  await setMoves([true, false])
+  const before = await enemyHp(page)
+  await pick(page, 'Copy', 'free')
+  await setFightSpeed(page, 0)
+  await withRolls(page, [0.5, 0.500001], () => aimAt(page, 'enemy', 0))
+  expect(await message(page)).toMatch(/^Copy! Thunder Wave attacks Pebblit.* for 80 damage!$/)
+  expect((await enemyHp(page)).map((hp, i) => before[i] - hp)).toEqual([80, 0])
+  expect(await bag(page)).toEqual({ copy: 1 })
+  await setFightSpeed(page, QUICK_FIGHT)
+  await waitForPlayerTurn(page)
+  expect(await actorOfTurn(page)).not.toBe('thunder-wave')
 })
 
 test('chests, the village shop and a boss put power-ups in the bag', async ({ page }) => {

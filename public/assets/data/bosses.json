@@ -56,7 +56,8 @@
         { "itemId": "potion-large", "quantity": 2 },
         { "itemId": "super-capsule", "quantity": 1 },
         { "itemId": "power-up-plant", "quantity": 2 },
-        { "itemId": "power-up-strength", "quantity": 1 }
+        { "itemId": "power-up-strength", "quantity": 1 },
+        { "itemId": "power-up-size", "quantity": 1 }
       ],
       "unlocksArea": "crystal-caves"
     }
@@ -125,7 +126,8 @@
         { "itemId": "ultra-capsule", "quantity": 2 },
         { "itemId": "ether-medium", "quantity": 2 },
         { "itemId": "power-up-lightning", "quantity": 2 },
-        { "itemId": "power-up-speed", "quantity": 1 }
+        { "itemId": "power-up-speed", "quantity": 1 },
+        { "itemId": "power-up-copy", "quantity": 1 }
       ],
       "unlocksArea": "volcanic-peak"
     }
@@ -161,7 +163,8 @@
         { "itemId": "ultra-capsule", "quantity": 2 },
         { "itemId": "ether-large", "quantity": 2 },
         { "itemId": "power-up-fire", "quantity": 2 },
-        { "itemId": "power-up-strength", "quantity": 1 }
+        { "itemId": "power-up-strength", "quantity": 1 },
+        { "itemId": "power-up-size", "quantity": 1 }
       ],
       "unlocksArea": "seaside-grotto"
     }
@@ -197,7 +200,8 @@
         { "itemId": "ultra-capsule", "quantity": 3 },
         { "itemId": "ether-large", "quantity": 3 },
         { "itemId": "power-up-lightning", "quantity": 2 },
-        { "itemId": "power-up-speed", "quantity": 2 }
+        { "itemId": "power-up-speed", "quantity": 2 },
+        { "itemId": "power-up-copy", "quantity": 1 }
       ],
       "unlocksArea": "shadow-marsh"
     }
@@ -265,7 +269,9 @@
         { "itemId": "ether-large", "quantity": 5 },
         { "itemId": "master-capsule", "quantity": 1 },
         { "itemId": "power-up-strength", "quantity": 3 },
-        { "itemId": "power-up-speed", "quantity": 3 }
+        { "itemId": "power-up-speed", "quantity": 3 },
+        { "itemId": "power-up-size", "quantity": 2 },
+        { "itemId": "power-up-copy", "quantity": 2 }
       ]
     }
   }

@@ -10,6 +10,7 @@ import type {
   CharacterStats,
   ItemDrop,
   MonsterElement,
+  Move,
   StatusEffectType,
   TargetType,
 } from '../models/types'
@@ -29,7 +30,8 @@ import {
   SPEED_TURNS,
   STRENGTH_TURNS,
   STRENGTH_MULTIPLIER,
-  type PowerUpId,
+  SIZE_TURNS,
+  getSizeFactor,
 } from './PowerUpSystem'
 import {
   calculateDamage,
@@ -131,8 +133,10 @@ function hasStatus(combatant: BattleCombatant, type: StatusEffectType): boolean 
   return combatant.statusEffects.some((se) => se.effect.type === type)
 }
 
-function getStrengthMultiplier(attacker: BattleCombatant): number {
-  return hasStatus(attacker, 'strong') ? STRENGTH_MULTIPLIER : 1.0
+/** What the attacker's Strength and Size power-ups do to its damage. */
+function getPowerUpMultiplier(attacker: BattleCombatant): number {
+  const strength = hasStatus(attacker, 'strong') ? STRENGTH_MULTIPLIER : 1.0
+  return strength * getSizeFactor(attacker)
 }
 
 function getEffectiveSpeed(combatant: BattleCombatant): number {
@@ -197,6 +201,8 @@ export interface ActionResult {
   readonly statusApplied: string | null
   readonly message: string
   readonly targetResults: ReadonlyArray<TargetResult> // Per-target results for multi-target abilities
+  /** Set when Copy repeated a move: the move, and whose it was. */
+  readonly copied?: Move & { readonly fromId: string }
 }
 
 export interface ActionOptions {
@@ -210,8 +216,10 @@ export function executeAction(
   options?: ActionOptions,
 ): ActionResult {
   switch (action.type) {
-    case 'attack':
-      return executeBasicAttack(battle, action, options)
+    case 'attack': {
+      const result = executeBasicAttack(battle, action, options)
+      return { ...result, battle: rememberMove(result.battle, action.actorId, null) }
+    }
     case 'ability':
       return executeAbilityAction(battle, action, options)
     case 'defend':
@@ -235,6 +243,10 @@ export function executeAction(
         targetResults: [],
       }
   }
+}
+
+export function rememberMove(battle: Battle, actorId: string, ability: Ability | null): Battle {
+  return updateCombatant(battle, actorId, (c) => ({ ...c, lastMove: { ability } }))
 }
 
 function executeCaptureAction(battle: Battle, action: BattleAction): ActionResult {
@@ -290,7 +302,7 @@ function executeBasicAttack(
 
   // Apply battle spirit damage bonus for player attacks
   const spiritMultiplier = attacker.isPlayer ? getBattleSpiritDamageMultiplier(battle) : 1.0
-  const damage = Math.floor(rawDamage * spiritMultiplier * getStrengthMultiplier(attacker))
+  const damage = Math.floor(rawDamage * spiritMultiplier * getPowerUpMultiplier(attacker))
 
   // Apply min HP protection for enemies (tutorial protection)
   const minHp = !target.isPlayer && options?.enemyMinHp ? options.enemyMinHp : 0
@@ -338,11 +350,23 @@ function executeAbilityAction(
     return createEmptyResult(battle, `${attacker.name} doesn't have enough MP!`)
   }
 
-  const updatedBattle = spendAbility(battle, attacker.combatantId, ability)
+  // Recorded only once paid for, so an attack refused for MP or recharge is not one to Copy.
+  const spent = spendAbility(battle, attacker.combatantId, ability)
+  const paid = rememberMove(spent, attacker.combatantId, ability)
+  return performAbility(paid, attacker, ability, action, options)
+}
 
-  if (!rollAbilityAccuracy(updatedBattle, attacker, ability)) {
+/** What an ability does once it is paid for: it can miss, and otherwise takes effect. */
+function performAbility(
+  battle: Battle,
+  attacker: BattleCombatant,
+  ability: Ability,
+  action: BattleAction,
+  options?: ActionOptions,
+): ActionResult {
+  if (!rollAbilityAccuracy(battle, attacker, ability)) {
     return {
-      battle: updatedBattle,
+      battle,
       damage: 0,
       isCritical: false,
       isEffective: 'normal',
@@ -354,15 +378,15 @@ function executeAbilityAction(
 
   // Handle by ability type
   if (ability.type === 'healing') {
-    return executeHealingAbility(updatedBattle, attacker, ability, action)
+    return executeHealingAbility(battle, attacker, ability, action)
   }
 
   if (ability.type === 'status' && ability.power === 0) {
-    return executeStatusAbility(updatedBattle, attacker, ability, action)
+    return executeStatusAbility(battle, attacker, ability, action)
   }
 
   // Damage abilities
-  return executeDamageAbility(updatedBattle, attacker, ability, action, options)
+  return executeDamageAbility(battle, attacker, ability, action, options)
 }
 
 /** The MP and cooldown a use of the ability costs, whether or not it then lands. */
@@ -439,9 +463,9 @@ function executeDamageAbility(
     // Apply battle spirit damage bonus for player attacks
     const spiritMultiplier = attacker.isPlayer ? getBattleSpiritDamageMultiplier(battle) : 1.0
 
-    // Apply multi-target damage reduction, spirit bonus and Strength
+    // Apply multi-target damage reduction, spirit bonus, Strength and Size
     const damage = Math.floor(
-      rawDamage * damageMultiplier * spiritMultiplier * getStrengthMultiplier(attacker),
+      rawDamage * damageMultiplier * spiritMultiplier * getPowerUpMultiplier(attacker),
     )
 
     const multiplier = getElementMultiplier(attackerElement, defenderElement)
@@ -699,8 +723,62 @@ function executePowerUp(
         ),
         statusApplied: 'Strength',
       }
+    case 'size':
+      return executeSize(battle, actor, action.targetId)
+    case 'copy':
+      return executeCopy(battle, actor, action.targetId, options)
     default:
       return executePowerUpStrike(battle, actor, used.id, action.targetId, options)
+  }
+}
+
+/** Grows one of the actor's own side, or shrinks one of the other. */
+function executeSize(battle: Battle, actor: BattleCombatant, targetId: string | null): ActionResult {
+  const target = findCombatant(battle, targetId ?? '')
+  if (!target) return createEmptyResult(battle, 'Invalid target.')
+
+  const grows = target.isPlayer === actor.isPlayer
+  const [type, name] = grows ? (['big', 'Big'] as const) : (['small', 'Small'] as const)
+  // A status loses a turn as its owner's turn starts, before the attack, so one more is set.
+  const sized = setStatus(battle, target.combatantId, type, name, SIZE_TURNS + 1)
+  const message = grows
+    ? `${target.name} grows bigger! Its attacks hit 30% harder for ${SIZE_TURNS} turns.`
+    : `${target.name} shrinks! Its attacks hit 30% softer for ${SIZE_TURNS} turns.`
+  return { ...createEmptyResult(sized, message), statusApplied: name }
+}
+
+/**
+ * Repeats the chosen enemy's last attack with the actor's own strength, free of MP and recharge.
+ * A heal or a boost it made on its own side goes to the actor's side.
+ */
+function executeCopy(
+  battle: Battle,
+  actor: BattleCombatant,
+  targetId: string | null,
+  options?: ActionOptions,
+): ActionResult {
+  const target = findCombatant(battle, targetId ?? '')
+  const move = target?.lastMove
+  if (!target || !move) return createEmptyResult(battle, 'There is no move to copy.')
+
+  const { ability } = move
+  const isFriendly =
+    ability !== null && ['self', 'single_ally', 'all_allies'].includes(ability.targetType)
+  const repeat: BattleAction = {
+    type: ability ? 'ability' : 'attack',
+    actorId: actor.combatantId,
+    targetId: isFriendly ? actor.combatantId : target.combatantId,
+    targetIds: [],
+    abilityId: ability?.abilityId ?? null,
+    itemId: null,
+  }
+  const result = ability
+    ? performAbility(battle, actor, ability, repeat, options)
+    : executeBasicAttack(battle, repeat, options)
+  return {
+    ...result,
+    message: `Copy! ${result.message}`,
+    copied: { ability, fromId: target.combatantId },
   }
 }
 
@@ -708,7 +786,7 @@ function executePowerUp(
 function executePowerUpStrike(
   battle: Battle,
   actor: BattleCombatant,
-  id: Exclude<PowerUpId, 'speed' | 'strength'>,
+  id: 'fire' | 'lightning' | 'plant',
   targetId: string | null,
   options?: ActionOptions,
 ): ActionResult {
@@ -1179,6 +1257,22 @@ function findCombatant(battle: Battle, combatantId: string): BattleCombatant | u
     battle.playerSquad.find((c) => c.combatantId === combatantId) ??
     battle.enemySquad.find((c) => c.combatantId === combatantId)
   )
+}
+
+function updateCombatant(
+  battle: Battle,
+  combatantId: string,
+  change: (combatant: BattleCombatant) => BattleCombatant,
+): Battle {
+  const update = (c: BattleCombatant): BattleCombatant =>
+    c.combatantId === combatantId ? change(c) : c
+
+  return {
+    ...battle,
+    playerSquad: battle.playerSquad.map(update),
+    enemySquad: battle.enemySquad.map(update),
+    turnOrder: battle.turnOrder.map(update),
+  }
 }
 
 export function applyCombatantDamage(

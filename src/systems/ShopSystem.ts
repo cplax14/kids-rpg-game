@@ -38,6 +38,8 @@ const SHOP_INVENTORIES: Readonly<Record<string, ShopInventory>> = {
       { id: 'power-up-plant', type: 'item', buyPrice: 150, sellPrice: 75 },
       { id: 'power-up-speed', type: 'item', buyPrice: 120, sellPrice: 60 },
       { id: 'power-up-strength', type: 'item', buyPrice: 120, sellPrice: 60 },
+      { id: 'power-up-size', type: 'item', buyPrice: 150, sellPrice: 75 },
+      { id: 'power-up-copy', type: 'item', buyPrice: 150, sellPrice: 75 },
       // Starter equipment
       { id: 'wooden-sword', type: 'equipment', buyPrice: 120, sellPrice: 60 },
       { id: 'wooden-staff', type: 'equipment', buyPrice: 120, sellPrice: 60 },

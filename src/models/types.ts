@@ -154,6 +154,8 @@ export type StatusEffectType =
   | 'defense_up'
   | 'swift'
   | 'strong'
+  | 'big'
+  | 'small'
 
 export interface StatusEffect {
   readonly id: string
@@ -269,6 +271,10 @@ export type BattleState =
   | 'fled'
   | 'capture_attempt'
 
+export interface Move {
+  readonly ability: Ability | null
+}
+
 export interface BattleCombatant {
   readonly combatantId: string
   readonly name: string
@@ -281,6 +287,8 @@ export interface BattleCombatant {
   readonly capturable: boolean
   /** Active ability cooldowns for this combatant */
   readonly cooldowns: ReadonlyArray<AbilityCooldown>
+  /** The last attack made, which Copy repeats. A null ability is the normal attack. */
+  readonly lastMove?: Move
 }
 
 export type BattleActionType = 'attack' | 'ability' | 'item' | 'capture' | 'flee' | 'defend' | 'power_up'
