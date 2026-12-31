@@ -14,8 +14,8 @@ const areas = read<GameAreaDefinition>('areas.json')
 const bosses = read<BossDefinition>('bosses.json')
 const known = new Set(species.map((s) => s.speciesId))
 
-/** From this icon number up are the hand-drawn monsters, which all have a battle picture too. */
-const FIRST_DRAWN_ICON = 51
+/** Every monster from this icon number up has a battle picture too. */
+const BATTLE_REQUIRED_FROM = 51
 
 const sprite = (file: string) => existsSync(path.join(ROOT, 'public/assets/sprites/monsters', file))
 
@@ -29,7 +29,7 @@ describe('monster data', () => {
 
     const missing = Object.entries(MONSTER_ICON_NUMBERS).flatMap(([id, n]) => [
       ...(sprite(`Icon${n}.png`) ? [] : [`${id}: icon`]),
-      ...(n >= FIRST_DRAWN_ICON && !BATTLE_SPRITE_ICONS.has(n) ? [`${id}: battle entry`] : []),
+      ...(n >= BATTLE_REQUIRED_FROM && !BATTLE_SPRITE_ICONS.has(n) ? [`${id}: battle entry`] : []),
       ...(BATTLE_SPRITE_ICONS.has(n) && !sprite(`battle/Battle${n}.png`) ? [`${id}: battle`] : []),
     ])
     expect(missing).toEqual([])

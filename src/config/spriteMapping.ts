@@ -76,6 +76,8 @@ export const MONSTER_ICON_NUMBERS: Readonly<Record<string, number>> = {
   'thunder-wave': 69,
   'glue-globber': 70,
   'dark-dragon': 71,
+
+  // Volcano, grotto and marsh monsters
   bogwitch: 72,
   cinderbird: 73,
   coraldragon: 74,
