@@ -455,12 +455,22 @@ test('Size draws a grown pet bigger and a shrunken enemy smaller, until it wears
   expect(shrunk.enemies[1]).toEqual(before.enemies[1])
   expect(await bag(page)).toEqual({})
 
-  // Both are back to their own size once their three turns have gone by.
-  for (let round = 0; round < 4; round++) {
-    await turnOf(page, 'thunder-wave')
+  // Both are back to their own size once their turns have gone by. How many player turns that takes
+  // depends on the fighters' order, which speed rolls decide; the unit tests count the three turns.
+  const anySized = () =>
+    page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { battle } = (window as any).game.scene.getScene('BattleScene')
+      return [...battle.playerSquad, ...battle.enemySquad].some(
+        (c: { statusEffects: { effect: { type: string } }[] }) =>
+          c.statusEffects.some(({ effect }) => effect.type === 'big' || effect.type === 'small'),
+      )
+    })
+  for (let turn = 0; turn < 40 && (await anySized()); turn++) {
     await clickBattleCommand(page, 'defend')
+    await waitForPlayerTurn(page)
   }
-  await waitForPlayerTurn(page)
+  expect(await anySized()).toBe(false)
   await expect.poll(() => drawn(page)).toEqual(before)
 })
 
