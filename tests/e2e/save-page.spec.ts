@@ -172,9 +172,10 @@ test('deletes a save whose cloud sync is under way, and leaves no cloud mark on 
   await press(page, 'Confirm')
   await expectShown(page, 'Empty Slot')
   await press(page, 'Inventory')
-  const deleted = page.waitForResponse((response) => response.request().method() === 'DELETE')
+  // Once the sync has ended, the delete looks at what the cloud has in the slot
+  const look = page.waitForRequest(/slot_number=eq\.0/)
   release()
-  await deleted
+  await (await look).response()
   await eventually.poll(() => slotsIn(cloud)).toEqual([1, 2])
   expect(await storedSaves(page)).toEqual([null, robin, juno])
   expect((await shownTexts(page)).filter((text) => MARKS.includes(text))).toEqual([])
