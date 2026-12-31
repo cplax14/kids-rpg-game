@@ -90,9 +90,6 @@ const FIRST_ENEMY = { x: 192, y: 180 }
 // Loot rolls that give a shard and a bone from the Pebblit and one fur from the Mossbun
 const LOOT = [0.21, 0.3] as const
 
-// The whole game is loaded, and the village drawn, without a graphics card.
-test.slow()
-
 test('what a fight gives counts toward the quests that ask for it, on the map and in the save', async ({
   page,
 }) => {
