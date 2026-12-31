@@ -703,8 +703,8 @@ export class BattleHUD {
   }
 
   /**
-   * Draws the box around the message. Two lines fit its usual height, and a victory message that
-   * names finds can take four, which still end above the turn tags.
+   * Draws the box around the message. Two lines fit its usual height. A victory message that names
+   * finds can take five, which reach lower than a turn tag of the top row, but no tag is up by then.
    */
   private fitMessageBox(): void {
     const height = Math.max(60, this.messageText.height + 18)
