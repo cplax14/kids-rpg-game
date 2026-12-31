@@ -117,6 +117,8 @@ interface DrawnSize {
 }
 
 const SIZE_CHANGE_MS = 350
+/** How far the turn tag of the lower row can rise before it covers the row above, in pixels. */
+const LOWER_TAG_RISE = 20
 
 // Time window for detecting double-clicks (ms)
 const DOUBLE_CLICK_THRESHOLD = 400
@@ -977,7 +979,12 @@ export class BattleScene extends Phaser.Scene {
     )
     if (spriteIndex >= 0 && this.playerSprites[spriteIndex]) {
       const sprite = this.playerSprites[spriteIndex]
-      this.hud.showActiveTurnIndicator(combatant, sprite.x, sprite.y)
+      // A grown pet's head is higher than usual. In the lower row the tag rises only as far as the
+      // upper row's health bars, and overlaps the head instead.
+      const size = this.drawnSizes.get(sprite)
+      const rise = size ? (size.factor - 1) * sprite.height * size.base : 0
+      const lift = sprite.y > GAME_HEIGHT / 2 ? Math.min(rise, LOWER_TAG_RISE) : rise
+      this.hud.showActiveTurnIndicator(combatant, sprite.x, sprite.y - lift)
     }
   }
 
@@ -1955,10 +1962,13 @@ export class BattleScene extends Phaser.Scene {
     return Promise.all(changes).then(() => undefined)
   }
 
-  /** A shrunken fighter keeps its feet where they were; a grown one swells about its middle. */
+  /**
+   * A fighter keeps its feet where they were, so a grown one does not cover the health bar below it
+   * and a shrunken one does not float.
+   */
   private drawSize(sprite: BattleSprite, base: number, factor: number): void {
     sprite.setScale(base * factor)
-    sprite.setOrigin(0.5, factor < 1 ? 1 - 0.5 / factor : 0.5)
+    sprite.setOrigin(0.5, 1 - 0.5 / factor)
   }
 
   /**

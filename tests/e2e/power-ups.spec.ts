@@ -442,6 +442,7 @@ test('Size draws a grown pet bigger and a shrunken enemy smaller, until it wears
   await waitForPlayerTurn(page)
   const grown = await drawn(page)
   expect(grown.pets[place].scale).toBeCloseTo(before.pets[place].scale * 1.3, 2)
+  expect(grown.pets[place].feet).toBe(before.pets[place].feet)
 
   await turnOf(page, 'pebblit')
   await openTray(page)
