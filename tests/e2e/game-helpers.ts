@@ -718,7 +718,7 @@ export async function pictureBoxes(
   )
 }
 
-type Color = readonly [red: number, green: number, blue: number]
+export type Color = readonly [red: number, green: number, blue: number]
 
 /** The colors of one frame the game drew. */
 export async function readFrame(page: Page): Promise<(x: number, y: number) => Color> {
@@ -762,7 +762,7 @@ export const offMiddle = (area: Area, around: Area): { across: number; down: num
 })
 
 /** WCAG relative luminance of an sRGB color. */
-const luminance = (color: readonly number[]): number => {
+export const luminance = (color: readonly number[]): number => {
   const [r, g, b] = color.map((value) => {
     const part = value / 255
     return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4

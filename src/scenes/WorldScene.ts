@@ -1443,13 +1443,23 @@ export class WorldScene extends Phaser.Scene {
     const centerX = x + width / 2
     const centerY = y + height / 2
 
-    // Create a subtle glow/arrow indicator
-    const indicator = this.add.graphics()
-    indicator.setDepth(DEPTH.BELOW_PLAYER + 1)
+    const glow = this.add.graphics()
+    glow.setDepth(DEPTH.BELOW_PLAYER + 1)
+    glow.fillStyle(0x66bb6a, 0.3)
+    glow.fillRoundedRect(x, y, width, height, 4)
 
-    // Pulsing glow effect
-    indicator.fillStyle(0x66bb6a, 0.3)
-    indicator.fillRoundedRect(x, y, width, height, 4)
+    // The light brick of the caves swallows an arrow that fades with the glow, so the arrow is a
+    // steady graphic of its own. Even solid white has a contrast of only about 3 with that brick,
+    // hence the black edge.
+    const arrow = this.add.graphics()
+    arrow.setDepth(DEPTH.BELOW_PLAYER + 1)
+    arrow.lineStyle(4, 0x000000)
+    arrow.fillStyle(0xffffff)
+    const drawArrow = (...corners: [number, number, number, number, number, number]): void => {
+      // The fill covers the inner half of the line, which leaves an edge 2 wide
+      arrow.strokeTriangle(...corners)
+      arrow.fillTriangle(...corners)
+    }
 
     // Determine exit direction based on zone position relative to map
     const mapWidth = (this.currentArea?.mapWidth ?? 30) * TILE_SIZE
@@ -1457,25 +1467,23 @@ export class WorldScene extends Phaser.Scene {
     const zoneBottom = y + height
     const zoneRight = x + width
 
-    // Add arrow pointing in direction of exit
-    indicator.fillStyle(0xffffff, 0.6)
     if (y <= TILE_SIZE * 4) {
       // North exit - zone is near top
-      indicator.fillTriangle(centerX, y + 4, centerX - 10, y + 18, centerX + 10, y + 18)
+      drawArrow(centerX, y + 4, centerX - 10, y + 18, centerX + 10, y + 18)
     } else if (zoneBottom >= mapHeight - TILE_SIZE * 2) {
       // South exit - zone extends to bottom
-      indicator.fillTriangle(centerX, y + height - 4, centerX - 10, y + height - 18, centerX + 10, y + height - 18)
+      drawArrow(centerX, y + height - 4, centerX - 10, y + height - 18, centerX + 10, y + height - 18)
     } else if (x <= TILE_SIZE * 4) {
       // West exit - zone is near left
-      indicator.fillTriangle(x + 4, centerY, x + 18, centerY - 10, x + 18, centerY + 10)
+      drawArrow(x + 4, centerY, x + 18, centerY - 10, x + 18, centerY + 10)
     } else if (zoneRight >= mapWidth - TILE_SIZE * 2) {
       // East exit - zone extends to right
-      indicator.fillTriangle(x + width - 4, centerY, x + width - 18, centerY - 10, x + width - 18, centerY + 10)
+      drawArrow(x + width - 4, centerY, x + width - 18, centerY - 10, x + width - 18, centerY + 10)
     }
 
     // Pulse animation
     this.tweens.add({
-      targets: indicator,
+      targets: glow,
       alpha: 0.4,
       duration: 1000,
       yoyo: true,
@@ -1483,7 +1491,10 @@ export class WorldScene extends Phaser.Scene {
       ease: 'Sine.easeInOut',
     })
 
-    this.decorationSprites.push(indicator as unknown as Phaser.GameObjects.Sprite)
+    this.decorationSprites.push(
+      glow as unknown as Phaser.GameObjects.Sprite,
+      arrow as unknown as Phaser.GameObjects.Sprite,
+    )
   }
 
   private createInteractables(area: GameAreaDefinition): void {
