@@ -317,42 +317,14 @@ export class GuidanceHUD {
     }
   }
 
-  /**
-   * Play celebration animation when a milestone is completed.
-   */
-  celebrate(message: string): void {
-    // Flash the background gold
+  /** Flashes the panel for a finished milestone, beside the map's line of praise. */
+  celebrate(): void {
     this.scene.tweens.add({
       targets: this.background,
       alpha: { from: 1, to: 0.5 },
       duration: 200,
       yoyo: true,
       repeat: 2,
-    })
-
-    // Show celebration text briefly
-    const celebrationText = this.scene.add.text(
-      HUD_WIDTH / 2,
-      -20,
-      message,
-      {
-        ...TEXT_STYLES.BODY,
-        fontSize: '12px',
-        color: '#ffd54f',
-        stroke: '#000000',
-        strokeThickness: 2,
-      },
-    )
-    celebrationText.setOrigin(0.5)
-    this.container.add(celebrationText)
-
-    this.scene.tweens.add({
-      targets: celebrationText,
-      y: -40,
-      alpha: 0,
-      duration: 2000,
-      ease: 'Power2',
-      onComplete: () => celebrationText.destroy(),
     })
   }
 

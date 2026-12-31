@@ -66,6 +66,7 @@ export class DialogScene extends Phaser.Scene {
   private typewriterTimer: Phaser.Time.TimerEvent | null = null
   private pendingCelebration: { questId: string } | null = null
   private pendingFastTravel: string | null = null
+  private pendingScreen: { key: string; data?: object } | null = null
   private unlockedDestinations: ReadonlyArray<FastTravelDestination> = []
 
   constructor() {
@@ -81,6 +82,7 @@ export class DialogScene extends Phaser.Scene {
     this.parentSceneKey = data.parentSceneKey ?? SCENE_KEYS.WORLD
     this.pendingCelebration = null
     this.pendingFastTravel = null
+    this.pendingScreen = null
     this.unlockedDestinations = data.unlockedDestinations ?? []
 
     // Track NPC talk for quest objectives
@@ -441,13 +443,14 @@ export class DialogScene extends Phaser.Scene {
   private executeAction(action: string, data?: string): void {
     switch (action) {
       case 'open_shop':
-        this.closeDialog()
-        this.scene.launch(SCENE_KEYS.SHOP, { shopId: 'village-shop', mode: data ?? 'buy' })
-        return
+        this.pendingScreen = {
+          key: SCENE_KEYS.SHOP,
+          data: { shopId: 'village-shop', mode: data ?? 'buy' },
+        }
+        break
       case 'open_evolution':
-        this.closeDialog()
-        this.scene.launch(SCENE_KEYS.EVOLUTION)
-        return
+        this.pendingScreen = { key: SCENE_KEYS.EVOLUTION }
+        break
       case 'heal_party': {
         const state = getGameState(this)
         const healed = fullHeal(state.player)
@@ -655,6 +658,13 @@ export class DialogScene extends Phaser.Scene {
       // Emit fast travel event (WorldScene will handle the actual transition)
       EventBus.emit(GAME_EVENTS.FAST_TRAVEL_REQUESTED, { targetAreaId })
 
+      this.scene.stop()
+      return
+    }
+
+    // This screen covers the map, which stays paused until the screen closes and resumes it
+    if (this.pendingScreen) {
+      this.scene.launch(this.pendingScreen.key, this.pendingScreen.data)
       this.scene.stop()
       return
     }

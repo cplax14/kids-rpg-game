@@ -71,19 +71,28 @@ export class EvolutionScene extends Phaser.Scene {
     container.add(title)
 
     const state = getGameState(this)
-    this.stardustText = this.add.text(PANEL_W - 180, 4, `Stardust: ${state.player.stardust}`, {
+    this.stardustText = this.add.text(PANEL_W - 220, 4, `Stardust: ${state.player.stardust}`, {
       ...TEXT_STYLES.BODY,
       fontSize: '16px',
       color: '#ce93d8',
     })
     container.add(this.stardustText)
 
-    const closeHint = this.add.text(PANEL_W - 40, 4, 'ESC', {
-      ...TEXT_STYLES.SMALL,
-      fontSize: '12px',
-      color: '#888888',
+    const closeBtn = this.add.text(PANEL_W - 35, 4, 'X Close', {
+      ...TEXT_STYLES.BODY,
+      fontSize: '16px',
+      color: '#ef5350',
     })
-    container.add(closeHint)
+    closeBtn.setOrigin(1, 0)
+    closeBtn.setInteractive({ useHandCursor: true })
+    closeBtn.on('pointerdown', () => this.close())
+    container.add(closeBtn)
+  }
+
+  private close(): void {
+    if (this.isEvolving) return
+    this.scene.resume(SCENE_KEYS.WORLD)
+    this.scene.stop()
   }
 
   private createMonsterList(): void {
@@ -674,11 +683,7 @@ export class EvolutionScene extends Phaser.Scene {
   }
 
   private setupInput(): void {
-    this.input.keyboard?.on('keydown-ESC', () => {
-      if (!this.isEvolving) {
-        this.scene.stop()
-      }
-    })
+    this.input.keyboard?.on('keydown-ESC', () => this.close())
 
     this.input.keyboard?.on('keydown-UP', () => {
       if (this.isEvolving || this.eligibleMonsters.length === 0) return
