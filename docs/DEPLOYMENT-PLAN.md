@@ -88,7 +88,7 @@ Deploy the kids RPG game for browser access so it can be played from any device 
 
 2. **Responsive Scaling** ✅ (Already existed)
    - Phaser Scale.FIT mode with CENTER_BOTH
-   - Minimum resolution: 640x360
+   - No minimum size: the whole game fits any screen, a phone held upright included
    - Target resolution: 1280x720
 
 3. **Mobile Detection Utilities** ✅
