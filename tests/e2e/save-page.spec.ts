@@ -345,7 +345,7 @@ test('keeps both saves when the cloud cannot be read, and asks once it can', asy
  */
 async function openConflictingSaves(page: Page) {
   const heldSlots: number[] = []
-  const { cloud } = await signInToCloud(page, heldSlots)
+  const { cloud, release } = await signInToCloud(page, heldSlots)
   const saves = ['Ada', 'Robin', 'Juno'].map((name) => saveNamed(name))
   saves.forEach((save, slot) => {
     const timestamp = slot === 1 ? save.timestamp : '2026-12-27T19:44:17.804Z'
@@ -356,7 +356,7 @@ async function openConflictingSaves(page: Page) {
     saves.map((save) => JSON.stringify(save)),
   )
   await expectMarks(page, ['Not synced', 'Synced', 'Not synced'], 'TitleScene')
-  return { heldSlots }
+  return { heldSlots, release }
 }
 
 /** The edges of a frame drawn in one color, as the screen shows it. */
@@ -395,10 +395,13 @@ async function pressAtTime(page: Page, place: Area, ...times: number[]): Promise
   )
 }
 
+/** A time well after every real click so far, by the page's clock. */
+const wellAfter = (page: Page): Promise<number> => page.evaluate(() => performance.now() + 1000)
+
 /** Waits for the box, and answers a time well after the press that opened it. */
 async function boxOpens(page: Page, scene: string): Promise<number> {
   await expectShown(page, 'Save Conflict', scene)
-  return (await page.evaluate(() => performance.now())) + 1000
+  return wellAfter(page)
 }
 
 /** Opens the box for the first save on the Load page. */
@@ -442,6 +445,53 @@ test('picks no save when a double click opens the Save Conflict box', async ({ p
   await expectShown(page, words, 'TitleScene')
   await pressAtTime(page, useCloud, later + 1100)
   expect(await shownTexts(page, 'TitleScene')).toContain(words)
+})
+
+// Intent: pressing a save while the game still checks its cloud copy never loads it without the Save
+// Conflict question.
+
+/** Whether the title screen is loading a save, which it begins at once by fading out. */
+const isLoading = (page: Page): Promise<boolean> =>
+  page.evaluate(() => {
+    const { game } = window as unknown as { game: Phaser.Game }
+    const { isRunning, isComplete } = game.scene.getScene('TitleScene').cameras.main.fadeEffect
+    return isRunning || isComplete
+  })
+
+/**
+ * Presses the first save, and this one while the cloud still holds back its answer about the first. Waits
+ * for the box, and answers the time of the second press.
+ */
+async function pressDuringCheck(page: Page, words: string): Promise<number> {
+  const { heldSlots, release } = await openConflictingSaves(page)
+  heldSlots.push(0, 2)
+  await clickText(page, 'Ada - Lv.1', 'TitleScene')
+  await expectMarks(page, ['Syncing...', 'Synced', 'Not synced'], 'TitleScene')
+  const time = await wellAfter(page)
+  await pressAtTime(page, await onBox(page, words), time)
+  expect(await isLoading(page), 'before the answer').toBe(false)
+  release()
+  await expectShown(page, 'Save Conflict', 'TitleScene')
+  return time
+}
+
+const questions = async (page: Page): Promise<string[]> =>
+  (await shownTexts(page, 'TitleScene')).filter((text) => text.includes('has different saves'))
+
+test('asks about a save pressed again while its cloud copy is checked', async ({ page }) => {
+  const time = await pressDuringCheck(page, 'Ada - Lv.1')
+  const question = 'Slot 1 has different saves locally and in the cloud.'
+  expect(await questions(page)).toEqual([question])
+
+  await pressAtTime(page, await onBox(page, 'Cancel'), time + 1000)
+  expect(await questions(page), 'after Cancel').toEqual([])
+  await pressAtTime(page, await onBox(page, 'Ada - Lv.1'), time + 2000)
+  await eventually.poll(() => questions(page)).toEqual([question])
+})
+
+test('asks about the save pressed last when a cloud check still runs', async ({ page }) => {
+  await pressDuringCheck(page, 'Juno - Lv.1')
+  expect(await questions(page)).toEqual(['Slot 3 has different saves locally and in the cloud.'])
 })
 
 // Intent: when a signed-in player saves to a slot whose cloud save was made on another computer and never
