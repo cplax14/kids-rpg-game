@@ -178,12 +178,17 @@ class RoomyText extends Phaser.GameObjects.Text {
   }
 
   updateText(): this {
-    const { padding, room } = this
+    const { padding, room, style } = this
+    const { backgroundColor } = style
     const own = { ...padding }
     for (const side of ['left', 'right', 'top', 'bottom'] as const) {
       padding[side] = (padding[side] ?? 0) + room
     }
+    // Phaser scales a background twice, so behind a text written smaller it ends before the letters do
+    style.backgroundColor = ''
     super.updateText()
+    style.backgroundColor = backgroundColor
+    if (backgroundColor) this.fillBehind(backgroundColor)
     Object.assign(padding, own)
     this.width -= 2 * room
     this.height -= 2 * room
@@ -192,6 +197,16 @@ class RoomyText extends Phaser.GameObjects.Text {
       Object.assign(this.input.hitArea, { width: this.width, height: this.height })
     }
     return this
+  }
+
+  private fillBehind(color: string): void {
+    const { canvas, context, frame } = this
+    context.save()
+    context.globalCompositeOperation = 'destination-over'
+    context.fillStyle = color
+    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.restore()
+    frame.source.update()
   }
 
   renderWebGL(...args: Parameters<DrawText>): void {
