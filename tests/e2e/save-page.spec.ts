@@ -497,3 +497,29 @@ test("goes on from the cloud's save when it is picked for the slot being played"
   await eventually.poll(() => cloud.get(0)).not.toBe(other)
   expect(cloud.get(0)!.player_name, 'the next save on the map').toBe('Robin')
 })
+
+test('asks before a save replaces one that a sync has brought since the page was drawn', async ({
+  page,
+}) => {
+  const { cloud } = await signInToCloud(page)
+  await openMenuWithSaves(page, ['Ada', null, null])
+  const other = rowOf(2, saveNamed('Robin'))
+  cloud.set(2, other)
+  const looks: (() => void)[] = []
+  await page.route(/slot_number=eq\.2/, async (route) => {
+    await new Promise<void>((resolve) => looks.push(resolve))
+    return route.fallback()
+  })
+  await press(page, 'Save')
+  await eventually.poll(() => looks.length).toBe(1)
+  await press(page, 'Inventory')
+  await press(page, 'Save')
+
+  // The first page's sync brings the save. The second page's own begins after it, and waits.
+  looks[0]()
+  await eventually.poll(() => looks.length).toBe(2)
+  await press(page, 'Empty Slot', 3)
+  expect(JSON.parse((await storedSaves(page))[2]!)).toEqual(other.save_data)
+  await expectShown(page, 'Overwrite the save in slot 3?')
+  expect(cloud.get(2)).toBe(other)
+})

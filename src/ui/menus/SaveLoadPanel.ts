@@ -279,8 +279,8 @@ export class SaveLoadPanel {
           this.handleLoad(slotIndex)
         }
       } else {
-        // Save mode
-        if (info.exists) {
+        // Not by the row: a sync begun on an earlier page can have filled the slot since it was drawn
+        if (getSaveSlotInfo(slotIndex).exists) {
           this.confirmOverwrite(slotIndex)
         } else {
           this.saveToSlot(slotIndex)
