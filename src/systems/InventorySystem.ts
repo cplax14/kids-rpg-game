@@ -146,6 +146,7 @@ export function sortInventory(inventory: Inventory): Inventory {
       material: 2,
       evolution_item: 3,
       key_item: 4,
+      power_up: 5,
     }
     const catA = categoryOrder[a.item.category] ?? 99
     const catB = categoryOrder[b.item.category] ?? 99

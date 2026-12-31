@@ -689,6 +689,16 @@ export const menuBoxes = (page: Page): Promise<Box[]> => sceneBoxes(page, 'MenuS
 export const clickMiddle = (page: Page, { left, right, top, bottom }: Area): Promise<void> =>
   clickDrawnCanvas(page, (left + right) / 2, (top + bottom) / 2)
 
+/** Waits for the victory message, which a quick fight shows for only part of a second. */
+export async function victoryMessage(page: Page): Promise<string> {
+  const message = await page.waitForFunction(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const text: string = (window as any).game.scene.getScene('BattleScene').hud.messageText.text
+    return text.includes(' Gained ') && text
+  })
+  return (await message.jsonValue()) as string
+}
+
 /** The button nearest to the right of a row's name. */
 export function buttonOf(texts: Box[], name: string, button: string): Box {
   const row = texts.find(({ text }) => text === name)

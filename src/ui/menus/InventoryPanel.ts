@@ -26,6 +26,7 @@ const CATEGORY_COLORS: Record<ItemCategory, number> = {
   material: 0x8d6e63,
   evolution_item: 0x7e57c2,
   key_item: 0xffd54f,
+  power_up: 0xab47bc,
 }
 
 const CATEGORY_LABELS: Record<ItemCategory, string> = {
@@ -34,6 +35,7 @@ const CATEGORY_LABELS: Record<ItemCategory, string> = {
   material: 'Material',
   evolution_item: 'Evolution',
   key_item: 'Key Item',
+  power_up: 'Power-up',
 }
 
 // Each reads at 4.5 to 1 or more on its badge, also where a picked box's blue shows through.
@@ -43,6 +45,7 @@ const BADGE_TEXT_COLORS: Record<ItemCategory, string> = {
   material: '#ffffff',
   evolution_item: '#ffffff',
   key_item: '#1a1a2e',
+  power_up: '#ffffff',
 }
 
 export class InventoryPanel {
@@ -561,6 +564,7 @@ export class InventoryPanel {
       material: 'Material',
       evolution_item: 'Evo',
       key_item: 'Key',
+      power_up: 'Power-up',
     }
     return shorts[category] ?? 'Item'
   }

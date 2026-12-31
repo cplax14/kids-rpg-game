@@ -99,7 +99,8 @@
         "contents": {
           "items": [
             { "itemId": "potion-medium", "quantity": 2 },
-            { "itemId": "capture-capsule", "quantity": 3 }
+            { "itemId": "capture-capsule", "quantity": 3 },
+            { "itemId": "power-up-plant", "quantity": 2 }
           ],
           "gold": 150
         }
@@ -182,7 +183,8 @@
         "contents": {
           "items": [
             { "itemId": "potion-large", "quantity": 3 },
-            { "itemId": "super-capsule", "quantity": 2 }
+            { "itemId": "super-capsule", "quantity": 2 },
+            { "itemId": "power-up-strength", "quantity": 1 }
           ],
           "gold": 350
         }
@@ -195,7 +197,8 @@
         "contents": {
           "items": [
             { "itemId": "ether-small", "quantity": 2 },
-            { "itemId": "antidote", "quantity": 3 }
+            { "itemId": "antidote", "quantity": 3 },
+            { "itemId": "power-up-lightning", "quantity": 2 }
           ],
           "gold": 200
         }
@@ -280,7 +283,8 @@
         "contents": {
           "items": [
             { "itemId": "potion-large", "quantity": 4 },
-            { "itemId": "ultra-capsule", "quantity": 2 }
+            { "itemId": "ultra-capsule", "quantity": 2 },
+            { "itemId": "power-up-fire", "quantity": 2 }
           ],
           "gold": 500
         }
@@ -293,7 +297,8 @@
         "contents": {
           "items": [
             { "itemId": "ether-medium", "quantity": 3 },
-            { "itemId": "antidote", "quantity": 4 }
+            { "itemId": "antidote", "quantity": 4 },
+            { "itemId": "power-up-speed", "quantity": 2 }
           ],
           "gold": 400
         }
@@ -305,7 +310,8 @@
         "isOneTime": true,
         "contents": {
           "items": [
-            { "itemId": "super-capsule", "quantity": 3 }
+            { "itemId": "super-capsule", "quantity": 3 },
+            { "itemId": "power-up-strength", "quantity": 2 }
           ],
           "gold": 350
         }
@@ -396,7 +402,8 @@
         "contents": {
           "items": [
             { "itemId": "potion-large", "quantity": 5 },
-            { "itemId": "ultra-capsule", "quantity": 3 }
+            { "itemId": "ultra-capsule", "quantity": 3 },
+            { "itemId": "power-up-lightning", "quantity": 2 }
           ],
           "gold": 650
         }
@@ -409,7 +416,8 @@
         "contents": {
           "items": [
             { "itemId": "ether-large", "quantity": 2 },
-            { "itemId": "potion-full", "quantity": 2 }
+            { "itemId": "potion-full", "quantity": 2 },
+            { "itemId": "power-up-speed", "quantity": 2 }
           ],
           "gold": 550
         }
@@ -422,7 +430,8 @@
         "contents": {
           "items": [
             { "itemId": "ultra-capsule", "quantity": 2 },
-            { "itemId": "potion-large", "quantity": 3 }
+            { "itemId": "potion-large", "quantity": 3 },
+            { "itemId": "power-up-plant", "quantity": 2 }
           ],
           "gold": 450
         }
@@ -434,7 +443,8 @@
         "isOneTime": true,
         "contents": {
           "items": [
-            { "itemId": "ether-medium", "quantity": 4 }
+            { "itemId": "ether-medium", "quantity": 4 },
+            { "itemId": "power-up-fire", "quantity": 2 }
           ],
           "gold": 400
         }
@@ -519,7 +529,8 @@
         "contents": {
           "items": [
             { "itemId": "potion-large", "quantity": 5 },
-            { "itemId": "ultra-capsule", "quantity": 4 }
+            { "itemId": "ultra-capsule", "quantity": 4 },
+            { "itemId": "power-up-strength", "quantity": 2 }
           ],
           "gold": 800
         }
@@ -532,7 +543,8 @@
         "contents": {
           "items": [
             { "itemId": "ether-large", "quantity": 3 },
-            { "itemId": "potion-full", "quantity": 3 }
+            { "itemId": "potion-full", "quantity": 3 },
+            { "itemId": "power-up-lightning", "quantity": 2 }
           ],
           "gold": 700
         }
@@ -545,7 +557,8 @@
         "contents": {
           "items": [
             { "itemId": "ultra-capsule", "quantity": 3 },
-            { "itemId": "potion-large", "quantity": 4 }
+            { "itemId": "potion-large", "quantity": 4 },
+            { "itemId": "power-up-fire", "quantity": 2 }
           ],
           "gold": 600
         }
@@ -558,7 +571,9 @@
         "contents": {
           "items": [
             { "itemId": "master-capsule", "quantity": 1 },
-            { "itemId": "ether-large", "quantity": 2 }
+            { "itemId": "ether-large", "quantity": 2 },
+            { "itemId": "power-up-speed", "quantity": 1 },
+            { "itemId": "power-up-plant", "quantity": 1 }
           ],
           "gold": 1000
         }

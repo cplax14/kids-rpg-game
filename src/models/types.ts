@@ -152,6 +152,8 @@ export type StatusEffectType =
   | 'regen'
   | 'attack_up'
   | 'defense_up'
+  | 'swift'
+  | 'strong'
 
 export interface StatusEffect {
   readonly id: string
@@ -213,6 +215,7 @@ export type ItemCategory =
   | 'key_item'
   | 'evolution_item'
   | 'material'
+  | 'power_up'
 
 export type ItemEffectType =
   | 'heal_hp'
@@ -280,7 +283,7 @@ export interface BattleCombatant {
   readonly cooldowns: ReadonlyArray<AbilityCooldown>
 }
 
-export type BattleActionType = 'attack' | 'ability' | 'item' | 'capture' | 'flee' | 'defend'
+export type BattleActionType = 'attack' | 'ability' | 'item' | 'capture' | 'flee' | 'defend' | 'power_up'
 
 export interface BattleAction {
   readonly type: BattleActionType

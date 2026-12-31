@@ -123,7 +123,7 @@ export const ItemSchema = z.object({
   itemId: z.string().min(1),
   name: z.string().min(1),
   description: z.string(),
-  category: z.enum(['consumable', 'capture_device', 'key_item', 'evolution_item', 'material']),
+  category: z.enum(['consumable', 'capture_device', 'key_item', 'evolution_item', 'material', 'power_up']),
   iconKey: z.string().min(1),
   stackable: z.boolean(),
   maxStack: z.number().int().min(1),
