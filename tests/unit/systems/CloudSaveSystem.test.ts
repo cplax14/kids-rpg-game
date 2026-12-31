@@ -336,6 +336,7 @@ describe('CloudSaveSystem', () => {
     // and wrote over a save made beside it.
     it.each([
       ['looks for the cloud copy', '*', undefined],
+      ['reads the cloud copy', '*', savedAt('10:00:00.000')],
       ['uploads the save', 'upload', undefined],
       ['uploads it over an older copy', 'upload', savedAt('09:58:00.000')],
     ])('stays deleted when its sync %s', async (_, kind, cloudSave) => {
@@ -348,6 +349,17 @@ describe('CloudSaveSystem', () => {
       const removing = remove()
       release()
       await Promise.all([syncing, removing])
+      expect([loadSaveGame(0), row]).toEqual([null, undefined])
+    })
+
+    it('stays deleted when its sync waits for a save that is on its way', async () => {
+      const release = holdBack('upload')
+      const uploading = play(savedAt('10:00:00.000'))
+      const syncing = syncSlot(0)
+      await vi.waitFor(() => expect(mockFrom).toHaveBeenCalledTimes(2))
+      const removing = remove()
+      release()
+      await Promise.all([uploading, syncing, removing])
       expect([loadSaveGame(0), row]).toEqual([null, undefined])
     })
 

@@ -43,7 +43,11 @@ export const uploadSave = (slot: number): Promise<SyncResult> => inTurn(slot, ()
 export const deleteCloudSave = (slot: number): Promise<boolean> =>
   inTurn(slot, () => deleteRow(slot))
 
-export const syncSlot = (slot: number): Promise<SyncResult> => inTurn(slot, () => sync(slot))
+export const syncSlot = (slot: number): Promise<SyncResult> => {
+  // Before any wait: a save deleted during one leaves the slot empty too, and must stay deleted
+  const wasEmpty = !loadSaveGame(slot)
+  return inTurn(slot, () => sync(slot, wasEmpty))
+}
 
 // Which cloud saves were made on this computer or have reached it. Any other was made elsewhere, and only
 // the player may have it replaced. A save is known by the time it was made, as in a sync.
@@ -260,7 +264,7 @@ async function send(slot: number): Promise<SyncResult> {
   }
 }
 
-async function sync(slot: number): Promise<SyncResult> {
+async function sync(slot: number, wasEmpty: boolean): Promise<SyncResult> {
   if (!isSupabaseConfigured() || !isAuthenticated()) {
     return { success: false, action: 'skipped', error: 'Not authenticated' }
   }
@@ -283,7 +287,7 @@ async function sync(slot: number): Promise<SyncResult> {
 
     // Case 3: No local save, cloud save exists - bring it here
     if (!localSave && cloudInfo) {
-      return take(slot, cloudInfo.save)
+      return wasEmpty ? take(slot, cloudInfo.save) : { success: true, action: 'skipped' }
     }
 
     // Case 4: Both exist - check for conflict
