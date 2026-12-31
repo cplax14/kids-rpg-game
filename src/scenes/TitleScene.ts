@@ -12,7 +12,7 @@ import { hasSaveData } from '../utils/storage'
 import { SaveLoadPanel } from '../ui/menus/SaveLoadPanel'
 import { SettingsPanel } from '../ui/menus/SettingsPanel'
 import { AuthPanel } from '../ui/menus/AuthPanel'
-import { loadSaveGame, gameStateFromSave } from '../systems/SaveSystem'
+import { worldStartFromSlot } from '../systems/SaveSystem'
 import { loadSettings, applyAudioSettings } from '../systems/SettingsManager'
 import { initAudioSystem, playMusic, playSfx, MUSIC_KEYS, SFX_KEYS } from '../systems/AudioSystem'
 import {
@@ -609,23 +609,14 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private loadFromSlot(slot: number): void {
-    const save = loadSaveGame(slot)
-    if (!save) return
+    const worldStart = worldStartFromSlot(slot)
+    if (!worldStart) return
 
     playSfx(SFX_KEYS.MENU_CONFIRM)
 
     this.cameras.main.fadeOut(500, 0, 0, 0)
     this.cameras.main.once('camerafadeoutcomplete', () => {
-      // Set game state from save before starting world scene
-      const gameState = gameStateFromSave(save)
-
-      this.scene.start(SCENE_KEYS.WORLD, {
-        newGame: false,
-        saveSlot: slot,
-        savedState: gameState,
-        playTime: save.playTime,
-        areaId: save.currentAreaId,
-      })
+      this.scene.start(SCENE_KEYS.WORLD, worldStart)
     })
   }
 

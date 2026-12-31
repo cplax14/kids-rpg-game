@@ -10,6 +10,8 @@ import { QuestLogPanel } from '../ui/menus/QuestLogPanel'
 import { AchievementPanel } from '../ui/menus/AchievementPanel'
 import { PlayerHeader } from '../ui/menus/PlayerHeader'
 import { initAudioSystem, playSfx, SFX_KEYS } from '../systems/AudioSystem'
+import { getSaveSlot } from '../systems/GameStateManager'
+import { worldStartFromSlot } from '../systems/SaveSystem'
 
 type MenuTab = 'inventory' | 'equipment' | 'squad' | 'bestiary' | 'quests' | 'badges' | 'settings' | 'save'
 
@@ -231,6 +233,7 @@ export class MenuScene extends Phaser.Scene {
       this.saveLoadPanel = new SaveLoadPanel(this, 70, PANEL_START_Y, {
         mode: 'save',
         playTime: this.playTime,
+        onSelect: (slot) => this.playFromSlot(slot),
         onCancel: () => {
           this.activeTab = 'inventory'
           this.refreshTabBar()
@@ -273,6 +276,18 @@ export class MenuScene extends Phaser.Scene {
       this.achievementPanel.destroy()
       this.achievementPanel = null
     }
+  }
+
+  /**
+   * Goes on from the cloud's save that the player picked. When it went into the slot being played, the
+   * game would otherwise write over it with its next automatic save.
+   */
+  private playFromSlot(slot: number): void {
+    const worldStart = slot === getSaveSlot(this) && worldStartFromSlot(slot)
+    if (!worldStart) return
+
+    this.destroyPanels()
+    this.scene.start(SCENE_KEYS.WORLD, worldStart)
   }
 
   private closeMenu(): void {

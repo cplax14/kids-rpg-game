@@ -1,3 +1,5 @@
+import type { SaveGame } from './types'
+
 // ── Authentication Types ──
 
 export interface AuthUser {
@@ -30,6 +32,7 @@ export interface CloudSaveInfo {
   readonly currentAreaId: string
   /** When the player made the save, by their own device's clock. */
   readonly savedAt: string
+  readonly save: SaveGame
   readonly createdAt: string
   readonly updatedAt: string
 }
@@ -54,6 +57,8 @@ export interface ConflictInfo {
   readonly localPlayTime: number
   readonly cloudPlayTime: number
   readonly timeDifferenceMs: number
+  /** The cloud's save the player is asked about, which one from yet another computer can replace. */
+  readonly cloudSave: SaveGame
 }
 
 export type ConflictResolution = 'use_local' | 'use_cloud' | 'cancel'

@@ -4,6 +4,8 @@ import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase'
 import { isAuthenticated, getUser } from './AuthSystem'
 import { loadSaveGame, saveGame as saveLocalGame } from './SaveSystem'
 import { SAVE_SLOTS, SYNC_CONFIG } from '../config'
+import { loadFromStorage, saveToStorage } from '../utils/storage'
+import { generateSaveId } from '../utils/id'
 import { logger } from '../utils/logger'
 
 const CLOUD_SAVES_TABLE = 'cloud_saves'
@@ -19,13 +21,14 @@ function rowToCloudSaveInfo(row: CloudSaveRow): CloudSaveInfo {
     playTime: row.play_time,
     currentAreaId: row.current_area_id,
     savedAt: row.save_data.timestamp as string,
+    save: row.save_data as unknown as SaveGame,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
 }
 
-// A sync reads the save before it waits for the cloud. Beside a delete it would bring the deleted save back,
-// so each slot's syncs, uploads and deletes run one after another.
+// Beside a delete, a sync or an upload under way would bring the deleted save back, here or in the cloud.
+// So each slot's syncs, uploads and deletes run one after another.
 const lastWork = new Map<number, Promise<unknown>>()
 
 function inTurn<T>(slot: number, work: () => Promise<T>): Promise<T> {
@@ -34,23 +37,43 @@ function inTurn<T>(slot: number, work: () => Promise<T>): Promise<T> {
   return turn
 }
 
-export const uploadSave = (slot: number, save: SaveGame): Promise<boolean> =>
-  inTurn(slot, () => upload(slot, save, { replace: true }))
+/** Sends the save in a slot to the cloud, or finds a conflict when the cloud has one not seen here. */
+export const uploadSave = (slot: number): Promise<SyncResult> => inTurn(slot, () => send(slot))
 
 export const deleteCloudSave = (slot: number): Promise<boolean> =>
   inTurn(slot, () => deleteRow(slot))
 
-export const syncSlot = (slot: number): Promise<SyncResult> => inTurn(slot, () => sync(slot))
+export const syncSlot = (slot: number): Promise<SyncResult> => {
+  // Before any wait: a save deleted during one leaves the slot empty too, and must stay deleted
+  const wasEmpty = !loadSaveGame(slot)
+  return inTurn(slot, () => sync(slot, wasEmpty))
+}
+
+// Which cloud saves were made on this computer or have reached it. Any other was made elsewhere, and only
+// the player may have it replaced. A save is known by the time it was made, as in a sync.
+const seenKey = (slot: number): string => `cloud-seen-${generateSaveId(slot, getUser()?.id)}`
+
+const seenSaves = (slot: number): string[] => loadFromStorage<string[]>(seenKey(slot)) ?? []
+
+const hasSeen = (slot: number, { savedAt }: CloudSaveInfo): boolean =>
+  seenSaves(slot).includes(savedAt)
+
+/** Once the cloud is known to hold a save, no other can be there but one not seen here. */
+const seeOnly = (slot: number, savedAt: string): void => {
+  saveToStorage(seenKey(slot), [savedAt])
+}
+
+const seeToo = (slot: number, savedAt: string): void => {
+  saveToStorage(seenKey(slot), [...new Set([...seenSaves(slot), savedAt])])
+}
 
 /**
- * Without `replace` the database itself refuses a slot that has a save. A read can wrongly find none:
- * when renewing an expired sign-in fails, the client sends it signed out, and the answer is an empty slot.
+ * Puts a save in the cloud in place of the one made at `replaced`, or in an empty slot for null. The
+ * database itself refuses when the slot holds anything else: another computer can save after the cloud was
+ * read, and a read can wrongly find nothing. When renewing an expired sign-in fails, the client sends it
+ * signed out, and the answer is an empty slot.
  */
-async function upload(
-  slot: number,
-  save: SaveGame,
-  { replace }: { replace: boolean },
-): Promise<boolean> {
+async function upload(slot: number, save: SaveGame, replaced: string | null): Promise<boolean> {
   if (!isSupabaseConfigured() || !isAuthenticated()) {
     return false
   }
@@ -80,66 +103,30 @@ async function upload(
       current_area_id: save.currentAreaId,
       updated_at: new Date().toISOString(),
     }
-    const { error } = await (replace
-      ? table.upsert(row, { onConflict: 'user_id,slot_number' })
-      : table.insert(row))
+    // Before the answer, which can be lost after the cloud has kept the save
+    seeToo(slot, save.timestamp)
+    const { data, error } = await (
+      replaced === null
+        ? table.insert(row)
+        : table
+            .update(row)
+            .eq('user_id', user.id)
+            .eq('slot_number', slot)
+            .eq('save_data->>timestamp', replaced)
+    ).select('slot_number')
 
-    if (error) {
-      logger.error('CloudSaveSystem: Upload failed', { slot, error: error.message })
+    // An update that finds no save to replace is no error to the database
+    if (error || !data?.length) {
+      logger.error('CloudSaveSystem: Upload failed', { slot, error: error?.message })
       return false
     }
 
+    seeOnly(slot, save.timestamp)
     logger.info('CloudSaveSystem: Save uploaded successfully', { slot })
     return true
   } catch (error) {
     logger.error('CloudSaveSystem: Upload failed', { slot, error })
     return false
-  }
-}
-
-export async function downloadSave(slot: number): Promise<SaveGame | null> {
-  if (!isSupabaseConfigured() || !isAuthenticated()) {
-    return null
-  }
-
-  const client = getSupabaseClient()
-  const user = getUser()
-
-  if (!client || !user) {
-    return null
-  }
-
-  if (slot < 0 || slot >= SAVE_SLOTS) {
-    logger.warn('CloudSaveSystem: Invalid slot number', { slot })
-    return null
-  }
-
-  try {
-    const { data, error } = await client
-      .from(CLOUD_SAVES_TABLE)
-      .select('save_data')
-      .eq('user_id', user.id)
-      .eq('slot_number', slot)
-      .single()
-
-    if (error) {
-      if (error.code === 'PGRST116') {
-        // No rows found
-        return null
-      }
-      logger.error('CloudSaveSystem: Download failed', { slot, error: error.message })
-      return null
-    }
-
-    if (!data?.save_data) {
-      return null
-    }
-
-    logger.info('CloudSaveSystem: Save downloaded successfully', { slot })
-    return data.save_data as unknown as SaveGame
-  } catch (error) {
-    logger.error('CloudSaveSystem: Download failed', { slot, error })
-    return null
   }
 }
 
@@ -207,17 +194,9 @@ async function deleteRow(slot: number): Promise<boolean> {
   }
 }
 
-/**
- * The question for the player when two saves differ, or null when the one here can go to the cloud
- * unasked. Each save carries the time of the device it was made on. So a cloud save that looks newer may
- * be the older one, and it replaces the save here only when the player says so.
- */
-export function detectConflict(local: SaveGame, cloudInfo: CloudSaveInfo): ConflictInfo | null {
-  const newerByMs = new Date(local.timestamp).getTime() - new Date(cloudInfo.savedAt).getTime()
-
-  if (newerByMs > 0 && newerByMs <= SYNC_CONFIG.conflictThresholdMs) {
-    return null
-  }
+/** The question for the player about two saves of a slot. */
+function conflictBetween(local: SaveGame, cloudInfo: CloudSaveInfo): ConflictInfo {
+  const apartMs = new Date(local.timestamp).getTime() - new Date(cloudInfo.savedAt).getTime()
 
   return {
     slotNumber: cloudInfo.slotNumber,
@@ -227,31 +206,73 @@ export function detectConflict(local: SaveGame, cloudInfo: CloudSaveInfo): Confl
     cloudPlayerName: cloudInfo.playerName,
     localPlayTime: local.playTime,
     cloudPlayTime: cloudInfo.playTime,
-    timeDifferenceMs: Math.abs(newerByMs),
+    timeDifferenceMs: Math.abs(apartMs),
+    cloudSave: cloudInfo.save,
   }
 }
 
-/** Fills an empty slot with the cloud's save, unless the player saved here while it was on its way. */
-async function download(slot: number): Promise<SyncResult> {
-  const cloudSave = await downloadSave(slot)
-  if (!cloudSave) {
-    return { success: false, action: 'error', error: 'Failed to download cloud save' }
+/**
+ * What a sync asks the player when the save here differs from a cloud save seen here, or null when the
+ * one here can go to the cloud unasked. Each save carries the time of the device it was made on. So a
+ * cloud save that looks newer may be the older one, and it replaces the save here only when the player
+ * says so.
+ */
+export function detectConflict(local: SaveGame, cloudInfo: CloudSaveInfo): ConflictInfo | null {
+  const newerByMs = new Date(local.timestamp).getTime() - new Date(cloudInfo.savedAt).getTime()
+
+  if (newerByMs > 0 && newerByMs <= SYNC_CONFIG.conflictThresholdMs) {
+    return null
   }
-  if (loadSaveGame(slot)) {
-    return { success: true, action: 'skipped' }
-  }
+
+  return conflictBetween(local, cloudInfo)
+}
+
+/** Puts a cloud save in its slot here. */
+function take(slot: number, cloudSave: SaveGame): SyncResult {
   const saved = saveLocalGame(slot, cloudSave)
+  if (saved) seeOnly(slot, cloudSave.timestamp)
   return { success: saved, action: saved ? 'downloaded' : 'error' }
 }
 
-async function sync(slot: number): Promise<SyncResult> {
+async function send(slot: number): Promise<SyncResult> {
   if (!isSupabaseConfigured() || !isAuthenticated()) {
     return { success: false, action: 'skipped', error: 'Not authenticated' }
   }
 
   try {
-    const localSave = loadSaveGame(slot)
     const cloudInfo = await getCloudSaveInfo(slot)
+    // Read after the wait, in which the player can have saved again or picked the cloud's save
+    const save = loadSaveGame(slot)
+
+    if (!save || save.timestamp === cloudInfo?.savedAt) {
+      return { success: true, action: 'skipped' }
+    }
+    if (cloudInfo && !hasSeen(slot, cloudInfo)) {
+      logger.warn('CloudSaveSystem: The cloud has a save from another computer', { slot })
+      return {
+        success: false,
+        action: 'conflict',
+        conflictInfo: conflictBetween(save, cloudInfo),
+      }
+    }
+
+    const uploaded = await upload(slot, save, cloudInfo?.savedAt ?? null)
+    return { success: uploaded, action: uploaded ? 'uploaded' : 'error' }
+  } catch (error) {
+    logger.error('CloudSaveSystem: Upload failed', { slot, error })
+    return { success: false, action: 'error', error: 'Upload failed' }
+  }
+}
+
+async function sync(slot: number, wasEmpty: boolean): Promise<SyncResult> {
+  if (!isSupabaseConfigured() || !isAuthenticated()) {
+    return { success: false, action: 'skipped', error: 'Not authenticated' }
+  }
+
+  try {
+    const cloudInfo = await getCloudSaveInfo(slot)
+    // Read after the wait, in which the player can have saved or picked the cloud's save
+    const localSave = loadSaveGame(slot)
 
     // Case 1: No local save and no cloud save
     if (!localSave && !cloudInfo) {
@@ -260,28 +281,31 @@ async function sync(slot: number): Promise<SyncResult> {
 
     // Case 2: Local save exists, no cloud save - upload
     if (localSave && !cloudInfo) {
-      const uploaded = await upload(slot, localSave, { replace: false })
+      const uploaded = await upload(slot, localSave, null)
       return { success: uploaded, action: uploaded ? 'uploaded' : 'error' }
     }
 
-    // Case 3: No local save, cloud save exists - download
+    // Case 3: No local save, cloud save exists - bring it here
     if (!localSave && cloudInfo) {
-      return await download(slot)
+      return wasEmpty ? take(slot, cloudInfo.save) : { success: true, action: 'skipped' }
     }
 
     // Case 4: Both exist - check for conflict
     if (localSave && cloudInfo) {
       if (localSave.timestamp === cloudInfo.savedAt) {
+        seeOnly(slot, cloudInfo.savedAt)
         return { success: true, action: 'skipped' }
       }
 
-      const conflict = detectConflict(localSave, cloudInfo)
+      const conflict = hasSeen(slot, cloudInfo)
+        ? detectConflict(localSave, cloudInfo)
+        : conflictBetween(localSave, cloudInfo)
 
       if (conflict) {
         return { success: false, action: 'conflict', conflictInfo: conflict }
       }
 
-      const uploaded = await upload(slot, localSave, { replace: true })
+      const uploaded = await upload(slot, localSave, cloudInfo.savedAt)
       return { success: uploaded, action: uploaded ? 'uploaded' : 'error' }
     }
 
@@ -303,32 +327,24 @@ export async function syncAllSlots(): Promise<ReadonlyArray<SyncResult>> {
   return results
 }
 
+/**
+ * Keeps the save the player picked. Picking the one here speaks only of the cloud save they were shown, so
+ * one that reached the cloud since is a new conflict.
+ */
 export async function resolveConflict(
-  slot: number,
+  { slotNumber: slot, cloudSave }: ConflictInfo,
   resolution: 'use_local' | 'use_cloud',
-): Promise<boolean> {
+): Promise<SyncResult> {
   if (!isSupabaseConfigured() || !isAuthenticated()) {
-    return false
+    return { success: false, action: 'skipped', error: 'Not authenticated' }
   }
 
-  try {
-    if (resolution === 'use_local') {
-      const localSave = loadSaveGame(slot)
-      if (!localSave) {
-        return false
-      }
-      return await uploadSave(slot, localSave)
-    } else {
-      const cloudSave = await downloadSave(slot)
-      if (!cloudSave) {
-        return false
-      }
-      return saveLocalGame(slot, cloudSave)
-    }
-  } catch (error) {
-    logger.error('CloudSaveSystem: Conflict resolution failed', { slot, resolution, error })
-    return false
+  if (resolution === 'use_cloud') {
+    // At once: after a wait the menu could be closed, and the game being played would go on to save over it
+    return take(slot, cloudSave)
   }
+  seeToo(slot, cloudSave.timestamp)
+  return uploadSave(slot)
 }
 
 export async function migrateLocalSavesToCloud(): Promise<number> {
@@ -342,7 +358,7 @@ export async function migrateLocalSavesToCloud(): Promise<number> {
     const localSave = loadSaveGame(i)
 
     // Only migrate if local exists and cloud doesn't
-    if (localSave && (await inTurn(i, () => upload(i, localSave, { replace: false })))) {
+    if (localSave && (await inTurn(i, () => upload(i, localSave, null)))) {
       migrated++
     }
   }
