@@ -14,12 +14,7 @@ import { getGameState } from '../../systems/GameStateManager'
 import { loadSettings } from '../../systems/SettingsManager'
 import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
 import { isAuthenticated } from '../../systems/AuthSystem'
-import {
-  syncSlot,
-  uploadSave,
-  deleteCloudSave,
-  resolveConflict,
-} from '../../systems/CloudSaveSystem'
+import { syncSlot, uploadSave, deleteSlot, resolveConflict } from '../../systems/CloudSaveSystem'
 import type { SyncResult, SyncStatus, ConflictInfo } from '../../models/auth-types'
 import { ConflictResolutionPanel } from './ConflictResolutionPanel'
 import { SyncStatusIndicator } from '../components/SyncStatusIndicator'
@@ -385,13 +380,12 @@ export class SaveLoadPanel {
 
   private confirmDelete(slot: number): void {
     this.showConfirmDialog(`Delete the save in slot ${slot + 1}?`, () => {
-      deleteSave(slot)
-      this.drawSlot(slot)
-
-      // Also delete cloud save if authenticated
       if (CLOUD_SAVE_ENABLED && isAuthenticated()) {
-        deleteCloudSave(slot)
+        deleteSlot(slot)
+      } else {
+        deleteSave(slot)
       }
+      this.drawSlot(slot)
     })
   }
 

@@ -2,9 +2,9 @@ import type { SaveGame } from '../models/types'
 import type { CloudSaveInfo, CloudSaveRow, SyncResult, ConflictInfo } from '../models/auth-types'
 import { getSupabaseClient, isSupabaseConfigured } from '../lib/supabase'
 import { isAuthenticated, getUser } from './AuthSystem'
-import { loadSaveGame, saveGame as saveLocalGame } from './SaveSystem'
+import { deleteSave, loadSaveGame, saveGame as saveLocalGame } from './SaveSystem'
 import { SAVE_SLOTS, SYNC_CONFIG } from '../config'
-import { loadFromStorage, saveToStorage } from '../utils/storage'
+import { loadFromStorage, removeFromStorage, saveToStorage } from '../utils/storage'
 import { generateSaveId } from '../utils/id'
 import { logger } from '../utils/logger'
 
@@ -40,8 +40,15 @@ function inTurn<T>(slot: number, work: () => Promise<T>): Promise<T> {
 /** Sends the save in a slot to the cloud, or finds a conflict when the cloud has one not seen here. */
 export const uploadSave = (slot: number): Promise<SyncResult> => inTurn(slot, () => send(slot))
 
-export const deleteCloudSave = (slot: number): Promise<boolean> =>
-  inTurn(slot, () => deleteRow(slot))
+/** Deletes a slot's save here at once, and then in the cloud. */
+export const deleteSlot = (slot: number): Promise<boolean> => {
+  const save = loadSaveGame(slot)
+  deleteSave(slot)
+  // Before the cloud's answer, which can be a refusal or come after the game has closed
+  if (save) seeToo(slot, save.timestamp)
+  saveToStorage(deletedKey(slot), seenSaves(slot))
+  return inTurn(slot, () => deleteRow(slot))
+}
 
 export const syncSlot = (slot: number): Promise<SyncResult> => {
   // Before any wait: a save deleted during one leaves the slot empty too, and must stay deleted
@@ -61,11 +68,20 @@ const hasSeen = (slot: number, { savedAt }: CloudSaveInfo): boolean =>
 /** Once the cloud is known to hold a save, no other can be there but one not seen here. */
 const seeOnly = (slot: number, savedAt: string): void => {
   saveToStorage(seenKey(slot), [savedAt])
+  // An upload begun before its save was deleted ends after that, and then the delete is still to come
+  if (!isDeleted(slot, savedAt)) removeFromStorage(deletedKey(slot))
 }
 
 const seeToo = (slot: number, savedAt: string): void => {
   saveToStorage(seenKey(slot), [...new Set([...seenSaves(slot), savedAt])])
 }
+
+// Which saves of a slot the player deleted here, until the cloud is known to have none of them. A sync that
+// finds one there must not bring it back.
+const deletedKey = (slot: number): string => `cloud-deleted-${generateSaveId(slot, getUser()?.id)}`
+
+const isDeleted = (slot: number, savedAt: string): boolean =>
+  (loadFromStorage<string[]>(deletedKey(slot)) ?? []).includes(savedAt)
 
 /**
  * Puts a save in the cloud in place of the one made at `replaced`, or in an empty slot for null. The
@@ -157,7 +173,8 @@ export async function getCloudSaveInfo(slot: number): Promise<CloudSaveInfo | nu
   return rowToCloudSaveInfo(data as CloudSaveRow)
 }
 
-async function deleteRow(slot: number): Promise<boolean> {
+/** Deletes what the cloud holds for a slot, or only the save made at `savedAt`. */
+async function deleteRow(slot: number, savedAt?: string): Promise<boolean> {
   if (!isSupabaseConfigured() || !isAuthenticated()) {
     return false
   }
@@ -175,17 +192,25 @@ async function deleteRow(slot: number): Promise<boolean> {
   }
 
   try {
-    const { error } = await client
+    const inSlot = client
       .from(CLOUD_SAVES_TABLE)
       .delete()
       .eq('user_id', user.id)
       .eq('slot_number', slot)
+    const { data, error } = await (
+      savedAt === undefined ? inSlot : inSlot.eq('save_data->>timestamp', savedAt)
+    ).select('slot_number')
 
     if (error) {
       logger.error('CloudSaveSystem: Delete failed', { slot, error: error.message })
       return false
     }
+    // To the database this is no error, whether the slot was empty or the request arrived signed out
+    if (!data?.length) {
+      return false
+    }
 
+    removeFromStorage(deletedKey(slot))
     logger.info('CloudSaveSystem: Cloud save deleted', { slot })
     return true
   } catch (error) {
@@ -285,9 +310,13 @@ async function sync(slot: number, wasEmpty: boolean): Promise<SyncResult> {
       return { success: uploaded, action: uploaded ? 'uploaded' : 'error' }
     }
 
-    // Case 3: No local save, cloud save exists - bring it here
+    // Case 3: No local save, cloud save exists - bring it here, unless the player deleted it
     if (!localSave && cloudInfo) {
-      return wasEmpty ? take(slot, cloudInfo.save) : { success: true, action: 'skipped' }
+      if (!wasEmpty) return { success: true, action: 'skipped' }
+      if (!isDeleted(slot, cloudInfo.savedAt)) return take(slot, cloudInfo.save)
+
+      const deleted = await deleteRow(slot, cloudInfo.savedAt)
+      return { success: deleted, action: deleted ? 'deleted' : 'error' }
     }
 
     // Case 4: Both exist - check for conflict
@@ -301,7 +330,7 @@ async function sync(slot: number, wasEmpty: boolean): Promise<SyncResult> {
         ? detectConflict(localSave, cloudInfo)
         : conflictBetween(localSave, cloudInfo)
 
-      if (conflict) {
+      if (conflict && !isDeleted(slot, cloudInfo.savedAt)) {
         return { success: false, action: 'conflict', conflictInfo: conflict }
       }
 
