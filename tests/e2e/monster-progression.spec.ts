@@ -111,7 +111,8 @@ test('the game has an evolution page, which the Evolution Sage opens', async ({ 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     Object.keys((window as any).game.scene.keys),
   )
-  // Phaser opens a scene it does not have without a word, so the wait below would only run out
+  // Asked for a scene it does not have, Phaser only warns in the browser's console, so without this
+  // check the wait below would just run out
   expect(scenes).toContain('EvolutionScene')
 
   await talkTo(page, 'evolution-sage')
