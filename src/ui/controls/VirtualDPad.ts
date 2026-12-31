@@ -205,6 +205,12 @@ export class VirtualDPad {
     return { xPercent, yPercent }
   }
 
+  /** Whether a touch at this place in the game's canvas steers the pad. */
+  takesTouchAt(x: number, y: number): boolean {
+    const { width, height } = this.scene.scale
+    return this.enabled && this.isWithinDPad(x / width, y / height)
+  }
+
   private isWithinDPad(xPercent: number, yPercent: number): boolean {
     const dx = xPercent - this.dpadScreenXPercent
     const dy = yPercent - this.dpadScreenYPercent

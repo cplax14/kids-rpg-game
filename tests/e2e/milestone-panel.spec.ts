@@ -3,11 +3,13 @@ import { startNewGame } from './game-helpers'
 
 /**
  * Intent: a click or a tap on the minus of the map's Your Quest panel folds the panel, and the plus
- * opens it again.
- * Source: a bug where the map's zoom carried the button's click area past the window's right edge.
+ * opens it again. Folded, its tab counts the finished steps.
+ * Source: a bug where the map's zoom carried the button's click area past the window's right edge,
+ * and the accepted plan for folding the map's quest windows.
  */
 
 interface Panel {
+  readonly title: string
   readonly sign: string
   readonly steps: string[]
   /** How many lines through finished steps show. */
@@ -35,6 +37,7 @@ async function readPanel(page: Page): Promise<Panel> {
           game.events.off('prerender', read)
           const stepTexts: Phaser.GameObjects.Text[] = shown(guidanceHUD.stepTexts)
           const panel = {
+            title: guidanceHUD.headerText.text,
             sign: guidanceHUD.collapseButton.text,
             steps: stepTexts.map(({ text }) => text),
             crossedOut: shown(guidanceHUD.strikethroughLines.values()).length,
@@ -61,7 +64,7 @@ async function readPanel(page: Page): Promise<Panel> {
   )
 }
 
-const FOLDED: Panel = { sign: '+', steps: [], crossedOut: 0, coversMap: false }
+const FOLDED: Panel = { title: '0/8', sign: '+', steps: [], crossedOut: 0, coversMap: false }
 
 /** The middle of the drawn minus or plus, on the page. */
 async function signPlace(page: Page): Promise<{ x: number; y: number }> {
@@ -109,7 +112,7 @@ test('a step finished while the panel is folded shows only once it opens', async
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (window as any).game.scene.getScene('WorldScene').guidanceHUD.strikethroughLines.size === 1,
   )
-  expect(await readPanel(page)).toEqual(FOLDED)
+  expect(await readPanel(page)).toEqual({ ...FOLDED, title: '1/8' })
 
   await clickSign(page)
   expect(await readPanel(page)).toMatchObject({ sign: '−', crossedOut: 1, coversMap: true })

@@ -185,6 +185,11 @@ export class InputSystem {
     this.cancelButton?.setVisible(visible)
   }
 
+  /** Whether a press is one the direction pad takes as its own. A mouse never steers the pad. */
+  isPadPress(pointer: Phaser.Input.Pointer): boolean {
+    return pointer.wasTouch && (this.dpad?.takesTouchAt(pointer.x, pointer.y) ?? false)
+  }
+
   /**
    * Check if touch controls are active
    */

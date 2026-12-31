@@ -5,7 +5,7 @@
  * - ✓ Completed steps shown with strikethrough
  * - ⭐ Current step highlighted
  * - ○ Future steps shown dimmed
- * - Minimizable (click to collapse/expand)
+ * - Folds to a tab (press it, or X)
  * - Pulsing animation on new goals
  */
 
@@ -13,6 +13,18 @@ import Phaser from 'phaser'
 import { COLORS, DEPTH, TEXT_STYLES } from '../../config'
 import type { GuidanceMilestone, GuidanceMilestoneId } from '../../models/types'
 import { shouldShowTouchControls } from '../../utils/mobile'
+import { isFolded, isNewStep, setFolded } from '../../systems/QuestWindowFolds'
+import {
+  TAB_HEIGHT,
+  TAB_PRESS_REACH,
+  TAB_PRESS_WIDTH,
+  SIGN_COLOR,
+  bounceOnce,
+  createKeyHint,
+  createPressZone,
+  drawTab,
+  type FoldableWindow,
+} from './foldParts'
 
 const HUD_WIDTH = 300
 const HUD_HEADER_HEIGHT = 36
@@ -20,6 +32,8 @@ const HUD_STEP_HEIGHT = 24
 const HUD_PADDING = 12
 const HUD_MARGIN = 16
 const MAX_VISIBLE_STEPS = 8
+const TAB_WIDTH = 96
+const TAB_X = HUD_WIDTH - TAB_WIDTH
 
 // Short labels for each milestone (kid-friendly, platform-aware)
 function getMilestoneLabels(): Record<GuidanceMilestoneId, string> {
@@ -36,7 +50,7 @@ function getMilestoneLabels(): Record<GuidanceMilestoneId, string> {
   }
 }
 
-export class GuidanceHUD {
+export class GuidanceHUD implements FoldableWindow {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
   private background!: Phaser.GameObjects.Graphics
@@ -46,15 +60,22 @@ export class GuidanceHUD {
   private stepTexts: Phaser.GameObjects.Text[] = []
   private stepIcons: Phaser.GameObjects.Text[] = []
 
-  private isExpanded: boolean = true
+  private keyHint: Phaser.GameObjects.Container | null = null
+  private pressZone!: Phaser.GameObjects.Zone
+  private hasNews: boolean = false
+  private readonly canPress: (pointer: Phaser.Input.Pointer) => boolean
+  private home!: { x: number; y: number }
+
   private isVisible: boolean = true
   private currentMilestoneId: GuidanceMilestoneId | null = null
   private completedMilestones: ReadonlyArray<GuidanceMilestoneId> = []
   private allMilestones: ReadonlyArray<GuidanceMilestone> = []
   private allCompleteHandled: boolean = false
 
-  constructor(scene: Phaser.Scene) {
+  /** @param canPress Whether a press is the panel's to take. */
+  constructor(scene: Phaser.Scene, canPress: (pointer: Phaser.Input.Pointer) => boolean) {
     this.scene = scene
+    this.canPress = canPress
     this.container = this.createContainer()
   }
 
@@ -69,6 +90,7 @@ export class GuidanceHUD {
 
     // Position based on camera viewport (accounts for zoom)
     this.updatePosition(container)
+    this.home = { x: container.x, y: container.y }
 
     // Background panel
     this.background = this.scene.add.graphics()
@@ -103,26 +125,23 @@ export class GuidanceHUD {
       {
         ...TEXT_STYLES.BODY,
         fontSize: '18px',
-        color: '#90caf9',
+        color: SIGN_COLOR,
       },
     )
     container.add(this.collapseButton)
 
-    // On a phone the sign alone is smaller than a fingertip, so the folded panel's right end counts
-    const buttonSize = HUD_HEADER_HEIGHT + HUD_PADDING
-    const buttonArea = this.scene.add
-      .rectangle(HUD_WIDTH - buttonSize, 0, buttonSize, buttonSize)
-      .setOrigin(0)
-      // Phaser looks for clicks by the part's own scroll factor, not by the panel's
-      .setScrollFactor(0)
-      .setInteractive({ useHandCursor: true })
-    buttonArea.on('pointerdown', () => {
-      // The panel can still be clicked while it fades away
-      if (this.isVisible) this.toggleCollapse()
-    })
-    buttonArea.on('pointerover', () => this.collapseButton.setColor('#ffffff'))
-    buttonArea.on('pointerout', () => this.collapseButton.setColor('#90caf9'))
-    container.add(buttonArea)
+    this.keyHint = createKeyHint(this.scene, HUD_WIDTH - HUD_PADDING - 30, HUD_PADDING + 11)
+    if (this.keyHint) container.add(this.keyHint)
+
+    this.pressZone = createPressZone(
+      this.scene,
+      (pointer) => {
+        // The panel can still be clicked while it fades away
+        if (this.hasWindow() && this.canPress(pointer)) this.setFolded(!this.isFolded())
+      },
+      () => this.collapseButton,
+    )
+    container.add(this.pressZone)
 
     return container
   }
@@ -152,24 +171,84 @@ export class GuidanceHUD {
     container.setPosition(x, y)
   }
 
-  private toggleCollapse(): void {
-    this.isExpanded = !this.isExpanded
+  hasWindow(): boolean {
+    return this.isVisible
+  }
 
-    if (this.isExpanded) {
-      // Expand - show all steps
-      this.drawBackground(this.getExpandedHeight())
-      this.stepTexts.forEach((text) => text.setVisible(true))
-      this.stepIcons.forEach((icon) => icon.setVisible(true))
-      this.strikethroughLines.forEach((line) => line.setVisible(true))
-      this.collapseButton.setText('−')
-    } else {
-      // Collapse - hide steps
-      this.drawBackground(HUD_HEADER_HEIGHT + HUD_PADDING)
-      this.stepTexts.forEach((text) => text.setVisible(false))
-      this.stepIcons.forEach((icon) => icon.setVisible(false))
-      this.strikethroughLines.forEach((line) => line.setVisible(false))
-      this.collapseButton.setText('+')
+  isFolded(): boolean {
+    return isFolded('steps')
+  }
+
+  setFolded(folded: boolean): void {
+    setFolded('steps', folded)
+    this.applyFold()
+  }
+
+  playNews(isUncovered: boolean): void {
+    // A tip hides the panel, and its news waits for it
+    if (!this.hasNews || !isUncovered || !this.isVisible) return
+    this.hasNews = false
+    if (this.isFolded()) {
+      bounceOnce(this.scene, this.container, this.home, {
+        x: TAB_X + TAB_WIDTH / 2,
+        y: TAB_HEIGHT / 2,
+      })
     }
+  }
+
+  /** Draws the panel open or as its tab, and puts the press area where that is. */
+  private applyFold(): void {
+    const isTab = this.isFolded()
+
+    this.stepTexts.forEach((text) => text.setVisible(!isTab))
+    this.stepIcons.forEach((icon) => icon.setVisible(!isTab))
+    this.strikethroughLines.forEach((line) => line.setVisible(!isTab))
+    this.keyHint?.setVisible(!isTab)
+    this.drawHeader()
+
+    if (isTab) {
+      drawTab(this.background, TAB_X, TAB_WIDTH, this.isAllComplete())
+      this.headerIcon.setPosition(TAB_X + 9, TAB_HEIGHT / 2 - this.headerIcon.height / 2)
+      this.headerText.setPosition(TAB_X + 33, TAB_HEIGHT / 2 - this.headerText.height / 2)
+      this.collapseButton.setText('+')
+      this.collapseButton.setPosition(
+        HUD_WIDTH - 13 - this.collapseButton.width / 2,
+        TAB_HEIGHT / 2 - this.collapseButton.height / 2,
+      )
+      // The window's right edge is the margin past the panel, and its top edge the margin above
+      this.pressZone
+        .setPosition(HUD_WIDTH + HUD_MARGIN - TAB_PRESS_WIDTH, -HUD_MARGIN)
+        .setSize(TAB_PRESS_WIDTH, HUD_MARGIN + TAB_HEIGHT + TAB_PRESS_REACH)
+    } else {
+      this.drawBackground(this.getExpandedHeight())
+      this.headerIcon.setPosition(HUD_PADDING, HUD_PADDING)
+      this.headerText.setPosition(HUD_PADDING + 26, HUD_PADDING + 2)
+      this.collapseButton.setText('−')
+      this.collapseButton.setPosition(HUD_WIDTH - HUD_PADDING - 16, HUD_PADDING)
+      this.pressZone.setPosition(0, 0).setSize(HUD_WIDTH, this.getExpandedHeight())
+    }
+  }
+
+  private isAllComplete(): boolean {
+    return (
+      this.currentMilestoneId === null &&
+      this.completedMilestones.length >= this.allMilestones.length
+    )
+  }
+
+  /** The title of the open panel, or the count of finished steps on its tab. */
+  private drawHeader(): void {
+    const isTab = this.isFolded()
+    const isDone = this.isAllComplete()
+    this.headerIcon.setText(isDone ? '🏆' : isTab ? '⭐' : '📋')
+    this.headerText.setText(
+      isTab
+        ? `${this.completedMilestones.length}/${this.allMilestones.length}`
+        : isDone
+          ? 'All Complete!'
+          : 'Your Quest',
+    )
+    this.headerText.setColor(isDone ? '#66bb6a' : '#ffd54f')
   }
 
   /**
@@ -215,8 +294,7 @@ export class GuidanceHUD {
       yOffset += HUD_STEP_HEIGHT
     })
 
-    // Update background size
-    this.drawBackground(this.getExpandedHeight())
+    this.applyFold()
   }
 
   /**
@@ -232,24 +310,15 @@ export class GuidanceHUD {
 
     const allComplete = currentMilestone === null && completedMilestones.length >= this.allMilestones.length
 
-    // Update header
-    if (allComplete) {
-      this.headerIcon.setText('🏆')
-      this.headerText.setText('All Complete!')
-      this.headerText.setColor('#66bb6a')
-
-      // Auto-hide after a brief celebration
-      if (!this.allCompleteHandled) {
-        this.allCompleteHandled = true
-        this.scene.time.delayedCall(3000, () => {
-          this.hide()
-        })
-      }
-    } else {
-      this.headerIcon.setText('📋')
-      this.headerText.setText('Your Quest')
-      this.headerText.setColor('#ffd54f')
+    // Auto-hide after a brief celebration
+    if (allComplete && !this.allCompleteHandled) {
+      this.allCompleteHandled = true
+      this.scene.time.delayedCall(3000, () => {
+        this.hide()
+      })
     }
+
+    if (isNewStep(completedMilestones.length)) this.hasNews = true
 
     // Update each step's visual state
     this.allMilestones.forEach((milestone, index) => {
@@ -286,6 +355,8 @@ export class GuidanceHUD {
       }
     })
 
+    this.applyFold()
+
     // Play animation if milestone changed
     const isNewMilestone = currentMilestone !== null && previousMilestoneId !== this.currentMilestoneId
     if (isNewMilestone) {
@@ -304,7 +375,7 @@ export class GuidanceHUD {
     const y = text.y + text.height / 2
     line.lineBetween(text.x, y, text.x + text.width, y)
     // A step can finish while the panel is folded
-    line.setVisible(this.isExpanded)
+    line.setVisible(!this.isFolded())
     this.container.add(line)
     this.strikethroughLines.set(index, line)
   }
@@ -347,7 +418,11 @@ export class GuidanceHUD {
     // Highlight the container briefly
     const highlight = this.scene.add.graphics()
     highlight.fillStyle(0xffd54f, 0.2)
-    highlight.fillRoundedRect(0, 0, HUD_WIDTH, this.isExpanded ? this.getExpandedHeight() : HUD_HEADER_HEIGHT + HUD_PADDING, 10)
+    if (this.isFolded()) {
+      highlight.fillRoundedRect(TAB_X, 0, TAB_WIDTH, TAB_HEIGHT, 10)
+    } else {
+      highlight.fillRoundedRect(0, 0, HUD_WIDTH, this.getExpandedHeight(), 10)
+    }
     this.container.addAt(highlight, 1)
 
     this.scene.tweens.add({
