@@ -21,6 +21,7 @@ import {
   signInToCloud,
   storedSave,
   waitForScene,
+  waitOutDoubleClick,
 } from './game-helpers'
 
 // Intent: pressing Delete on a save in the menu's Save page asks whether to delete it, and Confirm
@@ -496,10 +497,8 @@ test("asks before a save replaces another computer's, and keeps both on Cancel",
   expect(cloud.get(0)).toBe(other)
 })
 
-test("goes on from the cloud's save when it is picked for the slot being played", async ({
-  page,
-}) => {
-  const { cloud } = await signInToCloud(page)
+/** Loads Ada from the signed-in player's slot 1, plays, and opens the menu. */
+async function playAda(page: Page): Promise<void> {
   await openLoadPage(page, [JSON.stringify(saveNamed('Ada'))])
   await expectMarks(page, ['Synced', null, null], 'TitleScene')
   await clickText(page, 'Ada - Lv.1', 'TitleScene')
@@ -507,6 +506,13 @@ test("goes on from the cloud's save when it is picked for the slot being played"
   await clearMonsters(page)
   await page.keyboard.press('Escape')
   await waitForScene(page, 'MenuScene')
+}
+
+test("goes on from the cloud's save when it is picked for the slot being played", async ({
+  page,
+}) => {
+  const { cloud } = await signInToCloud(page)
+  await playAda(page)
 
   const other = await saveOverSlotOne(page, cloud)
   const later = await boxOpens(page, 'MenuScene')
@@ -552,12 +558,17 @@ test('asks before a save replaces one that a sync has brought since the page was
 const cloudQuestion = async (page: Page): Promise<string | undefined> =>
   (await shownTexts(page)).find((text) => text.startsWith('The cloud has another save'))
 
-const expectCloudQuestion = (page: Page, slot: number, player: string): Promise<void> =>
+const expectCloudQuestion = (
+  page: Page,
+  slot: number,
+  player: string,
+  asks = 'Delete it too',
+): Promise<void> =>
   eventually
     .poll(() => cloudQuestion(page))
     .toMatch(
       new RegExp(
-        `^The cloud has another save in slot ${slot}:\\n${player} - Lv.1\\n.+\\nDelete it too\\?$`,
+        `^The cloud has another save in slot ${slot}:\\n${player} - Lv.1\\n.+\\n${asks}\\?$`,
       ),
     )
 
@@ -642,6 +653,59 @@ test("keeps an open question when the cloud answers about another slot's delete"
   await expectCloudQuestion(page, 1, 'Robin')
   await eventually.poll(() => slotsIn(cloud)).toEqual([0, 2])
   expect([await storedSaves(page), cloud.get(0)]).toEqual([[null, null, juno], other])
+})
+
+// Intent: when another computer's save gets to the slot being played, as after that slot was deleted, the
+// next automatic save never replaces it without the player choosing.
+
+/** Plays Ada from slot 1 and deletes that slot. Robin's save lands there, and the page is opened again. */
+async function arriveInPlayedSlot(
+  page: Page,
+): Promise<{ cloud: Map<number, CloudRow>; other: CloudRow }> {
+  const { cloud } = await signInToCloud(page)
+  await playAda(page)
+  await press(page, 'Save')
+  await expectMarks(page, ['Synced', null, null])
+  await clickMiddle(page, await askToDelete(page, 1))
+  await eventually.poll(() => slotsIn(cloud)).toEqual([])
+  const other = rowOf(0, saveNamed('Robin', new Date().toISOString()))
+  cloud.set(0, other)
+  await press(page, 'Inventory')
+  await press(page, 'Save')
+  await expectCloudQuestion(page, 1, 'Robin', 'Play it instead of this game')
+  await waitOutDoubleClick(page)
+  return { cloud, other }
+}
+
+test("keeps another computer's save in the cloud when the game goes on in its slot", async ({
+  page,
+}) => {
+  const { cloud, other } = await arriveInPlayedSlot(page)
+  await press(page, 'Not now')
+  await press(page, 'Close')
+  await waitForScene(page, 'WorldScene')
+  await page.keyboard.press('F5')
+  await eventually.poll(async () => (await storedSaves(page))[0]).toContain('"name":"Ada"')
+
+  // The page's own look at the cloud waits until that save is done with it
+  await page.keyboard.press('Escape')
+  await waitForScene(page, 'MenuScene')
+  await press(page, 'Save')
+  await expectShown(page, 'Save Game')
+  await eventually.poll(() => marks(page)).not.toContain('Syncing...')
+  expect(cloud.get(0)).toBe(other)
+  expect(await marks(page)).toEqual(['Not synced', null, null])
+})
+
+test("goes on from another computer's save when the player plays it instead", async ({ page }) => {
+  const { cloud, other } = await arriveInPlayedSlot(page)
+  await press(page, 'Play it')
+  await waitForScene(page, 'WorldScene')
+  expect(JSON.parse((await storedSaves(page))[0]!)).toEqual(other.save_data)
+
+  await page.keyboard.press('F5')
+  await eventually.poll(() => cloud.get(0)).not.toBe(other)
+  expect(cloud.get(0)!.player_name, 'the next save on the map').toBe('Robin')
 })
 
 // Intent: on the title screen, a double click on Continue only opens the Load page, and never picks the

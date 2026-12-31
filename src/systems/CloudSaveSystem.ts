@@ -5,6 +5,7 @@ import { isAuthenticated, getUser } from './AuthSystem'
 import {
   currentOwner,
   deleteSave,
+  isBeingPlayed,
   loadSaveGame,
   saveGame as saveLocalGame,
   type SaveOwner,
@@ -107,6 +108,12 @@ const seeOnly = (slot: number, owner: SaveOwner, savedAt: string): void => {
 
 const seeToo = (slot: number, owner: SaveOwner, savedAt: string): void => {
   saveToStorage(seenKey(slot, owner), [...new Set([...seenSaves(slot, owner), savedAt])])
+}
+
+/** Counts a cloud save as made elsewhere again, so that only the player may have it replaced. */
+const forgetSeen = (slot: number, owner: SaveOwner, savedAt: string): void => {
+  const others = seenSaves(slot, owner).filter((seen) => seen !== savedAt)
+  saveToStorage(seenKey(slot, owner), others)
 }
 
 // Which saves of a slot the player deleted here, until the cloud is known to have none of them. A sync that
@@ -346,13 +353,19 @@ async function sync(slot: number, owner: SaveOwner, wasEmpty: boolean): Promise<
       return { success: uploaded, action: uploaded ? 'uploaded' : 'error' }
     }
 
-    // Case 3: No local save, cloud save exists - bring it here, unless the player deleted it
+    // Case 3: No local save, cloud save exists - bring it here, unless the player deleted it or the game
+    // being played would save over it
     if (!localSave && cloudInfo) {
       if (!wasEmpty) return { success: true, action: 'skipped' }
-      if (!isDeleted(slot, owner, cloudInfo.savedAt)) return take(slot, owner, cloudInfo.save)
+      if (isDeleted(slot, owner, cloudInfo.savedAt)) {
+        const deleted = await deleteRow(slot, owner, cloudInfo.savedAt)
+        return { success: deleted, action: deleted ? 'deleted' : 'error' }
+      }
+      if (!isBeingPlayed(slot, owner)) return take(slot, owner, cloudInfo.save)
 
-      const deleted = await deleteRow(slot, owner, cloudInfo.savedAt)
-      return { success: deleted, action: deleted ? 'deleted' : 'error' }
+      // Another computer can put back a save that was here before it was deleted
+      forgetSeen(slot, owner, cloudInfo.savedAt)
+      return { success: false, action: 'conflict', leftInCloud: cloudInfo }
     }
 
     // Case 4: Both exist - check for conflict

@@ -94,7 +94,7 @@ export class SaveLoadPanel {
   constructor(scene: Phaser.Scene, x: number, y: number, options: SaveLoadPanelOptions) {
     this.scene = scene
     this.mode = options.mode
-    this.owner = getSavePlace(scene).owner
+    this.owner = getSavePlace().owner
     this.onSelect = options.onSelect
     this.onCancel = options.onCancel
     this.playTime = options.playTime ?? 0
@@ -120,7 +120,19 @@ export class SaveLoadPanel {
 
   private async syncOnOpening(slot: number): Promise<void> {
     const wasEmpty = !getSaveSlotInfo(slot, this.owner).exists
-    await this.markCloudWork(slot, syncSlot(slot, this.owner), markAfterSync)
+    const { leftInCloud } = await this.markCloudWork(
+      slot,
+      syncSlot(slot, this.owner),
+      markAfterSync,
+    )
+    if (leftInCloud) {
+      this.askAboutCloudSave(
+        leftInCloud,
+        'Play it instead of this game?',
+        { label: 'Not now' },
+        this.useCloudSave('Play it', leftInCloud),
+      )
+    }
     // A sync only ever fills an empty slot. Any other row stays, since one drawn again takes no press
     // until the game's next step.
     if (wasEmpty && getSaveSlotInfo(slot, this.owner).exists) this.drawSlot(slot)
@@ -455,8 +467,25 @@ export class SaveLoadPanel {
     const another = await deleting
     if (!another) return
 
-    this.waitingQuestions.push(() => this.askAboutCloudSave(slot, another))
-    this.askNext()
+    const { savedAt } = another
+    // Keep it lies where Confirm was, so that pressing there once more deletes nothing
+    this.askAboutCloudSave(
+      another,
+      'Delete it too?',
+      {
+        label: 'Delete it',
+        onPick: () => this.askAfterDelete(slot, deleteInCloud(slot, this.owner, savedAt)),
+      },
+      this.useCloudSave('Keep it', another),
+    )
+  }
+
+  /** The answer that brings a cloud save into its slot. A game being played there goes on from it. */
+  private useCloudSave(label: string, { slotNumber, save }: CloudSaveInfo): Answer {
+    return {
+      label,
+      onPick: () => this.settleConflict({ slotNumber, cloudSave: save }, 'use_cloud'),
+    }
   }
 
   /** Asks the next question that waits, unless one is open: it would replace that one under a press. */
@@ -468,30 +497,26 @@ export class SaveLoadPanel {
     }
   }
 
-  /** Asks whether a cloud save goes too, after the save here in its slot was deleted. */
-  private askAboutCloudSave(slot: number, cloudInfo: CloudSaveInfo): void {
-    // A save made in the slot since then comes with a question of its own, about it and the cloud's
-    if (getSaveSlotInfo(slot, this.owner).exists) return
+  /** Asks about a save that only the cloud has, once no other question is open. */
+  private askAboutCloudSave(
+    { slotNumber, playerName, playerLevel, savedAt }: CloudSaveInfo,
+    question: string,
+    left: Answer,
+    right: Answer,
+  ): void {
+    this.waitingQuestions.push(() => {
+      // A save made in the slot since then comes with a question of its own, about it and the cloud's
+      if (getSaveSlotInfo(slotNumber, this.owner).exists) return
 
-    const { playerName, playerLevel, savedAt, save } = cloudInfo
-    // Keep it lies where Confirm was, so that pressing there once more deletes nothing
-    this.showQuestion(
-      [
-        `The cloud has another save in slot ${slot + 1}:`,
+      const message = [
+        `The cloud has another save in slot ${slotNumber + 1}:`,
         `${playerName} - Lv.${playerLevel}`,
         formatTimestamp(savedAt),
-        'Delete it too?',
-      ].join('\n'),
-      {
-        label: 'Delete it',
-        onPick: () => this.askAfterDelete(slot, deleteInCloud(slot, this.owner, savedAt)),
-      },
-      {
-        label: 'Keep it',
-        onPick: () => this.settleConflict({ slotNumber: slot, cloudSave: save }, 'use_cloud'),
-      },
-      { comesByItself: true },
-    )
+        question,
+      ].join('\n')
+      this.showQuestion(message, left, right, { comesByItself: true })
+    })
+    this.askNext()
   }
 
   private showConfirmDialog(message: string, onConfirm: () => void): void {

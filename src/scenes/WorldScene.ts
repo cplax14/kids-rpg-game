@@ -224,7 +224,7 @@ export class WorldScene extends Phaser.Scene {
     // Initialize audio system
     initAudioSystem(this)
 
-    if (data.savePlace) setSavePlace(this, data.savePlace)
+    if (data.savePlace) setSavePlace(data.savePlace)
     if (data.newGame || data.savedState) setPlayTime(this, data.playTime ?? 0)
 
     const isNewGame = !hasGameState(this)

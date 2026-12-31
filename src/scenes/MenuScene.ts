@@ -282,7 +282,7 @@ export class MenuScene extends Phaser.Scene {
    * game would otherwise write over it with its next automatic save.
    */
   private playFrom(place: SavePlace): void {
-    const worldStart = place.slot === getSavePlace(this).slot && worldStartFrom(place)
+    const worldStart = place.slot === getSavePlace().slot && worldStartFrom(place)
     if (!worldStart) return
 
     this.destroyPanels()

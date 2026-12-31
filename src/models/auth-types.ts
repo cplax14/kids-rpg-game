@@ -46,6 +46,8 @@ export interface SyncResult {
   readonly action: 'uploaded' | 'downloaded' | 'deleted' | 'conflict' | 'skipped' | 'error'
   readonly error?: string
   readonly conflictInfo?: ConflictInfo
+  /** A cloud save that was not brought here, because the game being played would save over it. */
+  readonly leftInCloud?: CloudSaveInfo
 }
 
 export interface ConflictInfo {

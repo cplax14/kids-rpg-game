@@ -12,8 +12,6 @@ import { SAVE_SLOTS, CLOUD_SAVE_ENABLED } from '../config'
 const SAVE_VERSION = '1.0.0'
 const EXPORT_MAGIC = 'MQRPG_SAVE'
 
-const SAVE_PLACE_KEY = 'savePlace'
-
 /** Whose set of slots: that of a signed-in player, by their id, or null for the one used signed out. */
 export type SaveOwner = string | null
 
@@ -24,23 +22,24 @@ export interface SavePlace {
   readonly owner: SaveOwner
 }
 
+let placeOfGame: SavePlace | null = null
+
 /**
  * Where the game being played saves. It is kept here, not handed from scene to scene, because a scene
  * that forgot to hand it on would make the map save over whoever is in the first slot. The owner is kept
  * with the slot, because a sign-in can end or come back during play, and the same slot of the other set
  * is someone else's. Before a game starts, the slots are those of whoever is signed in.
  */
-export function getSavePlace(scene: { registry: { get(key: string): unknown } }): SavePlace {
-  const place = scene.registry.get(SAVE_PLACE_KEY) as SavePlace | undefined
-  return place ?? { slot: 0, owner: currentOwner() }
+export const getSavePlace = (): SavePlace => placeOfGame ?? { slot: 0, owner: currentOwner() }
+
+/** Says where the game that starts now saves, or with null that none is being played. */
+export function setSavePlace(place: SavePlace | null): void {
+  placeOfGame = place
 }
 
-export function setSavePlace(
-  scene: { registry: { set(key: string, value: unknown): void } },
-  place: SavePlace,
-): void {
-  scene.registry.set(SAVE_PLACE_KEY, place)
-}
+/** Whether the game being played saves here, and so will save over whatever else gets here. */
+export const isBeingPlayed = (slot: number, owner: SaveOwner): boolean =>
+  placeOfGame?.slot === slot && placeOfGame.owner === owner
 
 export interface SaveSlotInfo {
   readonly exists: boolean
@@ -250,7 +249,7 @@ export function worldStartFrom(savePlace: SavePlace) {
 }
 
 export function autoSave(scene: Phaser.Scene, playTime: number): boolean {
-  const { slot, owner } = getSavePlace(scene)
+  const { slot, owner } = getSavePlace()
   try {
     const state = getGameState(scene)
     const settings = loadSettings()

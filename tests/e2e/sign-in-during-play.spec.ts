@@ -4,6 +4,7 @@ import {
   press,
   pressContinue,
   readSlots,
+  rowOf,
   saveNamed,
   sceneBoxes,
   sessionOf,
@@ -93,6 +94,36 @@ test('a loaded game keeps its slot when the player signs out, and is in the clou
   expect(await slotsSavedBy(page, saveByKey(page)), 'signed in again').toEqual(['player 1'])
   const [saved] = await readSlots(page, 'player')
   await expect.poll(() => JSON.stringify(cloud.get(0)?.save_data), { timeout: 0 }).toBe(saved)
+})
+
+// Intent: when another computer's save gets to the slot being played, as after that slot was deleted, the
+// next automatic save never replaces it without the player choosing.
+test("a sign-in that comes back brings no other computer's save into the slot being played", async ({
+  page,
+}) => {
+  const cloud = await playAdaAndSignOut(page)
+  await press(page, 'Save', 'MenuScene')
+  await press(page, 'Delete', 'MenuScene')
+  await press(page, 'Confirm', 'MenuScene')
+  await expect.poll(() => readSlots(page, 'player'), { timeout: 0 }).toEqual([null, null, null])
+  await closeMenu(page)
+  const other = rowOf(0, saveNamed('Juno', new Date().toISOString()))
+  cloud.set(0, other)
+
+  // The sign-in starts a look at each slot in the cloud in turn, so the first is done by the last
+  const lastLook = page.waitForResponse(/slot_number=eq\.2/)
+  await signInInAnotherTab(page)
+  await lastLook
+  expect(await slotsSavedBy(page, saveByKey(page))).toEqual(['player 1'])
+
+  // The page's own look at the cloud waits until that save is done with it
+  const texts = async (): Promise<string[]> =>
+    (await sceneBoxes(page, 'MenuScene')).map(({ text }) => text)
+  await openMenu(page, 'Save')
+  await expect.poll(texts, { timeout: 0 }).toContain('Save Game')
+  await expect.poll(texts, { timeout: 0 }).not.toContain('Syncing...')
+  expect(await texts()).toContain('Not synced')
+  expect(cloud.get(0)).toBe(other)
 })
 
 test("a game started signed out leaves the player's save alone when they sign in", async ({
