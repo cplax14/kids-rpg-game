@@ -3,13 +3,13 @@ import { test, expect, type Page } from '@playwright/test'
 import {
   answer,
   clearMonsters,
-  clickCanvas,
   clickText,
   enterArea,
   longestNamedMonster,
   markTutorialComplete,
   outside,
   overlaps,
+  pressContinue,
   resetTutorials,
   sceneBoxes,
   startNewGame,
@@ -641,8 +641,11 @@ test('an old save is not praised for what its hero did long ago', async ({ page 
   await page.goto('/')
   await waitForScene(page, 'TitleScene')
   const news = await followNews(page)
-  await clickText(page, 'Continue', 'TitleScene')
-  await clickCanvas(page, 600, 260) // Slot 1
+  await pressContinue(page)
+  await eventually
+    .poll(async () => (await sceneBoxes(page, 'TitleScene')).map(({ text }) => text))
+    .toContain('Slot 1')
+  await clickText(page, 'Slot 1', 'TitleScene')
   await waitForScene(page, 'WorldScene')
   await page.keyboard.press('F5')
   // For the save made now, not for the steps ticked as the map opened
