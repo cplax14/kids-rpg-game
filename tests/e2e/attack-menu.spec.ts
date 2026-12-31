@@ -7,6 +7,7 @@ import {
   clickCanvas,
   contrasts,
   expectAllReadable,
+  markTutorialComplete,
   overlaps,
   pickedFromBattleList,
   QUICK_FIGHT,
@@ -56,6 +57,7 @@ const SIX_ATTACK_MONSTER: Fighter = { speciesId: 'chimeradrake', level: 20 }
 /** Starts a fight that outlasts every attack, and answers the attacks the fighter knows. */
 async function startFight(page: Page, fighter: Fighter): Promise<{ id: string; name: string }[]> {
   await startNewGame(page)
+  await markTutorialComplete(page, 'tutorial-first-battle')
   const attacks = await page.evaluate((fighter) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { scene, cache } = (window as any).game

@@ -242,7 +242,7 @@ export async function startFullTeamFight(
   }: { monsters?: string[]; wild?: string[]; knockedOut?: string; isRested?: boolean } = {},
 ): Promise<{ usable: BagEntry[]; capsules: BagEntry[] }> {
   await startNewGame(page)
-  // The tip for a first battle dims the screen until a click.
+  // The tip for a first battle holds the fight until a click.
   await markTutorialComplete(page, 'tutorial-first-battle')
   const bag = await page.evaluate(({ usableKinds, monsters, wild, knockedOut, isRested }) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

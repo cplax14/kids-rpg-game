@@ -391,6 +391,7 @@ test('chests, the village shop and a boss put power-ups in the bag', async ({ pa
 
   // A chest, opened in the world.
   await startNewGame(page)
+  await markTutorialComplete(page, 'tutorial-first-battle')
   await markTutorialComplete(page, 'tutorial-first-capture')
   // A wandering monster would start its own fight in place of the boss's.
   await clearMonsters(page)

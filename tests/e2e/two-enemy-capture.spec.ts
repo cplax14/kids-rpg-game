@@ -3,6 +3,7 @@ import {
   waitForScene,
   clickCanvas,
   clickBattleCommand,
+  markTutorialComplete,
   startNewGame,
   waitForPlayerTurn,
   throwCapsule,
@@ -43,6 +44,7 @@ const FIRST_ABILITY = { x: 640, y: 529 }
 
 async function startFight(page: Page, enemies: ReadonlyArray<Enemy>): Promise<void> {
   await startNewGame(page)
+  await markTutorialComplete(page, 'tutorial-first-battle')
   await page.evaluate((enemies) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const world = (window as any).game.scene.getScene('WorldScene')
