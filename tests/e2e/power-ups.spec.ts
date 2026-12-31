@@ -29,9 +29,6 @@ import {
  * Source: the ask for Fire, Lightning, Plant, Speed and Strength power-ups.
  */
 
-// These fights are drawn without a graphics card.
-test.slow()
-
 type Counts = Record<string, number>
 
 const TEAM = ['magmawyrm', 'thunder-wave', 'plant-grower', 'pebblit']
