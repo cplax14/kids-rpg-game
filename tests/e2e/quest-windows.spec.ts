@@ -1,11 +1,14 @@
 import { test, expect, type Page } from '@playwright/test'
+import sharp from 'sharp'
 import {
   clearMonsters,
   enterArea,
   enterWorld,
   markTutorialComplete,
+  pictureBoxes,
   startNewGame,
   waitForScene,
+  type Area,
 } from './game-helpers'
 
 /**
@@ -13,6 +16,10 @@ import {
  * opens it; X does both windows; the fold is kept until a new game; a folded list's tab still says
  * when a quest is ready; and what closes a level up or a tip folds nothing.
  * Source: the accepted plan for folding the map's quest windows.
+ *
+ * Intent: the villager or sign the hero stands beside, and its hint, can be seen while a quest window
+ * lies open over them, and this never changes the fold.
+ * Source: a bug where Your Quest hid the Evolution Sage and the signs near the east side of four areas.
  */
 
 type Fold = 'open' | 'folded' | 'partly'
@@ -54,6 +61,8 @@ async function readWindows(page: Page): Promise<Windows> {
 }
 
 const QUESTS = ['slime-slayer', 'herbal-helper', 'monster-friendship']
+/** With a quest of two goals, all ready to turn in, the list is its longest and reaches 399 down. */
+const LONG_LIST = ['slime-slayer', 'herbal-helper', 'fire-and-water']
 
 /** Takes three quests, the most the list shows, with those named ready to turn in. */
 async function takeQuests(page: Page, ready: string[] = [], taken = QUESTS): Promise<void> {
@@ -353,6 +362,207 @@ for (const cover of ['level up', 'tip'] as const) {
   })
 }
 
+/** Puts the hero down and waits until the view rests there and no window is fading. */
+async function standAt(page: Page, [x, y]: readonly [number, number]): Promise<void> {
+  await page.evaluate(
+    ([x, y]) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).game.scene.getScene('WorldScene').player.sprite.body.reset(x, y),
+    [x, y],
+  )
+  await waitForRest(page)
+}
+
+/**
+ * Waits until ten frames in a row show the same part of the map, no window is fading and no praise
+ * for a finished step is left, as each line of it flashes Your Quest.
+ */
+async function waitForRest(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { game } = window as any
+        const { cameras, tweens, news, questTrackerHUD, guidanceHUD } =
+          game.scene.getScene('WorldScene')
+        let last = ''
+        let still = 0
+        const read = (): void => {
+          const { scrollX, scrollY } = cameras.main
+          const at = `${Math.round(scrollX)} ${Math.round(scrollY)}`
+          const isFading = [questTrackerHUD, guidanceHUD].some(({ container }) =>
+            tweens.isTweening(container),
+          )
+          const isPraising = news.waiting.length > 0
+          still = at === last && !isFading && !isPraising ? still + 1 : 0
+          last = at
+          if (still < 10) return
+          game.events.off('postrender', read)
+          resolve()
+        }
+        game.events.on('postrender', read)
+      }),
+  )
+}
+
+/** Where what shows a hint is drawn in the window, from the top of its hint down. */
+async function besideHero(page: Page): Promise<Area> {
+  return page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const world = (window as any).game.scene.getScene('WorldScene')
+    const { worldView, zoom } = world.cameras.main
+    const place = [...world.npcs, ...world.interactables].find((it) => it.promptText.visible)
+    const { x, y } = place.getPosition()
+    return {
+      left: (x - 20 - worldView.x) * zoom,
+      right: (x + 20 - worldView.x) * zoom,
+      top: (place.promptText.getBounds().top - worldView.y) * zoom,
+      bottom: (y + 14 - worldView.y) * zoom,
+    }
+  })
+}
+
+/**
+ * How much of the map the two windows hide in a part of the picture, from 0 for none to 1 for all:
+ * how far they pull its colors toward their dark sheet. A solid window reads about 0.9, less where it
+ * has bright words. Read from the same frame as the player sees it and with no window.
+ */
+async function hiddenShare(page: Page, area: Area): Promise<number> {
+  const draw = async (): Promise<Buffer> => {
+    const { part } = await pictureBoxes(page, [{ text: 'part', ...area }])
+    return sharp(Buffer.from(part.split(',')[1], 'base64'))
+      .removeAlpha()
+      .raw()
+      .toBuffer()
+  }
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ;(window as any).game.scene.getScene('WorldScene').scene.pause()
+  })
+  const seen = await draw()
+  const shown = await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { questTrackerHUD, guidanceHUD } = (window as any).game.scene.getScene('WorldScene')
+    return [questTrackerHUD, guidanceHUD].map(({ container }): boolean => {
+      const { visible } = container
+      container.setVisible(false)
+      return visible
+    })
+  })
+  const map = await draw()
+  await page.evaluate((shown) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const world = (window as any).game.scene.getScene('WorldScene')
+    const windows = [world.questTrackerHUD, world.guidanceHUD]
+    windows.forEach(({ container }, i) => container.setVisible(shown[i]))
+    world.scene.resume()
+  }, shown)
+  const sheet = [26, 26, 46]
+  const sum = (of: (i: number) => number): number =>
+    map.reduce((total, _, i) => total + Math.abs(map[i] - of(i)), 0)
+  return sum((i) => seen[i]) / sum((i) => sheet[i % 3])
+}
+
+/** Checks that a window lies over the place, faint enough to see what is under it. */
+async function expectSeenThrough(page: Page, place: Area): Promise<void> {
+  const share = await hiddenShare(page, place)
+  expect(share, 'a window is still there').toBeGreaterThan(0.05)
+  expect(share, 'the map shows through it').toBeLessThan(0.25)
+}
+
+const storedFold = (page: Page): Promise<string | null> =>
+  page.evaluate(() => localStorage.getItem('kids-rpg:quest-windows'))
+
+/** Places the hero can stand, beside what a window lies over and where no hint shows. */
+const BESIDE_SAGE = [672, 500] as const
+const BELOW_SAGE = [672, 590] as const
+
+for (const { covered, area, beside, away } of [
+  {
+    covered: 'the Evolution Sage under Your Quest',
+    area: 'sunlit-village',
+    beside: BESIDE_SAGE,
+    away: BELOW_SAGE,
+  },
+  {
+    covered: 'the east sign of the forest under Your Quest',
+    area: 'whispering-forest',
+    beside: [1132, 682],
+    away: [1132, 750],
+  },
+  {
+    covered: 'the west sign of the grotto under the quest list',
+    area: 'seaside-grotto',
+    beside: [170, 589],
+    away: [170, 654],
+  },
+] as const) {
+  test(`shows ${covered} while the hero stands beside`, async ({ page }) => {
+    await startInVillage(page)
+    await takeQuests(page, LONG_LIST, LONG_LIST)
+    // The tip a first new area opens would lie over the map
+    await markTutorialComplete(page, 'tutorial-first-area-transition')
+    await enterArea(page, area)
+    await waitForClearMap(page)
+    const fold = await storedFold(page)
+
+    await standAt(page, beside)
+    const place = await besideHero(page)
+    await expectSeenThrough(page, place)
+    expect(await readWindows(page)).toEqual(BOTH_OPEN)
+
+    await standAt(page, away)
+    expect(await hiddenShare(page, place)).toBeGreaterThan(0.6)
+    expect(await storedFold(page)).toBe(fold)
+  })
+}
+
+test('a window folded beside the Evolution Sage is a solid tab, and opened there it shows them', async ({
+  page,
+}) => {
+  await startInVillage(page)
+  await standAt(page, BESIDE_SAGE)
+  const place = await besideHero(page)
+
+  await pressX(page)
+  await waitForRest(page)
+  expect(await readWindows(page)).toEqual(BOTH_FOLDED)
+  const tab = { left: 1130, right: 1240, top: 34, bottom: 68 }
+  expect(await hiddenShare(page, tab)).toBeGreaterThan(0.6)
+
+  await pressX(page)
+  await waitForRest(page)
+  expect(await readWindows(page)).toEqual(BOTH_OPEN)
+  await expectSeenThrough(page, place)
+})
+
+test('Your Quest still shows the Evolution Sage when it comes back from a tip', async ({
+  page,
+}) => {
+  await startInVillage(page)
+  await standAt(page, BESIDE_SAGE)
+  const place = await besideHero(page)
+
+  await page.evaluate(() => {
+    window.__TEST_EXPORTS__!.TutorialSystem.resetAllTutorials()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    void (window as any).game.scene
+      .getScene('WorldScene')
+      .showTutorialCoordinated('first_area_transition')
+  })
+  await page.waitForFunction(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const world = (window as any).game.scene.getScene('WorldScene')
+    return world.covers.size > 0 && world.input.listenerCount('pointerdown') > 0
+  })
+  await nextFrames(page)
+  await click(page, LIST_BODY)
+  await waitForClearMap(page)
+  await waitForRest(page)
+  expect(await readWindows(page)).toEqual(BOTH_OPEN)
+  await expectSeenThrough(page, place)
+})
+
 test.describe('on a phone-sized touch screen', () => {
   test.use({ hasTouch: true })
 
@@ -402,10 +612,8 @@ test.describe('on a phone-sized touch screen', () => {
   })
 
   test('the open list takes no press the direction pad takes', async ({ page }) => {
-    // With a quest of two goals among three ready ones, the list reaches 399 down and far into the
-    // pad's circle, which starts 291 down and ends 362 across
-    const ready = ['slime-slayer', 'herbal-helper', 'fire-and-water']
-    await startOnPhone(page, ready, ready)
+    // The list reaches far into the pad's circle, which starts 291 down and ends 362 across
+    await startOnPhone(page, LONG_LIST, LONG_LIST)
 
     for (const [x, y] of [
       [135, 350],

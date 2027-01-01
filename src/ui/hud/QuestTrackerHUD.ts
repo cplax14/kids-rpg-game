@@ -10,11 +10,13 @@ import {
   TAB_HEIGHT,
   TAB_PRESS_REACH,
   TAB_PRESS_WIDTH,
+  SEE_THROUGH_ALPHA,
   SIGN_COLOR,
   bounceOnce,
   createKeyHint,
   createPressZone,
   drawTab,
+  fadeTo,
   type FoldableWindow,
 } from './foldParts'
 
@@ -58,6 +60,7 @@ export class QuestTrackerHUD implements FoldableWindow {
   private emptyStateText: Phaser.GameObjects.Text | null = null
   private listHeight: number = 0
   private hasNews: boolean = false
+  private isSeeThrough: boolean = false
   private tab!: Phaser.GameObjects.Graphics
   private tabIcon!: Phaser.GameObjects.Text
   private tabWords!: Phaser.GameObjects.Text
@@ -123,6 +126,17 @@ export class QuestTrackerHUD implements FoldableWindow {
     if (this.hasWindow() && this.isFolded()) {
       bounceOnce(this.scene, this.container, this.home, { x: TAB_WIDTH / 2, y: TAB_HEIGHT / 2 })
     }
+  }
+
+  getOpenArea(): Phaser.Geom.Rectangle | null {
+    if (!this.hasWindow() || this.isFolded()) return null
+    return new Phaser.Geom.Rectangle(this.home.x, this.home.y, TRACKER_WIDTH, this.listHeight)
+  }
+
+  setSeeThrough(isSeeThrough: boolean): void {
+    if (isSeeThrough === this.isSeeThrough) return
+    this.isSeeThrough = isSeeThrough
+    fadeTo(this.scene, this.container, isSeeThrough ? SEE_THROUGH_ALPHA : 1)
   }
 
   /** Draws the list open or as its tab, and puts the press area where that is. */

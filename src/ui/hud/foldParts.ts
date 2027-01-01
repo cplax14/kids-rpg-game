@@ -1,6 +1,6 @@
 /**
  * What the map's two quest windows share: the place that takes a press, the X key hint, the folded
- * tab and its bounce.
+ * tab and its bounce, and the fade that lets the map show through.
  */
 import Phaser from 'phaser'
 import { COLORS, TEXT_STYLES } from '../../config'
@@ -13,6 +13,10 @@ export interface FoldableWindow {
   setFolded(folded: boolean): void
   /** Bounces the tab for news it has not shown yet, once the map can be seen. */
   playNews(isUncovered: boolean): void
+  /** The open window's place on a map that has not scrolled, or null while it is folded or empty. */
+  getOpenArea(): Phaser.Geom.Rectangle | null
+  /** Lets the map show through the window, or not. This folds nothing. */
+  setSeeThrough(isSeeThrough: boolean): void
 }
 
 export const TAB_HEIGHT = 36
@@ -21,6 +25,9 @@ export const TAB_PRESS_WIDTH = 134
 export const TAB_PRESS_REACH = 10
 
 export const SIGN_COLOR = '#90caf9'
+
+/** Faint enough to read a hint behind the window's words, and still a window to see and press. */
+export const SEE_THROUGH_ALPHA = 0.15
 
 export function createPressZone(
   scene: Phaser.Scene,
@@ -37,6 +44,17 @@ export function createPressZone(
   zone.on('pointerover', () => sign().setColor('#ffffff'))
   zone.on('pointerout', () => sign().setColor(SIGN_COLOR))
   return zone
+}
+
+/** Takes the place of a fade under way, since a tip can open or close in the middle of one. */
+export function fadeTo(
+  scene: Phaser.Scene,
+  container: Phaser.GameObjects.Container,
+  alpha: number,
+  onComplete?: () => void,
+): void {
+  scene.tweens.killTweensOf(container)
+  scene.tweens.add({ targets: container, alpha, duration: 200, onComplete })
 }
 
 /** The key that folds the windows, drawn around a point. Touch screens have their own X button. */
