@@ -22,6 +22,9 @@ import {
  * Intent: when a fight or a boss gives an item whose stack is full, the player gets it or is told it
  * was left behind, and the victory message says Found only for what reached the bag, by item name.
  * Source: a bug where a full stack refused a find while the message said Found: potion-small x1.
+ *
+ * Intent: beating a boss adds its XP, gold, stardust and items once. Source: a bug where the fight and
+ * the map each paid a boss's reward.
  */
 
 /**
@@ -173,9 +176,7 @@ test('a find whose stack is full is left behind, and the victory message says so
   expect(await bagOnMap(page)).toEqual({ 'monster-bone': 2, 'soft-fur': 99, 'earth-shard': 1 })
 })
 
-test('a boss gives its prize past a full stack, since it can be beaten only once', async ({
-  page,
-}) => {
+test('a boss pays its reward once, and its items past a full stack', async ({ page }) => {
   await startFight(page, { 'potion-medium': 15 }, 'thornwarden')
   await waitForPlayerTurn(page)
   await clickBattleCommand(page, 'attack')
@@ -189,6 +190,16 @@ test('a boss gives its prize past a full stack, since it can be beaten only once
   )
 
   await waitForScene(page, 'WorldScene')
-  // The power-ups' counts depend on a boss's prizes being paid twice, so they are left out.
-  expect((await bagOnMap(page))['potion-medium']).toBe(17)
+  const { experience, gold, stardust } = await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game } = window as any
+    return window.__TEST_EXPORTS__!.GameStateManager.getGameState(game).player
+  })
+  // Thornwarden's reward, on top of the 100 gold a new hero has
+  expect({ bag: await bagOnMap(page), experience, gold, stardust }).toEqual({
+    bag: { 'potion-medium': 17, 'power-up-plant': 1, 'power-up-speed': 1 },
+    experience: 250,
+    gold: 300,
+    stardust: 15,
+  })
 })

@@ -7,7 +7,6 @@ import type {
   MonsterSpecies,
   Ability,
   BattleCombatant,
-  ItemDrop,
   GameAreaDefinition,
   BossDefinition,
   TransitionZone,
@@ -66,7 +65,6 @@ import {
 } from '../systems/GameStateManager'
 import { createSquadCombatants } from '../systems/SquadSystem'
 import { discoverMultipleSpecies } from '../systems/BestiarySystem'
-import { addFightFinds } from '../systems/FightFindsSystem'
 import { addItem, getItem, loadItemData, getItemQuantity } from '../systems/InventorySystem'
 import { loadEquipmentData } from '../systems/EquipmentSystem'
 import { loadDialogData } from '../systems/DialogSystem'
@@ -154,13 +152,6 @@ interface WorldSceneData {
   readonly battleResult?: 'victory' | 'defeat' | 'fled'
   readonly rewards?: { experience: number; gold: number; stardust: number }
   readonly bossDefeated?: string
-  readonly bossRewards?: {
-    experience: number
-    gold: number
-    stardust: number
-    items: ReadonlyArray<ItemDrop>
-    unlocksArea?: string
-  }
   readonly savedState?: import('../systems/GameStateManager').GameState
   /** Seconds, set when a save is loaded. */
   readonly playTime?: number
@@ -248,11 +239,6 @@ export class WorldScene extends Phaser.Scene {
       openQuestWindows()
     }
 
-    // Apply boss defeat rewards if returning from boss battle
-    if (data.bossDefeated && data.bossRewards) {
-      this.applyBossRewards(data.bossDefeated, data.bossRewards)
-    }
-
     // Determine which area to load
     const gameState = getGameState(this)
     this.currentAreaId = data.areaId ?? gameState.currentAreaId ?? 'sunlit-village'
@@ -296,7 +282,7 @@ export class WorldScene extends Phaser.Scene {
 
     // Apply battle rewards if returning from victory
     if (data.battleResult === 'victory' && data.rewards) {
-      this.applyBattleRewards(data.rewards)
+      this.applyBattleRewards(data.rewards, data.bossDefeated !== undefined)
       // Update guidance to check for battle-related milestone auto-completion
       this.time.delayedCall(100, () => {
         this.updateGuidance()
@@ -1869,39 +1855,6 @@ export class WorldScene extends Phaser.Scene {
     })
   }
 
-  private applyBossRewards(
-    bossId: string,
-    rewards: {
-      experience: number
-      gold: number
-      stardust: number
-      items: ReadonlyArray<ItemDrop>
-      unlocksArea?: string
-    },
-  ): void {
-    const state = getGameState(this)
-
-    // Apply XP, gold, and stardust
-    const playerXpResult = addExperienceWithInfo(state.player, rewards.experience)
-    let updatedPlayer = updatePlayerGold(playerXpResult.player, rewards.gold)
-    updatedPlayer = updatePlayerStardust(updatedPlayer, rewards.stardust)
-    let newState = updatePlayer(state, updatedPlayer)
-
-    newState = addFightFinds(newState, rewards.items).state
-
-    setGameState(this, newState)
-
-    this.showMessage(
-      `Boss defeated! +${rewards.experience} XP  +${rewards.gold} Gold  +${rewards.stardust} Stardust`,
-      { row: 'upper', fontSize: '18px', color: '#ff9800' },
-    )
-
-    // Show enhanced player level-up display if applicable
-    if (playerXpResult.didLevelUp) {
-      this.showPlayerLevelUpDisplay(playerXpResult, 1000)
-    }
-  }
-
   private showWarningMessage(message: string): void {
     const text = this.add.text(GAME_WIDTH / 2, GAME_HEIGHT / 2, message, {
       ...TEXT_STYLES.BODY,
@@ -2012,8 +1965,6 @@ export class WorldScene extends Phaser.Scene {
 
   /** Calls back once no level up is open or on its way, since it covers the whole map. */
   private async onceLevelUpsClose(show: () => void): Promise<void> {
-    // The boss's message comes first, and the fight's own rewards can then still bring a level up
-    await Promise.resolve()
     await this.levelUpsClosed
     show()
   }
@@ -2474,8 +2425,11 @@ export class WorldScene extends Phaser.Scene {
       .filter((a): a is Ability => a !== undefined)
   }
 
-  private applyBattleRewards(rewards: { experience: number; gold: number; stardust: number }): void {
-    // Update game state with rewards
+  /** Pays what a won fight gave, except its items: the fight put those in the bag as it ended. */
+  private applyBattleRewards(
+    rewards: { experience: number; gold: number; stardust: number },
+    beatBoss = false,
+  ): void {
     let state = getGameState(this)
     const playerXpResult = addExperienceWithInfo(state.player, rewards.experience)
     let updatedPlayer = updatePlayerGold(playerXpResult.player, rewards.gold)
@@ -2538,12 +2492,21 @@ export class WorldScene extends Phaser.Scene {
 
     setGameState(this, state)
 
-    const stardustMsg = rewards.stardust > 0 ? `  +${rewards.stardust} Stardust` : ''
-    this.showMessage(`+${rewards.experience} XP  +${rewards.gold} Gold${stardustMsg}`)
-
-    // Show enhanced player level-up display if player leveled up
+    // Before the message, which waits for a level up only if it is already on its way
     if (playerXpResult.didLevelUp) {
-      this.showPlayerLevelUpDisplay(playerXpResult, 500)
+      this.showPlayerLevelUpDisplay(playerXpResult)
+    }
+
+    const stardustMsg = rewards.stardust > 0 ? `  +${rewards.stardust} Stardust` : ''
+    const gained = `+${rewards.experience} XP  +${rewards.gold} Gold${stardustMsg}`
+    if (beatBoss) {
+      this.showMessage(`Boss defeated! ${gained}`, {
+        row: 'upper',
+        fontSize: '18px',
+        color: '#ff9800',
+      })
+    } else {
+      this.showMessage(gained)
     }
 
     for (const { name, previousLevel, newLevel } of monsterLevelUps) {
@@ -2557,10 +2520,10 @@ export class WorldScene extends Phaser.Scene {
     this.performAutoSave(true, true)
   }
 
-  private showPlayerLevelUpDisplay(levelUpResult: PlayerLevelUpResult, delay: number): void {
+  private showPlayerLevelUpDisplay(levelUpResult: PlayerLevelUpResult): void {
     const { previousLevel, newLevel, statChanges, newAbilities } = levelUpResult
     const closed = new Promise<void>((resolve) => {
-      this.time.delayedCall(delay, () => {
+      this.time.delayedCall(500, () => {
         const state = getGameState(this)
         const abilitiesData = this.cache.json.get('abilities-data') as Ability[] | undefined
 
@@ -2578,7 +2541,7 @@ export class WorldScene extends Phaser.Scene {
         )
       })
     })
-    this.levelUpsClosed = Promise.all([this.levelUpsClosed, closed])
+    this.levelUpsClosed = closed
     this.coverMapUntil(closed)
   }
 
