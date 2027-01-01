@@ -4,6 +4,7 @@ import sharp from 'sharp'
 import {
   answer,
   buttonOf,
+  clearMonsters,
   clickMiddle,
   clickText,
   enterArea,
@@ -64,6 +65,7 @@ test('the shop gets new gear with each new area, says so once, and keeps it afte
   page,
 }) => {
   await startNewGame(page)
+  await clearMonsters(page)
   await waitForTestExports(page)
   const tutorials: { id: string }[] = JSON.parse(
     readFileSync('public/assets/data/tutorials.json', 'utf8'),
