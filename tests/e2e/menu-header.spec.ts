@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { clickMiddle, menuBoxes, openMenuWith, outside } from './game-helpers'
+import { clickMiddle, menuBoxes, openMenuWith, outside, overlaps } from './game-helpers'
 import { menuLayout } from '../../src/ui/menus/menuLayout'
 
 /**
@@ -49,3 +49,27 @@ test('tells a hero at the top level that there is none above', async ({ page }) 
   await expect.poll(words).toContain('Top level')
   expect(await words()).not.toContain('To level 26')
 })
+
+// Source: a long hero name, as an imported save can bring, ran over the word HP beside it.
+for (const [screen, size] of [
+  ['wide', { width: 1280, height: 720 }],
+  ['upright', { width: 390, height: 844 }],
+] as const) {
+  test(`cuts a long hero name short of the words beside it, on a ${screen} screen`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await openMenuWith(page, 'toughchunkice', 5)
+    await page.evaluate(() => {
+      const { game, __TEST_EXPORTS__ } = window as any // eslint-disable-line @typescript-eslint/no-explicit-any
+      const { GameStateManager } = __TEST_EXPORTS__
+      const state = GameStateManager.getGameState(game)
+      const player = { ...state.player, name: 'Bartholomew-Maximilian' }
+      GameStateManager.setGameState(game, { ...state, player })
+      game.scene.getScene('MenuScene').scene.restart()
+    })
+    const name = async () => (await menuBoxes(page)).find(({ text }) => text.startsWith('Bar'))
+    await expect.poll(async () => (await name())?.text).toMatch(/…$/)
+    const box = (await name())!
+    const others = (await menuBoxes(page)).filter(({ text }) => ['HP', 'MP', 'To level 2'].includes(text))
+    expect(others.filter((other) => overlaps(box, other))).toEqual([])
+  })
+}

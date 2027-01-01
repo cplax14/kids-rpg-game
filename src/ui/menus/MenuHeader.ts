@@ -28,6 +28,11 @@ export function createMenuHeader(
   const face = scene.add.image(upright ? 56 : 58, upright ? 50 : 48, 'hero-battle').setDisplaySize(84, 84)
   const nameX = upright ? 106 : 112
   const name = addWords(scene, nameX, upright ? 22 : 18, player.name, 24)
+  // An imported save can bring any name. One too long for the room before the bars is cut short
+  const nameRoom = (upright ? 204 : 213) - nameX - 8
+  for (let kept = player.name.length - 1; name.width > nameRoom && kept > 0; kept--) {
+    name.setText(`${player.name.slice(0, kept)}…`)
+  }
   const level = addWords(scene, nameX, upright ? 52 : 50, `Level ${player.level}`, 24, { color: '#ffd54f' })
   header.add([face, name, level])
 
