@@ -835,24 +835,18 @@ export async function slotsSavedSince(
 
 /** Sets the hero down beside a person in the village and talks to them. */
 export async function talkTo(page: Page, npcId: string): Promise<void> {
-  await page.evaluate(
-    (npcId) =>
-      new Promise<void>((resolve) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { game } = window as any
-        const world = game.scene.getScene('WorldScene')
-        const { x, y } = world.npcs
-          .find((npc: { getNpcId(): string }) => npc.getNpcId() === npcId)
-          .getInteractionZone()
-        // A fight with a passing monster would take the place of the talk.
-        for (const monster of world.roamingMonsters) monster.destroy()
-        world.roamingMonsters = []
-        world.player.sprite.body.reset(x, y + 34)
-        // The game learns who is near on one step and reads the key on the next.
-        game.events.once('poststep', () => game.events.once('poststep', () => resolve()))
-      }),
-    npcId,
-  )
+  await page.evaluate((npcId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const world = (window as any).game.scene.getScene('WorldScene')
+    const { x, y } = world.npcs
+      .find((npc: { getNpcId(): string }) => npc.getNpcId() === npcId)
+      .getInteractionZone()
+    // A fight with a passing monster would take the place of the talk.
+    for (const monster of world.roamingMonsters) monster.destroy()
+    world.roamingMonsters = []
+    // Behind them, since below the Village Guide the sign is nearer and E would read that
+    world.player.sprite.body.reset(x, y - 34)
+  }, npcId)
   await page.keyboard.press('KeyE')
   await waitForScene(page, 'DialogScene')
 }

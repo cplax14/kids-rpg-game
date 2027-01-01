@@ -86,7 +86,7 @@ export class ObjectiveMarker {
   }
 
   private createSparkle(): void {
-    if (!this.isVisible) return
+    if (!this.isVisible || this.container.alpha === 0) return
 
     const sparkle = this.scene.add.text(
       this.container.x + Phaser.Math.Between(-20, 20),
@@ -111,9 +111,14 @@ export class ObjectiveMarker {
 
   /**
    * Update marker visibility based on player distance.
-   * Fades out when player gets close.
+   * Fades out when player gets close, and makes way for the target's Press E hint at once.
    */
-  updateDistanceFromPlayer(playerX: number, playerY: number): void {
+  updateDistanceFromPlayer(playerX: number, playerY: number, isPromptThere: boolean): void {
+    if (isPromptThere) {
+      this.container.setAlpha(0)
+      return
+    }
+
     const distance = Phaser.Math.Distance.Between(
       playerX,
       playerY,
