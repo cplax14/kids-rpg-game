@@ -104,6 +104,7 @@ import {
   isFountainObject,
   isWaypointObject,
 } from '../systems/InteractableSystem'
+import { giveEarnedGear, giveGear } from '../systems/GearRewardSystem'
 import {
   isFastTravelHubAvailable,
   getUnlockedFastTravelDestinations,
@@ -307,6 +308,8 @@ export class WorldScene extends Phaser.Scene {
         this.showTutorialCoordinated('first_area_transition')
       })
     }
+
+    if (data.savedState) this.giveGearEarnedBefore()
 
     // Listen for fast travel requests from DialogScene
     const fastTravelHandler = (payload?: unknown) => {
@@ -1608,7 +1611,8 @@ export class WorldScene extends Phaser.Scene {
     }
 
     playSfx(SFX_KEYS.CHEST_OPEN)
-    setGameState(this, result.newState)
+    const gear = giveGear(result.newState, chest.contents.equipmentId)
+    setGameState(this, gear.state)
     interactable.markAsUsed()
     this.earnBadges()
 
@@ -1617,14 +1621,38 @@ export class WorldScene extends Phaser.Scene {
       ({ itemId, quantity }) => `${getItem(itemId)?.name ?? itemId} x${quantity}`,
     )
     const goldMessage = result.goldGained > 0 ? `${result.goldGained} gold` : ''
-    const parts = [...itemMessages, goldMessage].filter((m) => m.length > 0)
+    const parts = [gear.piece?.name ?? '', ...itemMessages, goldMessage].filter(
+      (m) => m.length > 0,
+    )
 
     this.showMessage(`Found: ${parts.join(', ')}!`)
   }
 
-  private handleSignInteraction(sign: SignObject): void {
-    const messages = readSign(sign)
+  /** Gives a loaded game the gear it had earned and never received, and says what came. */
+  private giveGearEarnedBefore(): void {
+    const { state, pieces } = giveEarnedGear(getGameState(this))
+    if (pieces.length === 0) return
 
+    setGameState(this, state)
+    // Kept at once, so that closing the game now does not bring the same message at the next load
+    this.performAutoSave(true)
+
+    const names = pieces.map(({ name }) => name)
+    const last = names.pop()!
+    const list = names.length > 0 ? `${names.join(', ')} and ${last}` : last
+    // A moment after the map, and after any tip that opens with it
+    this.time.delayedCall(200, async () => {
+      await Promise.all(this.covers)
+      this.showDialog('New gear!', [`For what you did before, your bag now has: ${list}.`])
+    })
+  }
+
+  private handleSignInteraction(sign: SignObject): void {
+    this.showDialog('Sign', readSign(sign))
+  }
+
+  /** Opens these messages in the dialog box and holds the map until they are read. */
+  private showDialog(npcName: string, messages: ReadonlyArray<string>): void {
     this.inputSystem.setEnabled(false)
     this.player.update({
       up: false,
@@ -1639,7 +1667,7 @@ export class WorldScene extends Phaser.Scene {
     this.scene.launch(SCENE_KEYS.DIALOG, {
       dialogTreeId: null,
       messages,
-      npcName: 'Sign',
+      npcName,
       npcType: 'info',
     })
 

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
-import type { Item } from '../../src/models/types'
+import type { Equipment, Item } from '../../src/models/types'
 import {
   clickMiddle,
   clickText,
@@ -15,7 +15,7 @@ import {
 /**
  * Intent: the menu's Quests page opens with a hint to select a quest on its right side. A press
  * anywhere on a quest's row opens it, its progress ring included, its details name each reward item
- * as the rest of the game does, and the bar of a quest at 0 percent is empty.
+ * and piece of gear as the rest of the game does, and the bar of a quest at 0 percent is empty.
  * Source: a bug where the right side stayed blank until a press on a tab or a quest, a press on the
  * ring did nothing, a reward read potion-small x3, and the empty bar had a speck of color at its left
  * end.
@@ -39,12 +39,17 @@ const ROW = { left: 70, right: 610 }
 
 const quest = (id: string) => questData().find(({ questId }) => questId === id)!
 
-/** The lines of a quest's rewards, with each item's name from the game's own data. */
+/** The lines of a quest's rewards, with each item's and piece's name from the game's own data. */
 function rewardLines(id: string): string[] {
   const items: Item[] = JSON.parse(readFileSync('public/assets/data/items.json', 'utf8'))
-  return quest(id).rewards.items.map(
-    ({ itemId, quantity }) => `${items.find((item) => item.itemId === itemId)!.name} x${quantity}`,
-  )
+  const gear: Equipment[] = JSON.parse(readFileSync('public/assets/data/equipment.json', 'utf8'))
+  const { items: held, equipmentId } = quest(id).rewards
+  return [
+    ...held.map(
+      ({ itemId, quantity }) => `${items.find((item) => item.itemId === itemId)!.name} x${quantity}`,
+    ),
+    ...gear.filter((piece) => piece.equipmentId === equipmentId).map(({ name }) => name),
+  ]
 }
 
 /** The middle of a text on the page, which for a ring's percent is the middle of the ring. */

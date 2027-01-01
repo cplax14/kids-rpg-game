@@ -55,14 +55,16 @@ export function addFightFinds(
 }
 
 /** The end of the victory message, on a line of its own for what stayed behind. */
-export function describeFinds({ kept, leftBehind }: SortedFinds): string {
+export function describeFinds({ kept, leftBehind }: SortedFinds, gearName?: string): string {
   const list = (items: ReadonlyArray<ItemDrop>): string =>
     items
       .map(({ itemId, quantity }) => `${getItem(itemId)?.name ?? itemId} x${quantity}`)
       .join(', ')
 
+  const found = [gearName, list(kept)].filter(Boolean).join(', ')
+
   return [
-    kept.length > 0 ? ` Found: ${list(kept)}` : '',
+    found ? ` Found: ${found}` : '',
     leftBehind.length > 0 ? `\nNo room, left behind: ${list(leftBehind)}` : '',
   ].join('')
 }

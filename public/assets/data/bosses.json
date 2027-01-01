@@ -18,6 +18,7 @@
       "The thorny guardian retreats into the forest..."
     ],
     "rewards": {
+      "equipmentId": "iron-breastplate",
       "experience": 250,
       "gold": 200,
       "stardust": 15,
@@ -49,6 +50,7 @@
       "The ancient tree returns to slumber, clearing the way forward."
     ],
     "rewards": {
+      "equipmentId": "circlet-of-insight",
       "experience": 500,
       "gold": 400,
       "stardust": 30,
@@ -84,6 +86,7 @@
       "The Dragon Rock King retreats into the stone walls..."
     ],
     "rewards": {
+      "equipmentId": "steel-war-helm",
       "experience": 600,
       "gold": 450,
       "stardust": 40,
@@ -118,6 +121,7 @@
       "You have conquered the Crystal Caves!"
     ],
     "rewards": {
+      "equipmentId": "steel-brigandine",
       "experience": 1000,
       "gold": 800,
       "stardust": 60,
@@ -155,6 +159,7 @@
       "A hidden passage reveals itself in the mountainside..."
     ],
     "rewards": {
+      "equipmentId": "mythril-fortress-plate",
       "experience": 1800,
       "gold": 1200,
       "stardust": 90,
@@ -192,6 +197,7 @@
       "A chill runs down your spine as darkness beckons..."
     ],
     "rewards": {
+      "equipmentId": "mythril-tiara",
       "experience": 2800,
       "gold": 1800,
       "stardust": 120,

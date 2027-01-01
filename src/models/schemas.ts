@@ -218,6 +218,7 @@ export const ItemDropSchema = z.object({
 export const ChestContentsSchema = z.object({
   items: z.array(ItemDropSchema),
   gold: z.number().int().min(0),
+  equipmentId: z.string().optional(),
 })
 
 export const InteractableBaseSchema = z.object({
@@ -280,6 +281,7 @@ export const BossRewardsSchema = z.object({
   stardust: z.number().int().min(0).optional().default(0),
   guaranteedItems: z.array(ItemDropSchema),
   unlocksArea: z.string().optional(),
+  equipmentId: z.string().optional(),
 })
 
 export const BossDefinitionSchema = z.object({

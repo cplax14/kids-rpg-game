@@ -479,6 +479,7 @@ export interface InteractableObject {
 export interface ChestContents {
   readonly items: ReadonlyArray<ItemDrop>
   readonly gold: number
+  readonly equipmentId?: string
 }
 
 export interface ChestObject extends InteractableObject {
@@ -527,6 +528,7 @@ export interface BossRewards {
   readonly stardust: number
   readonly guaranteedItems: ReadonlyArray<ItemDrop>
   readonly unlocksArea?: string
+  readonly equipmentId?: string
 }
 
 export interface BossDefinition {

@@ -13,6 +13,7 @@ import {
   pressAtTime,
   pressContinue,
   press,
+  readToTheEnd,
   QUICK_FIGHT,
   saveNamed,
   sceneBoxes,
@@ -196,6 +197,11 @@ test('an older save earns the badges for the areas its bosses and chests prove',
   const popUps = await followPopUps(page)
   await pressContinue(page)
   await press(page, 'Ada - Lv.1', 'TitleScene')
+  await waitForScene(page, 'WorldScene')
+  // The boss and the chests also gave gear, which is told first
+  await waitForScene(page, 'DialogScene')
+  await readToTheEnd(page)
+  await page.keyboard.press('Space')
   await waitForScene(page, 'WorldScene')
   await clearMonsters(page)
   const earned = ['First Steps', 'Adventurer', 'Boss Hunter']
