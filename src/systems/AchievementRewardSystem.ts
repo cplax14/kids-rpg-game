@@ -22,8 +22,8 @@ export function earnGold(state: GameState, amount: number): GameState {
 /**
  * The least each count can be, by what else the game remembers. Areas, species, bosses and the level
  * are counted only here. The others are counted as they happen, and this makes up for what a save
- * from before that holds: a hero starts with some gold, and each won fight had a monster in it that
- * was beaten or caught.
+ * from before that holds: a hero starts with some gold, each won fight had a monster in it that was
+ * beaten or caught, and each monster lists the forms it has evolved from.
  */
 function leastCounts(state: GameState): Partial<AchievementStats> {
   const { player, achievementStats: counted } = state
@@ -35,6 +35,9 @@ function leastCounts(state: GameState): Partial<AchievementStats> {
     questsCompleted: state.completedQuestIds.length,
     goldEarned: player.gold - STARTING_GOLD,
     monstersDefeated: counted.battlesWon - counted.monstersCaptured,
+    monstersEvolved: [...state.squad, ...state.monsterStorage].flatMap(
+      ({ previousForms }) => previousForms,
+    ).length,
   }
 }
 

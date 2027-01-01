@@ -244,28 +244,28 @@
     "isSecret": false
   },
   {
-    "achievementId": "first-breed",
-    "name": "Monster Breeder",
-    "description": "Successfully breed your first monster!",
+    "achievementId": "first-evolution",
+    "name": "First Evolution",
+    "description": "Evolve your first monster!",
     "category": "mastery",
     "rarity": "silver",
     "iconKey": "badge-heart",
     "conditions": [
-      { "type": "stat_threshold", "statKey": "monstersBreed", "requiredValue": 1 }
+      { "type": "stat_threshold", "statKey": "monstersEvolved", "requiredValue": 1 }
     ],
     "rewardGold": 200,
     "rewardItems": [],
     "isSecret": false
   },
   {
-    "achievementId": "breeding-master",
-    "name": "Breeding Master",
-    "description": "Breed 5 monsters.",
+    "achievementId": "evolution-master",
+    "name": "Evolution Master",
+    "description": "Evolve 5 monsters.",
     "category": "mastery",
     "rarity": "gold",
     "iconKey": "badge-heart",
     "conditions": [
-      { "type": "stat_threshold", "statKey": "monstersBreed", "requiredValue": 5 }
+      { "type": "stat_threshold", "statKey": "monstersEvolved", "requiredValue": 5 }
     ],
     "rewardGold": 600,
     "rewardItems": [],

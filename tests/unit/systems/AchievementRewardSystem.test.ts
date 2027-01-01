@@ -3,7 +3,7 @@ import path from 'node:path'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { AchievementDefinition, AchievementStats, Item } from '../../../src/models/types'
 import { earnAchievements, earnGold } from '../../../src/systems/AchievementRewardSystem'
-import { loadAchievementData } from '../../../src/systems/AchievementSystem'
+import { incrementStat, loadAchievementData } from '../../../src/systems/AchievementSystem'
 import { createInitialGameState, type GameState } from '../../../src/systems/GameStateManager'
 import { getItem, loadItemData } from '../../../src/systems/InventorySystem'
 import { gameStateFromSave } from '../../../src/systems/SaveSystem'
@@ -19,10 +19,6 @@ const DATA = path.resolve(__dirname, '../../../public/assets/data')
 const read = <T>(file: string): T[] => JSON.parse(readFileSync(path.join(DATA, file), 'utf8'))
 
 const badges = read<AchievementDefinition>('achievements.json')
-// The game has no breeding, so no player can do what these two ask
-const earnable = badges.filter(({ conditions }) =>
-  conditions.every(({ statKey }) => statKey !== 'monstersBreed'),
-)
 
 const marked = (ids: string[]): GameState['achievements'] =>
   ids.map((achievementId) => ({
@@ -52,7 +48,7 @@ describe('earnAchievements', () => {
     loadItemData(read<Item>('items.json'))
   })
 
-  it.each(earnable)('earns $name at what it asks for, not before, and pays it once', (badge) => {
+  it.each(badges)('earns $name at what it asks for, not before, and pays it once', (badge) => {
     const { achievementId, conditions, rewardGold, rewardItems } = badge
     const others = badges.map((other) => other.achievementId).filter((id) => id !== achievementId)
     const start = { ...createInitialGameState('Hero'), achievements: marked(others) }
@@ -61,6 +57,8 @@ describe('earnAchievements', () => {
     )
 
     for (const { statKey, requiredValue } of conditions) {
+      // A count the game does not keep would leave its badge out of reach
+      expect(start.achievementStats).toHaveProperty(statKey)
       expect(earnedIds(counting(start, { ...reached, [statKey]: requiredValue - 1 }))).toEqual([])
     }
 
@@ -143,5 +141,30 @@ describe('earnAchievements', () => {
       'first-capture',
       'treasure-hunter',
     ])
+
+    const [mossbun, miniflame] = save.squad
+    const evolved = {
+      ...save,
+      squad: [{ ...mossbun, previousForms: ['a'] }, miniflame],
+      monsterStorage: [
+        { ...mossbun, previousForms: ['a', 'b'] },
+        { ...mossbun, previousForms: ['a'] },
+      ],
+    }
+    expect(earnedIds(evolved)).toEqual(['first-victory', 'first-capture', 'first-evolution'])
+    expect(earnAchievements(evolved).state.achievementStats.monstersEvolved).toBe(4)
+  })
+
+  it('counts monsters evolved in a save from before monsters could evolve', () => {
+    const slots = JSON.parse(readFileSync('tests/e2e/fixtures/pre-roaming-save.json', 'utf8'))
+    const save = JSON.parse(slots['kids-rpg:save-slot-0'])
+    delete save.achievementStats.monstersEvolved
+    for (const monster of save.squad) delete monster.previousForms
+
+    const { state } = earnAchievements(gameStateFromSave(save))
+    expect(state.squad.map(({ previousForms }) => previousForms)).toEqual([[], []])
+    expect(state.achievementStats.monstersEvolved).toBe(0)
+    const evolvedOne = incrementStat(state.achievementStats, 'monstersEvolved', 1)
+    expect(earnedIds(counting(state, evolvedOne))).toEqual(['first-evolution'])
   })
 })

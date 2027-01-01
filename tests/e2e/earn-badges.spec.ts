@@ -298,6 +298,44 @@ test('handing in a quest earns Quest Starter', async ({ page }) => {
   expect(await readState(page)).toMatchObject({ gold: 185, goldEarned: 85 })
 })
 
+test('evolving a monster at the Evolution Sage counts toward the badges for it', async ({
+  page,
+}) => {
+  await startNewGame(page)
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game } = window as any
+    const { GameStateManager, MonsterSystem } = window.__TEST_EXPORTS__!
+    const state = GameStateManager.getGameState(game)
+    GameStateManager.setGameState(game, {
+      ...state,
+      // Enough for both of its evolutions
+      player: { ...state.player, stardust: 350 },
+      squad: [MonsterSystem.createMonsterInstance('miniflame', 12)!],
+    })
+  })
+  const popUps = await followPopUps(page)
+
+  const evolve = async (): Promise<void> => {
+    await talkTo(page, 'evolution-sage')
+    await answer(page, 'I want to evolve a monster!')
+    await waitForScene(page, 'EvolutionScene')
+    await clickText(page, 'Evolve!', 'EvolutionScene')
+    await eventually
+      .poll(async () => (await sceneBoxes(page, 'EvolutionScene')).map(({ text }) => text))
+      .toContainEqual(expect.stringContaining('Evolution complete!'))
+    await clickText(page, 'X Close', 'EvolutionScene')
+  }
+  await evolve()
+  await eventually.poll(() => namesOf(popUps)).toEqual(['First Evolution'])
+  await count(page, { monstersEvolved: 4 })
+  await evolve()
+  await eventually.poll(popUps).toEqual([
+    { badge: 'First Evolution', gives: '💰 200 Gold', wasCovered: false },
+    { badge: 'Evolution Master', gives: '💰 600 Gold', wasCovered: false },
+  ])
+})
+
 test('gold from a sale and from a chest each earns the badge it was short of', async ({ page }) => {
   const { gold: inChest } = JSON.parse(readFileSync('public/assets/data/areas.json', 'utf8'))
     .flatMap(({ interactables }: { interactables: object[] }) => interactables)

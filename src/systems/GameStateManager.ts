@@ -165,13 +165,6 @@ export function updateCompletedQuests(
   return { ...state, completedQuestIds }
 }
 
-export function updateAchievements(
-  state: GameState,
-  achievements: ReadonlyArray<AchievementProgress>,
-): GameState {
-  return { ...state, achievements }
-}
-
 export function updateAchievementStats(
   state: GameState,
   achievementStats: AchievementStats,

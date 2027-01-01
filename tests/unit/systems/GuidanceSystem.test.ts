@@ -81,7 +81,7 @@ const createTestState = (
     bossesDefeated: 0,
     areasVisited: 1,
     speciesDiscovered: 0,
-    monstersBreed: 0,
+    monstersEvolved: 0,
     highestPlayerLevel: 1,
   },
   completedGuidanceMilestones: completedMilestones,
@@ -257,7 +257,7 @@ describe('GuidanceSystem', () => {
           bossesDefeated: 0,
           areasVisited: 1,
           speciesDiscovered: 1,
-          monstersBreed: 0,
+          monstersEvolved: 0,
           highestPlayerLevel: 1,
         },
       })
@@ -275,7 +275,7 @@ describe('GuidanceSystem', () => {
           bossesDefeated: 0,
           areasVisited: 1,
           speciesDiscovered: 1,
-          monstersBreed: 0,
+          monstersEvolved: 0,
           highestPlayerLevel: 1,
         },
       })
@@ -323,7 +323,7 @@ describe('GuidanceSystem', () => {
           bossesDefeated: 0,
           areasVisited: 2,
           speciesDiscovered: 1,
-          monstersBreed: 0,
+          monstersEvolved: 0,
           highestPlayerLevel: 1,
         },
       })
