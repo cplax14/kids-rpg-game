@@ -206,9 +206,9 @@ test("the words on the shop's tabs are easy to read, whichever is lit", async ({
   // Buy and Sell are also the word on each row's button, below the tabs.
   const tabs = async () => {
     const texts = (await sceneBoxes(page, 'ShopScene')).sort((a, b) => a.top - b.top)
-    return ['Buy', 'Sell'].map((label) => texts.find(({ text }) => text === label)!)
+    return ['Items', 'Sell'].map((label) => texts.find(({ text }) => text === label)!)
   }
-  await expectReadableTabs(page, await tabs(), 'Buy')
+  await expectReadableTabs(page, await tabs(), 'Items')
 
   await clickMiddle(page, (await tabs())[1])
   await expect

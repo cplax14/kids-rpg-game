@@ -8,6 +8,7 @@ import {
   getAvailableShops,
   getShopInventory,
   getShopItemDetails,
+  getShopStock,
 } from '../../../src/systems/ShopSystem'
 
 // Intent: everything in a shop's stock shows in its Buy list and can be bought.
@@ -29,5 +30,24 @@ describe('shop stock', () => {
     const stock = getAvailableShops().flatMap((shopId) => getShopInventory(shopId)!.items)
     expect(stock).not.toEqual([])
     expect(stock.filter((entry) => !getShopItemDetails(entry)).map(({ id }) => id)).toEqual([])
+  })
+
+  it("adds each area's gear, priced as in the equipment data, and none of level 20", () => {
+    const shop = getShopInventory('village-shop')!
+    const gear = read<Equipment>('equipment.json')
+    const areas = ['sunlit-village', 'whispering-forest', 'crystal-caves', 'volcanic-peak']
+    const counts = areas.map(
+      (_, index) =>
+        getShopStock(shop, areas.slice(0, index + 1)).filter(({ type }) => type === 'equipment')
+          .length,
+    )
+    expect(counts).toEqual([7, 13, 19, 24])
+
+    const opened = shop.items.filter(({ areaId }) => areaId)
+    for (const { id, buyPrice } of opened) {
+      const piece = gear.find(({ equipmentId }) => equipmentId === id)!
+      expect([id, buyPrice]).toEqual([id, piece.buyPrice])
+      expect(piece.levelRequirement, id).toBeLessThan(20)
+    }
   })
 })
