@@ -8,6 +8,7 @@ import type {
   Ability,
   AbilityCooldown,
   CharacterStats,
+  GearEffects,
   ItemDrop,
   MonsterElement,
   Move,
@@ -43,6 +44,8 @@ import {
 } from '../utils/math'
 import {
   POISON_DAMAGE_PERCENT,
+  BURN_DAMAGE_PERCENT,
+  BURN_TURNS,
   REGEN_HEAL_PERCENT,
   SLOW_SPEED_MULTIPLIER,
   HASTE_SPEED_MULTIPLIER,
@@ -203,6 +206,8 @@ export interface ActionResult {
   readonly targetResults: ReadonlyArray<TargetResult> // Per-target results for multi-target abilities
   /** Set when Copy repeated a move: the move, and whose it was. */
   readonly copied?: Move & { readonly fromId: string }
+  /** Set when the attack struck twice: each strike on its own, in order. */
+  readonly strikes?: ReadonlyArray<ActionResult>
 }
 
 export interface ActionOptions {
@@ -211,6 +216,21 @@ export interface ActionOptions {
 }
 
 export function executeAction(
+  battle: Battle,
+  action: BattleAction,
+  options?: ActionOptions,
+): ActionResult {
+  const performed = performAction(battle, action, options)
+  // A power-up strikes with what is in the bag, not with the weapon that is worn.
+  const result =
+    action.type === 'power_up'
+      ? performed
+      : burnTargets(strikeAgain(performed, action, options), action)
+  const revival = describeRevival(battle, result.battle)
+  return revival ? { ...result, message: `${result.message} ${revival}` } : result
+}
+
+function performAction(
   battle: Battle,
   action: BattleAction,
   options?: ActionOptions,
@@ -243,6 +263,112 @@ export function executeAction(
         targetResults: [],
       }
   }
+}
+
+// ── Worn Gear ──
+
+/** The same attack once more, free of MP and recharge, on those of its targets still standing. */
+function strikeAgain(
+  first: ActionResult,
+  action: BattleAction,
+  options?: ActionOptions,
+): ActionResult {
+  const attacker = findCombatant(first.battle, action.actorId)
+  const chance = attacker?.gearEffects?.secondStrikeChance
+  if (!attacker || !chance) return first
+
+  const targetIds = first.targetResults
+    .map(({ targetId }) => targetId)
+    .filter((id) => findCombatant(first.battle, id)!.stats.currentHp > 0)
+  if (targetIds.length === 0 || !randomChance(chance)) return first
+
+  const ability = attacker.abilities.find((a) => a.abilityId === action.abilityId)
+  const second = ability
+    ? executeDamageAbility(first.battle, attacker, ability, { ...action, targetIds }, options)
+    : executeBasicAttack(first.battle, action, options)
+  return {
+    ...first,
+    battle: second.battle,
+    damage: first.damage + second.damage,
+    isCritical: first.isCritical || second.isCritical,
+    statusApplied: second.statusApplied ?? first.statusApplied,
+    message: `${first.message} ${attacker.name} strikes again for ${second.damage} damage!${second.isCritical ? ' Critical hit!' : ''}`,
+    targetResults: [...first.targetResults, ...second.targetResults],
+    strikes: [first, second],
+  }
+}
+
+function burnTargets(result: ActionResult, action: BattleAction): ActionResult {
+  const chance = findCombatant(result.battle, action.actorId)?.gearEffects?.burnChance
+  if (!chance) return result
+
+  const burned = result.targetResults
+    .map(({ targetId }) => findCombatant(result.battle, targetId)!)
+    .filter((target) => target.stats.currentHp > 0 && randomChance(chance))
+  if (burned.length === 0) return result
+
+  const names = burned.map(({ name }) => name).join(' and ')
+  return {
+    ...result,
+    battle: burned.reduce(
+      (battle, { combatantId }) => setStatus(battle, combatantId, 'burn', 'Burn', BURN_TURNS),
+      result.battle,
+    ),
+    statusApplied: 'Burn',
+    message: `${result.message} ${names} ${burned.length > 1 ? 'are' : 'is'} burned!`,
+  }
+}
+
+/** What to say when worn gear brought a fighter back between two moments of a fight. */
+export function describeRevival(before: Battle, after: Battle): string | null {
+  const revived = after.playerSquad.find(
+    (c) => c.wasRevived && !findCombatant(before, c.combatantId)?.wasRevived,
+  )
+  return revived ? `${revived.name} rises like a phoenix with ${revived.stats.currentHp} HP!` : null
+}
+
+/** What the wearer's gear gives back as their turn starts. It does not bring anyone back. */
+export function recoverFromGear(battle: Battle, combatantId: string): Battle {
+  const wearer = findCombatant(battle, combatantId)
+  if (!wearer?.gearEffects || wearer.stats.currentHp <= 0) return battle
+
+  const { hpPerTurn, mpPerTurn } = wearer.gearEffects
+  const { maxHp, currentHp, maxMp, currentMp } = wearer.stats
+  return updateCombatantStats(battle, combatantId, {
+    ...wearer.stats,
+    currentHp: Math.min(maxHp, currentHp + shareOf(maxHp, hpPerTurn)),
+    currentMp: Math.min(maxMp, currentMp + shareOf(maxMp, mpPerTurn)),
+  })
+}
+
+/** A won fight's experience with what the players' gear adds. */
+export function addGearExperience(battle: Battle, experience: number): number {
+  return Math.round(experience * (1 + sumGear(battle.playerSquad, 'bonusExperience')))
+}
+
+function sumGear(squad: ReadonlyArray<BattleCombatant>, effect: keyof GearEffects): number {
+  return squad.reduce((sum, { gearEffects }) => sum + (gearEffects?.[effect] ?? 0), 0)
+}
+
+/** A share of a fighter's full HP or MP: nothing without a share, and at least 1 with one. */
+function shareOf(full: number, share: number | undefined): number {
+  return share ? Math.max(1, Math.floor(full * share)) : 0
+}
+
+function squadOf(battle: Battle, { isPlayer }: BattleCombatant): ReadonlyArray<BattleCombatant> {
+  return isPlayer ? battle.playerSquad : battle.enemySquad
+}
+
+/** What gear leaves of the damage of one hit. Rounded to the nearest, so a hit of 1 still hurts. */
+function softenDamage(
+  battle: Battle,
+  target: BattleCombatant,
+  damage: number,
+  element: MonsterElement,
+): number {
+  const others = squadOf(battle, target).filter((c) => c.combatantId !== target.combatantId)
+  const fireDamageCut = element === 'fire' ? (target.gearEffects?.fireDamageCut ?? 0) : 0
+  return Math.round(damage * (1 - sumGear(others, 'allyDamageCut')) * (1 - fireDamageCut))
 }
 
 export function rememberMove(battle: Battle, actorId: string, ability: Ability | null): Battle {
@@ -288,7 +414,7 @@ function executeBasicAttack(
     return createEmptyResult(battle, 'Invalid target.')
   }
 
-  const attackStat = getEffectiveAttack(attacker)
+  const attackStat = getEffectiveAttack(battle, attacker)
   const defenseStat = getEffectiveDefense(target)
 
   const { damage: rawDamage, isCritical } = calculateDamage(
@@ -298,11 +424,17 @@ function executeBasicAttack(
     'neutral',
     'neutral',
     attacker.stats.luck,
+    attacker.gearEffects?.criticalChance,
   )
 
   // Apply battle spirit damage bonus for player attacks
   const spiritMultiplier = attacker.isPlayer ? getBattleSpiritDamageMultiplier(battle) : 1.0
-  const damage = Math.floor(rawDamage * spiritMultiplier * getPowerUpMultiplier(attacker))
+  const damage = softenDamage(
+    battle,
+    target,
+    Math.floor(rawDamage * spiritMultiplier * getPowerUpMultiplier(attacker)),
+    'neutral',
+  )
 
   // Apply min HP protection for enemies (tutorial protection)
   const minHp = !target.isPlayer && options?.enemyMinHp ? options.enemyMinHp : 0
@@ -419,7 +551,9 @@ function executeDamageAbility(
   options?: ActionOptions,
 ): ActionResult {
   const isPhysical = ability.type === 'physical'
-  const attackStat = isPhysical ? getEffectiveAttack(attacker) : getEffectiveMagicAttack(attacker)
+  const attackStat = isPhysical
+    ? getEffectiveAttack(battle, attacker)
+    : getEffectiveMagicAttack(attacker)
   const attackerElement = ability.element
 
   // Resolve targets using the targeting system
@@ -458,14 +592,18 @@ function executeDamageAbility(
       attackerElement,
       defenderElement,
       attacker.stats.luck,
+      attacker.gearEffects?.criticalChance,
     )
 
     // Apply battle spirit damage bonus for player attacks
     const spiritMultiplier = attacker.isPlayer ? getBattleSpiritDamageMultiplier(battle) : 1.0
 
     // Apply multi-target damage reduction, spirit bonus, Strength and Size
-    const damage = Math.floor(
-      rawDamage * damageMultiplier * spiritMultiplier * getPowerUpMultiplier(attacker),
+    const damage = softenDamage(
+      battle,
+      target,
+      Math.floor(rawDamage * damageMultiplier * spiritMultiplier * getPowerUpMultiplier(attacker)),
+      attackerElement,
     )
 
     const multiplier = getElementMultiplier(attackerElement, defenderElement)
@@ -956,17 +1094,28 @@ function executeFlee(battle: Battle, action: BattleAction): ActionResult {
 
 // ── Status Effect Processing ──
 
-export function processStatusEffects(battle: Battle, combatantId: string): Battle {
+export function processStatusEffects(
+  battle: Battle,
+  combatantId: string,
+  options?: ActionOptions,
+): Battle {
   const combatant = findCombatant(battle, combatantId)
   if (!combatant) return battle
 
   let updatedBattle = battle
+  const minHp = combatant.isPlayer ? 0 : options?.enemyMinHp
 
   for (const se of combatant.statusEffects) {
     switch (se.effect.type) {
       case 'poison': {
         const poisonDmg = Math.max(1, Math.floor(combatant.stats.maxHp * POISON_DAMAGE_PERCENT))
-        updatedBattle = applyCombatantDamage(updatedBattle, combatantId, poisonDmg)
+        const softened = softenDamage(battle, combatant, poisonDmg, 'neutral')
+        updatedBattle = applyCombatantDamage(updatedBattle, combatantId, softened, minHp)
+        break
+      }
+      case 'burn': {
+        const burnDmg = shareOf(combatant.stats.maxHp, BURN_DAMAGE_PERCENT)
+        updatedBattle = applyCombatantDamage(updatedBattle, combatantId, burnDmg, minHp)
         break
       }
       case 'regen': {
@@ -1283,14 +1432,14 @@ export function applyCombatantDamage(
 ): Battle {
   const update = (c: BattleCombatant): BattleCombatant => {
     if (c.combatantId !== combatantId) return c
-    return {
-      ...c,
-      stats: {
-        ...c.stats,
-        // Ensure HP doesn't go below minHp (used for tutorial protection)
-        currentHp: Math.max(minHp, c.stats.currentHp - damage),
-      },
+    // Ensure HP doesn't go below minHp (used for tutorial protection)
+    const currentHp = Math.max(minHp, c.stats.currentHp - damage)
+    const reviveHp = c.gearEffects?.reviveHp
+    if (reviveHp && !c.wasRevived && currentHp <= 0 && c.stats.currentHp > 0) {
+      const stats = { ...c.stats, currentHp: shareOf(c.stats.maxHp, reviveHp) }
+      return { ...c, stats, wasRevived: true }
     }
+    return { ...c, stats: { ...c.stats, currentHp } }
   }
 
   return {
@@ -1358,8 +1507,8 @@ function startCooldownForCombatant(
   }
 }
 
-function getEffectiveAttack(combatant: BattleCombatant): number {
-  let attack = combatant.stats.attack
+function getEffectiveAttack(battle: Battle, combatant: BattleCombatant): number {
+  let attack = combatant.stats.attack * (1 + sumGear(squadOf(battle, combatant), 'partyAttack'))
   for (const se of combatant.statusEffects) {
     if (se.effect.type === 'attack_up') attack = Math.floor(attack * ATTACK_UP_MULTIPLIER)
   }
