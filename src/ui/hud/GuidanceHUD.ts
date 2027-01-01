@@ -18,11 +18,13 @@ import {
   TAB_HEIGHT,
   TAB_PRESS_REACH,
   TAB_PRESS_WIDTH,
+  SEE_THROUGH_ALPHA,
   SIGN_COLOR,
   bounceOnce,
   createKeyHint,
   createPressZone,
   drawTab,
+  fadeTo,
   type FoldableWindow,
 } from './foldParts'
 
@@ -67,6 +69,7 @@ export class GuidanceHUD implements FoldableWindow {
   private home!: { x: number; y: number }
 
   private isVisible: boolean = true
+  private isSeeThrough: boolean = false
   private currentMilestoneId: GuidanceMilestoneId | null = null
   private completedMilestones: ReadonlyArray<GuidanceMilestoneId> = []
   private allMilestones: ReadonlyArray<GuidanceMilestone> = []
@@ -194,6 +197,22 @@ export class GuidanceHUD implements FoldableWindow {
         y: TAB_HEIGHT / 2,
       })
     }
+  }
+
+  getOpenArea(): Phaser.Geom.Rectangle | null {
+    if (this.isFolded()) return null
+    return new Phaser.Geom.Rectangle(this.home.x, this.home.y, HUD_WIDTH, this.getExpandedHeight())
+  }
+
+  setSeeThrough(isSeeThrough: boolean): void {
+    if (isSeeThrough === this.isSeeThrough) return
+    this.isSeeThrough = isSeeThrough
+    // A panel that a tip hides comes back this way when the tip closes
+    if (this.isVisible) this.fadeIn()
+  }
+
+  private fadeIn(): void {
+    fadeTo(this.scene, this.container, this.isSeeThrough ? SEE_THROUGH_ALPHA : 1)
   }
 
   /** Draws the panel open or as its tab, and puts the press area where that is. */
@@ -440,11 +459,7 @@ export class GuidanceHUD implements FoldableWindow {
     if (!this.isVisible) {
       this.isVisible = true
       this.container.setVisible(true)
-      this.scene.tweens.add({
-        targets: this.container,
-        alpha: 1,
-        duration: 200,
-      })
+      this.fadeIn()
     }
   }
 
@@ -454,12 +469,7 @@ export class GuidanceHUD implements FoldableWindow {
   hide(): void {
     if (this.isVisible) {
       this.isVisible = false
-      this.scene.tweens.add({
-        targets: this.container,
-        alpha: 0,
-        duration: 200,
-        onComplete: () => this.container.setVisible(false),
-      })
+      fadeTo(this.scene, this.container, 0, () => this.container.setVisible(false))
     }
   }
 

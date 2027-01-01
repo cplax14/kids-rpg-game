@@ -169,6 +169,13 @@ export class NPC {
     return { x: this.sprite.x, y: this.sprite.y }
   }
 
+  /** The part of the map the villager takes up with their name and the hint above it. */
+  getDrawnArea(): Phaser.Geom.Rectangle {
+    const { Union } = Phaser.Geom.Rectangle
+    const named = Union(this.sprite.getBounds(), this.nameLabel.getBounds())
+    return Union(named, this.promptText.getBounds())
+  }
+
   setQuestIndicator(type: QuestIndicatorType): void {
     // No change needed
     if (type === this.currentIndicatorType) return

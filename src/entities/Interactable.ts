@@ -216,6 +216,14 @@ export class Interactable {
     return this.definition.position
   }
 
+  /** The part of the map the object takes up with the hint above it. */
+  getDrawnArea(): Phaser.Geom.Rectangle {
+    const { x, y } = this.definition.position
+    const { width, height } = INTERACTABLE_SIZE[this.definition.type]
+    const object = new Phaser.Geom.Rectangle(x - width / 2, y - height / 2, width, height)
+    return Phaser.Geom.Rectangle.Union(object, this.promptText.getBounds())
+  }
+
   isOneTime(): boolean {
     return this.definition.isOneTime
   }

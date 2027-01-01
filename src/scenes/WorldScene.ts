@@ -421,6 +421,7 @@ export class WorldScene extends Phaser.Scene {
         place.hidePrompt()
       }
     }
+    this.uncover(inReach)
 
     if (input.interact && inReach) {
       if (inReach instanceof NPC) {
@@ -1979,6 +1980,19 @@ export class WorldScene extends Phaser.Scene {
 
   private questWindows(): FoldableWindow[] {
     return [this.questTrackerHUD, this.guidanceHUD].filter((window) => window !== null)
+  }
+
+  /** Lets the map show through an open quest window that lies over what the hero stands beside. */
+  private uncover(place: NPC | Interactable | null): void {
+    const { scrollX, scrollY } = this.cameras.main
+    const { Inflate, Offset, Overlaps } = Phaser.Geom.Rectangle
+    const drawn = place?.getDrawnArea()
+    // No letter reaches the outer two pixels, and the list touches them beside the Village Guide
+    const area = drawn && Inflate(Offset(drawn, -scrollX, -scrollY), -2, -2)
+    for (const window of this.questWindows()) {
+      const open = window.getOpenArea()
+      window.setSeeThrough(!!area && !!open && Overlaps(area, open))
+    }
   }
 
   /** Folds whatever is open, or opens both when both are folded. */
