@@ -1964,8 +1964,6 @@ export class WorldScene extends Phaser.Scene {
 
   /** Calls back once no level up is open or on its way, since it covers the whole map. */
   private async onceLevelUpsClose(show: () => void): Promise<void> {
-    // The boss's message comes first, and the fight's own rewards can then still bring a level up
-    await Promise.resolve()
     await this.levelUpsClosed
     show()
   }
@@ -2493,6 +2491,11 @@ export class WorldScene extends Phaser.Scene {
 
     setGameState(this, state)
 
+    // Before the message, which waits for a level up only if it is already on its way
+    if (playerXpResult.didLevelUp) {
+      this.showPlayerLevelUpDisplay(playerXpResult)
+    }
+
     const stardustMsg = rewards.stardust > 0 ? `  +${rewards.stardust} Stardust` : ''
     const gained = `+${rewards.experience} XP  +${rewards.gold} Gold${stardustMsg}`
     if (beatBoss) {
@@ -2503,11 +2506,6 @@ export class WorldScene extends Phaser.Scene {
       })
     } else {
       this.showMessage(gained)
-    }
-
-    // Show enhanced player level-up display if player leveled up
-    if (playerXpResult.didLevelUp) {
-      this.showPlayerLevelUpDisplay(playerXpResult, 500)
     }
 
     for (const { name, previousLevel, newLevel } of monsterLevelUps) {
@@ -2521,10 +2519,10 @@ export class WorldScene extends Phaser.Scene {
     this.performAutoSave(true, true)
   }
 
-  private showPlayerLevelUpDisplay(levelUpResult: PlayerLevelUpResult, delay: number): void {
+  private showPlayerLevelUpDisplay(levelUpResult: PlayerLevelUpResult): void {
     const { previousLevel, newLevel, statChanges, newAbilities } = levelUpResult
     const closed = new Promise<void>((resolve) => {
-      this.time.delayedCall(delay, () => {
+      this.time.delayedCall(500, () => {
         const state = getGameState(this)
         const abilitiesData = this.cache.json.get('abilities-data') as Ability[] | undefined
 
@@ -2542,7 +2540,7 @@ export class WorldScene extends Phaser.Scene {
         )
       })
     })
-    this.levelUpsClosed = Promise.all([this.levelUpsClosed, closed])
+    this.levelUpsClosed = closed
     this.coverMapUntil(closed)
   }
 
