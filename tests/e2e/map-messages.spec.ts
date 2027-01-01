@@ -460,7 +460,7 @@ test('a chest names what it held, and then shows that it is empty', async ({ pag
     Promise.all([page.keyboard.press('KeyE'), page.keyboard.press('F5')]),
   )
   expectClear(opened)
-  expect(opened.messages[0].text).toBe(`Found: ${[...held, `${gold} gold`].join(', ')}!`)
+  expect(opened.messages[0].text).toBe(`Found: ${["Wizard's Hat", ...held, `${gold} gold`].join(', ')}!`)
 
   expectClear(
     await readWindow(page, ['This chest is empty.'], 'Fire and Water', () =>

@@ -29,6 +29,7 @@ import { EventBus } from '../events/EventBus'
 import { GAME_EVENTS } from '../events/GameEvents'
 import { generateBattleLoot } from '../systems/LootSystem'
 import { addFightFinds, describeFinds, type SortedFinds } from '../systems/FightFindsSystem'
+import { giveGear } from '../systems/GearRewardSystem'
 import {
   getGameState,
   setGameState,
@@ -2024,6 +2025,7 @@ export class BattleScene extends Phaser.Scene {
     const speciesIds = this.sceneData.enemySpeciesIds ?? []
     const loot = isBoss ? bossRewards!.guaranteedItems : generateBattleLoot(speciesIds)
     let finds: SortedFinds = { kept: [], leftBehind: [] }
+    let gearName: string | undefined
 
     try {
       const { state, ...sorted } = addFightFinds(getGameState(this), loot, {
@@ -2061,6 +2063,10 @@ export class BattleScene extends Phaser.Scene {
       if (isBoss) {
         const updatedState = getGameState(this)
         setGameState(this, addDefeatedBoss(updatedState, this.bossData!.bossId))
+
+        const gear = giveGear(getGameState(this), this.bossData!.rewards.equipmentId)
+        setGameState(this, gear.state)
+        gearName = gear.piece?.name
 
         // Track boss defeat for quests
         const stateAfterBoss = getGameState(this)
@@ -2105,15 +2111,16 @@ export class BattleScene extends Phaser.Scene {
 
     // For boss battles, show defeat dialog before victory message
     if (isBoss && this.bossData!.defeatDialog.length > 0) {
-      this.showBossDefeatDialog(rewards, finds)
+      this.showBossDefeatDialog(rewards, finds, gearName)
     } else {
-      this.showVictoryMessage(rewards, finds)
+      this.showVictoryMessage(rewards, finds, gearName)
     }
   }
 
   private showBossDefeatDialog(
     rewards: { experience: number; gold: number; stardust: number },
     finds: SortedFinds,
+    gearName: string | undefined,
   ): void {
     if (!this.bossData) return
 
@@ -2128,15 +2135,16 @@ export class BattleScene extends Phaser.Scene {
 
     this.scene.pause()
 
-    this.events.once('resume', () => this.showVictoryMessage(rewards, finds))
+    this.events.once('resume', () => this.showVictoryMessage(rewards, finds, gearName))
   }
 
   private showVictoryMessage(
     rewards: { experience: number; gold: number; stardust: number },
     finds: SortedFinds,
+    gearName: string | undefined,
   ): void {
     const isBoss = this.isBossBattle && this.bossData
-    const lootMsg = describeFinds(finds)
+    const lootMsg = describeFinds(finds, gearName)
     const stardustMsg = rewards.stardust > 0 ? ` +${rewards.stardust} stardust` : ''
     const victoryMsg = isBoss
       ? `${this.bossData!.name} defeated! Gained ${rewards.experience} XP, ${rewards.gold} gold${stardustMsg}!${lootMsg}`

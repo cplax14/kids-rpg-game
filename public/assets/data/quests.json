@@ -22,7 +22,7 @@
       "items": [
         { "itemId": "potion-small", "quantity": 3 }
       ],
-      "equipmentId": null
+      "equipmentId": "padded-tunic"
     },
     "rewardEquipmentTier": 1,
     "rewardEquipmentSlots": ["weapon", "armor"],
@@ -53,7 +53,7 @@
       "items": [
         { "itemId": "potion-medium", "quantity": 2 }
       ],
-      "equipmentId": null
+      "equipmentId": "travellers-charm"
     },
     "rewardEquipmentTier": 1,
     "rewardEquipmentSlots": ["accessory"],
@@ -84,7 +84,7 @@
       "items": [
         { "itemId": "capture-capsule", "quantity": 5 }
       ],
-      "equipmentId": null
+      "equipmentId": "lucky-bandana"
     },
     "rewardEquipmentTier": 1,
     "rewardEquipmentSlots": ["helmet"],
@@ -115,7 +115,7 @@
       "items": [
         { "itemId": "stardust-charm", "quantity": 1 }
       ],
-      "equipmentId": null
+      "equipmentId": "apprentice-robe"
     },
     "rewardEquipmentTier": 1,
     "rewardEquipmentSlots": [],
@@ -147,7 +147,7 @@
         { "itemId": "potion-large", "quantity": 2 },
         { "itemId": "ether-medium", "quantity": 2 }
       ],
-      "equipmentId": null
+      "equipmentId": "iron-great-helm"
     },
     "rewardEquipmentTier": 2,
     "rewardEquipmentSlots": ["weapon", "armor"],
@@ -187,7 +187,7 @@
         { "itemId": "flame-shard", "quantity": 2 },
         { "itemId": "aqua-shard", "quantity": 2 }
       ],
-      "equipmentId": null
+      "equipmentId": "swift-anklet"
     },
     "rewardEquipmentTier": 1,
     "rewardEquipmentSlots": ["accessory"],
@@ -218,7 +218,7 @@
       "items": [
         { "itemId": "super-capsule", "quantity": 3 }
       ],
-      "equipmentId": null
+      "equipmentId": "mage-robe"
     },
     "rewardEquipmentTier": 2,
     "rewardEquipmentSlots": ["armor", "helmet"],

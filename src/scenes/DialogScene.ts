@@ -39,6 +39,7 @@ import { playSfx, SFX_KEYS } from '../systems/AudioSystem'
 import { atTextSpeed } from '../systems/SettingsManager'
 import { QuestCelebration } from '../ui/overlays/QuestCelebration'
 import type { FastTravelDestination } from '../systems/FastTravelSystem'
+import { giveGear } from '../systems/GearRewardSystem'
 
 interface DialogSceneData {
   readonly dialogTreeId: string
@@ -547,15 +548,13 @@ export class DialogScene extends Phaser.Scene {
         if (newInv) inventory = newInv
       }
 
-      // Add equipment reward as a key item (equipment grants are handled separately)
-      // The equipmentId would be granted via EquipmentSystem when implementing equipment grants
-
       // Update state
       let newState = updateActiveQuests(state, result.activeQuests)
       newState = updateCompletedQuests(newState, result.completedIds)
       newState = updatePlayer(newState, updatedPlayer)
       newState = earnGold(newState, quest.rewards.gold)
       newState = updateInventory(newState, inventory)
+      newState = giveGear(newState, quest.rewards.equipmentId).state
       newState = updateAchievementStats(
         newState,
         incrementStat(newState.achievementStats, 'questsCompleted', 1),
