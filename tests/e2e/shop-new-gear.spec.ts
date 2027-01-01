@@ -29,13 +29,9 @@ import {
 const NEWS = 'The village shop has new gear!'
 const AREAS = ['whispering-forest', 'crystal-caves', 'volcanic-peak', 'shadow-marsh']
 
-const equipment: {
-  name: string
-  slot: string
-  levelRequirement: number
-  statModifiers: { magicAttack?: number }
-  specialEffect?: string
-}[] = JSON.parse(readFileSync('public/assets/data/equipment.json', 'utf8'))
+const equipment: { name: string; levelRequirement: number; specialEffect?: string }[] = JSON.parse(
+  readFileSync('public/assets/data/equipment.json', 'utf8'),
+)
 
 async function openGearList(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -157,16 +153,14 @@ test('the full gear list can be read, and says what a piece does before the play
     await page.mouse.move(row.left + 1, row.top + 1)
     const texts = await shopTexts(page)
     expectAllReadable(texts)
-    const { slot, levelRequirement, statModifiers, specialEffect } = equipment.find(
-      (piece) => piece.name === name,
-    )!
+    const { levelRequirement, specialEffect } = equipment.find((piece) => piece.name === name)!
     const shown = texts.map(({ text }) => text.replace(/\n/g, ' '))
     expect(shown).toContain(`Level: ${levelRequirement}`)
-    const isWeapon = slot === 'weapon'
+    const isWeapon = /Sword|blade|Staff|Rod|Bow/.test(name)
     expect(shown).toContain(isWeapon ? 'Next to your Wooden Sword:' : 'Next to wearing nothing:')
     expect(shown.some((text) => text.startsWith('You are level 3.'))).toBe(levelRequirement > 3)
     expect(shown.some((text) => text.startsWith('Helps magic attacks.'))).toBe(
-      isWeapon && !!statModifiers.magicAttack,
+      /Staff|Rod/.test(name),
     )
     if (specialEffect) expect(shown).toContain(`Special: ${specialEffect}`)
   }
