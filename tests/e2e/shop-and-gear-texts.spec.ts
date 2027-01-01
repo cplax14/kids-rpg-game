@@ -156,7 +156,7 @@ test('the Inventory page names the gold a sale in the shop brings', async ({ pag
   await goTo('WorldScene', 'MenuScene')
   await clickText(page, 'Small Potion')
   const sellValues = async () =>
-    (await menuBoxes(page)).filter(({ text }) => text.startsWith('Sell Value'))
+    (await menuBoxes(page)).filter(({ text }) => text.startsWith('Sells for'))
   await expect.poll(sellValues).toHaveLength(1)
   const [{ text: shown }] = await sellValues()
 
@@ -166,7 +166,7 @@ test('the Inventory page names the gold a sale in the shop brings', async ({ pag
   const row = texts.find(({ text }) => text.startsWith('Small Potion'))!
   await clickMiddle(page, buttonOf(texts, row.text, 'Sell'))
   await expect.poll(gold).toBeGreaterThan(before)
-  expect(shown).toBe(`Sell Value: ${(await gold()) - before} gold`)
+  expect(shown).toBe(`Sells for ${(await gold()) - before} gold`)
 })
 
 test('the Equipment page titles each list and shows (empty) as clearly on the selected slot', async ({

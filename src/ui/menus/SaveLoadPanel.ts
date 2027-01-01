@@ -49,11 +49,15 @@ interface SaveLoadPanelOptions {
 interface Answer {
   readonly label: string
   readonly onPick?: () => void
+  /** The answer Escape gives, which changes nothing that is saved. */
+  readonly isNo?: boolean
 }
 
 const PANEL_WIDTH = 600
 const PANEL_HEIGHT = 420
 const SLOT_HEIGHT = 90
+// Past every edge of the screen, also where the menu shows this page scaled down
+const EVERYWHERE = 4000
 
 // A question closes on the first click of a double click, and the second lands on whatever lay under its
 // button. An empty slot there would save, so the box sits low enough that both buttons clear every slot.
@@ -79,6 +83,7 @@ export class SaveLoadPanel {
   /** The save the player pressed last, while its cloud copy is checked before it loads. */
   private slotToLoad: number | null = null
   private confirmDialog: Phaser.GameObjects.Container | null = null
+  private answerNo: (() => void) | null = null
   private conflictPanel: ConflictResolutionPanel | null = null
   /** Questions the cloud's answers brought up while another was open. */
   private waitingQuestions: (() => void)[] = []
@@ -128,7 +133,7 @@ export class SaveLoadPanel {
       this.askAboutCloudSave(
         leftInCloud,
         'Play it instead of this game?',
-        { label: 'Not now' },
+        { label: 'Not now', isNo: true },
         this.useCloudSave('Play it', leftInCloud),
       )
     }
@@ -475,7 +480,7 @@ export class SaveLoadPanel {
         label: 'Delete it',
         onPick: () => this.askAfterDelete(slot, deleteInCloud(slot, this.owner, savedAt)),
       },
-      this.useCloudSave('Keep it', another),
+      { ...this.useCloudSave('Keep it', another), isNo: true },
     )
   }
 
@@ -519,7 +524,7 @@ export class SaveLoadPanel {
   }
 
   private showConfirmDialog(message: string, onConfirm: () => void): void {
-    this.showQuestion(message, { label: 'Cancel' }, { label: 'Confirm', onPick: onConfirm })
+    this.showQuestion(message, { label: 'Cancel', isNo: true }, { label: 'Confirm', onPick: onConfirm })
   }
 
   private showQuestion(
@@ -539,15 +544,15 @@ export class SaveLoadPanel {
     // Dim background
     const dimBg = this.scene.add.graphics()
     dimBg.fillStyle(0x000000, 0.6)
-    dimBg.fillRect(-QUESTION_X, -QUESTION_Y, PANEL_WIDTH, PANEL_HEIGHT)
+    dimBg.fillRect(-EVERYWHERE, -EVERYWHERE, 2 * EVERYWHERE, 2 * EVERYWHERE)
     this.confirmDialog.add(dimBg)
 
     // Without it, a press on the box or the dimmed page reaches the slot there, and an empty one saves
     const pressBlocker = this.scene.add.rectangle(
-      -QUESTION_X,
-      -QUESTION_Y,
-      PANEL_WIDTH,
-      PANEL_HEIGHT,
+      -EVERYWHERE,
+      -EVERYWHERE,
+      2 * EVERYWHERE,
+      2 * EVERYWHERE,
     )
     this.confirmDialog.add(pressBlocker.setOrigin(0).setInteractive())
 
@@ -582,6 +587,8 @@ export class SaveLoadPanel {
       onPick?.()
       this.askNext()
     }
+    const no = [left, right].find((answer) => answer.isNo)
+    this.answerNo = no ? () => pick(no) : null
     this.confirmDialog.add([
       this.createDialogButton(50, 75, left.label, COLORS.DANGER, () => pick(left)),
       this.createDialogButton(170, 75, right.label, COLORS.SUCCESS, () => pick(right)),
@@ -708,6 +715,18 @@ export class SaveLoadPanel {
       this.onCancel?.()
     })
     this.container.add(hitArea)
+  }
+
+  /** Closes an open question without changing a save. False when none is open. */
+  back(): boolean {
+    if (this.conflictPanel) {
+      this.conflictPanel.cancel()
+    } else if (this.confirmDialog) {
+      this.answerNo?.()
+    } else {
+      return false
+    }
+    return true
   }
 
   destroy(): void {

@@ -47,6 +47,7 @@ const SAVE_LIST_Y = AUDIO_Y + 114
 export class SettingsPanel {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
+  private saveList: Phaser.GameObjects.Container | null = null
   private musicSlider: Slider | null = null
   private sfxSlider: Slider | null = null
   private settings: GameSettings
@@ -472,6 +473,7 @@ export class SettingsPanel {
     const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, SAVE_LIST_Y)
     overlay.setDepth(DEPTH.OVERLAY + 10)
     this.container.add(overlay)
+    this.saveList = overlay
 
     // Background
     const bg = this.scene.add.graphics()
@@ -561,6 +563,7 @@ export class SettingsPanel {
     const overlay = this.scene.add.container(PANEL_WIDTH / 2 - 150, SAVE_LIST_Y)
     overlay.setDepth(DEPTH.OVERLAY + 10)
     this.container.add(overlay)
+    this.saveList = overlay
 
     // Background
     const bg = this.scene.add.graphics()
@@ -829,6 +832,14 @@ export class SettingsPanel {
 
   getSettings(): GameSettings {
     return this.settings
+  }
+
+  /** Closes the list of saves, as its Cancel does. False when none is open. */
+  back(): boolean {
+    // A list that closed itself is no longer active
+    if (!this.saveList?.active) return false
+    this.saveList.destroy()
+    return true
   }
 
   destroy(): void {

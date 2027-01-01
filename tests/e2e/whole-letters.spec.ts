@@ -246,7 +246,7 @@ for (const { speciesId, name } of [
   })
 }
 
-/** Opens the menu on its first tab, where the hint and the Close button used to break. */
+/** Opens the menu on its first tab, where a line of words and the Close button used to break. */
 async function expectWholeMenu(page: Page, pipeline: string): Promise<void> {
   await skipWithoutGraphicsCard(page)
   await openMenuWith(page, 'umbralsovereign', 20)
@@ -254,7 +254,8 @@ async function expectWholeMenu(page: Page, pipeline: string): Promise<void> {
   const drawnBy = await page.evaluate(() => (window as any).game.renderer.pipelines.default.name)
   expect(drawnBy).toBe(pipeline)
   const words = (await menuBoxes(page)).map(({ text }) => text)
-  expect(words).toEqual(expect.arrayContaining(['Close', 'Select an item\nto see details']))
+  const emptyBag = 'Your bag is empty!\n\nDefeat monsters and explore\nto find items.'
+  expect(words).toEqual(expect.arrayContaining(['Close', 'Inventory', emptyBag]))
   const texts = await readLetters(page, 'MenuScene', words)
   expect(brokenOnes(texts)).toEqual([])
 }

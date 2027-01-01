@@ -3,6 +3,7 @@ import {
   type Area,
   type Box,
   clickCanvas,
+  oldSize,
   openMenuWith,
   outside,
   overlaps,
@@ -10,15 +11,23 @@ import {
   signIn,
   waitForScene,
 } from './game-helpers'
+import { menuLayout } from '../../src/ui/menus/menuLayout'
 
 // Intent: a player can see and press Save and Reset Defaults on the Settings page, both in the menu
 // and from the title screen, and finds what they saved when the page opens again.
 
 type Place = 'MenuScene' | 'TitleScene'
 
+const PAGE = menuLayout(false).page
+
 const VIEW: Record<Place, Area> = {
-  // Inside the menu's frame
-  MenuScene: { left: 40, right: 1240, top: 30, bottom: 690 },
+  // The menu's page, inside its frame
+  MenuScene: {
+    left: PAGE.x,
+    right: PAGE.x + PAGE.width,
+    top: PAGE.y,
+    bottom: PAGE.y + PAGE.height,
+  },
   TitleScene: { left: 0, right: 1280, top: 0, bottom: 720 },
 }
 /** The page itself on the title screen */
@@ -42,7 +51,8 @@ const expectShown = (page: Page, place: Place, words: string): Promise<void> =>
 /** Presses a button once all of it is in view with nothing else on it. */
 async function press(page: Page, place: Place, words: string): Promise<void> {
   const boxes = await sceneBoxes(page, place)
-  const label = lowest(boxes, words)
+  // The menu has a tab called Save too, beside the page
+  const label = lowest(boxes.filter((box) => !outside(box, VIEW[place])), words)
   const button = boxes.find((box) => box.text === 'click area' && !outside(label, box))!
   expect(outside(button, VIEW[place]), `${words} at ${JSON.stringify(button)} is cut off`).toBe(
     false,
@@ -75,13 +85,15 @@ const savedSettings = (page: Page): Promise<unknown> =>
 async function changeAndSave(page: Page, place: Place): Promise<void> {
   const boxes = await sceneBoxes(page, place)
   const volume = lowest(boxes, 'Music Volume')
-  await clickCanvas(page, volume.left + 55, volume.top + 24) // A quarter along its slider
+  const length = (units: number) => (place === 'MenuScene' ? oldSize(units) : units)
+  await clickCanvas(page, volume.left + length(55), volume.top + length(24)) // A quarter along its slider
   await clickMiddle(page, lowest(boxes, 'Fast'))
   const shake = lowest(boxes, 'On')
-  await clickCanvas(page, shake.left - 40, (shake.top + shake.bottom) / 2) // Its switch
+  await clickCanvas(page, shake.left - length(40), (shake.top + shake.bottom) / 2) // Its switch
   await press(page, place, 'Save')
   await expectShown(page, place, 'Settings saved!')
-  expect(await savedSettings(page)).toEqual(CHANGED)
+  // The menu shows the page scaled, where a click on a whole pixel can be one slider unit off
+  expect(await savedSettings(page)).toEqual({ ...CHANGED, musicVolume: expect.closeTo(0.25, 2) })
 }
 
 async function resetAndSave(page: Page, place: Place): Promise<void> {

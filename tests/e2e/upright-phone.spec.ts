@@ -30,13 +30,14 @@ test.use({
 // The first frames can be slow on a busy computer, so these waits end only with the test's own limit
 const eventually = expect.configure({ timeout: 0 })
 
-/** Where a place in the game's own 1280 by 720 units is on the page. */
+/** Where a place in the game's own units is on the page. The menu turns them to suit the screen. */
 async function onPage(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
-  const { left, top, width } = await page.evaluate(() => {
+  const { left, top, scale } = await page.evaluate(() => {
     const { left, top, width } = document.querySelector('canvas')!.getBoundingClientRect()
-    return { left, top, width }
+    const { game } = window as unknown as { game: Phaser.Game }
+    return { left, top, scale: width / game.scale.gameSize.width }
   })
-  return { x: left + (x * width) / 1280, y: top + (y * width) / 1280 }
+  return { x: left + x * scale, y: top + y * scale }
 }
 
 async function tap(page: Page, place: { x: number; y: number }): Promise<void> {
