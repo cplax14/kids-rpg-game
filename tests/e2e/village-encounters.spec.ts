@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
-import { waitForScene, clickCanvas } from './game-helpers'
+import { waitForScene, clickCanvas, enterWorld } from './game-helpers'
 
 // Intent: low-level enemies roam the grass outside the central village, in a new game, an older
 // save and on returning, so a new player can build a roster before Whispering Forest. They stay out
@@ -119,50 +119,121 @@ test('monsters never spawn near a player returning from a fight, or by the south
   }
 })
 
-test('a chasing monster stops at the square, and fights only once the player is in the grass', async ({ page }) => {
+// Intent: monsters walk and chase in every direction, bob as they go, and stay out of the square.
+// Source: a bug where the bob held each monster at the height it started at, so none could walk up
+// or down, or reach a player above or below it.
+test('village monsters walk up and down as well as sideways, bobbing, and never enter the square', async ({
+  page,
+}) => {
   await startNewGame(page)
-
-  // A monster's bob animation holds its height, so stand level with one west of the square
-  await page.waitForFunction(
-    ({ min, max }) => {
-      const scene = (window as any).game.scene.getScene('WorldScene')
-      const found = scene.roamingMonsters.find(
-        (m: any) => m.sprite.y > min + 32 && m.sprite.y < max - 32 && m.sprite.x < min,
-      )
-      if (!found) {
-        scene.scene.restart({ newGame: false, areaId: 'sunlit-village' })
-        return false
-      }
-      found.sprite.x = min - 56
-      scene.player.sprite.body.reset(min + 40, found.sprite.y - 6)
-      ;(window as any).chaser = found
-      return true
-    },
+  // Every drawn frame of ten seconds of game time
+  const walks = await page.evaluate(
+    (square) =>
+      new Promise<{ sideways: number; upDown: number; bob: number; enteredSquare: boolean }[]>(
+        (resolve) => {
+          const game = (window as any).game
+          const scene = game.scene.getScene('WorldScene')
+          const range = (values: number[]): number => Math.max(...values) - Math.min(...values)
+          const seen = scene.roamingMonsters.map(({ sprite }: any) => ({
+            sprite,
+            x: [] as number[],
+            y: [] as number[],
+            // The top of the picture, measured from the body that bumps into things
+            lift: [] as number[],
+          }))
+          const since = scene.time.now
+          const look = (): void => {
+            for (const { sprite, x, y, lift } of seen) {
+              x.push(sprite.x)
+              y.push(sprite.y)
+              lift.push(sprite.body.y - sprite.getBounds().y)
+            }
+            if (scene.time.now - since < 10_000) return
+            game.events.off('postrender', look)
+            const inside = (at: number): boolean => at >= square.min && at < square.max
+            resolve(
+              seen.map(({ x, y, lift }: { x: number[]; y: number[]; lift: number[] }) => ({
+                sideways: range(x),
+                upDown: range(y),
+                bob: range(lift),
+                enteredSquare: x.some((at, frame) => inside(at) && inside(y[frame])),
+              })),
+            )
+          }
+          game.events.on('postrender', look)
+        },
+      ),
     SQUARE,
-    { polling: 500 },
   )
-  // Two seconds of game time, long enough to cover the 44 px to the square several times over
-  const since = await page.evaluate(() => (window as any).game.scene.getScene('WorldScene').time.now as number)
-  // A fight also ends the wait: it stops the world's clock, and the assertion below reports it
-  await page.waitForFunction((from) => {
-    const game = (window as any).game
-    return game.scene.isActive('BattleScene') || game.scene.getScene('WorldScene').time.now - from > 2000
-  }, since)
+  // A monster walks 50 px a second and turns every two to four seconds
+  expect(Math.max(...walks.map(({ upDown }) => upDown))).toBeGreaterThan(50)
+  expect(Math.max(...walks.map(({ sideways }) => sideways))).toBeGreaterThan(50)
+  for (const { bob, enteredSquare } of walks) {
+    expect(bob).toBeGreaterThan(2)
+    expect(enteredSquare).toBe(false)
+  }
+})
 
-  const held = await page.evaluate(() => ({
-    x: (window as any).chaser.sprite.x as number,
-    fighting: (window as any).game.scene.isActive('BattleScene') as boolean,
-  }))
-  expect(held.fighting).toBe(false)
-  expect(held.x).toBeGreaterThan(SQUARE.min - 56) // it did chase
-  expect(held.x).toBeLessThan(SQUARE.min)
-  for (const m of (await readWorld(page)).roaming) expect(inSquare(m)).toBe(false)
+test('a chasing monster stops at each side of the square, and fights only once the player is in the grass', async ({
+  page,
+}) => {
+  await startNewGame(page)
+  const middle = (SQUARE.min + SQUARE.max) / 2
+  const sides = [
+    { side: 'north', axis: 'y', edge: SQUARE.min, out: -1 },
+    { side: 'south', axis: 'y', edge: SQUARE.max, out: 1 },
+    { side: 'west', axis: 'x', edge: SQUARE.min, out: -1 },
+    { side: 'east', axis: 'x', edge: SQUARE.max, out: 1 },
+  ] as const
 
-  await page.evaluate((edge) => {
-    const scene = (window as any).game.scene.getScene('WorldScene')
-    scene.player.sprite.body.reset(edge - 8, scene.player.sprite.y)
-  }, SQUARE.min)
-  await waitForScene(page, 'BattleScene')
+  for (const { side, axis, edge, out } of sides) {
+    /** A spot on the line out of the square through the middle of this side. */
+    const spot = (beyond: number): { x: number; y: number } => ({
+      x: middle,
+      y: middle,
+      [axis]: edge + out * beyond,
+    })
+    await page.evaluate(
+      ({ monster, player }) => {
+        const scene = (window as any).game.scene.getScene('WorldScene')
+        const [chaser, ...others] = scene.roamingMonsters
+        for (const other of others) other.destroy()
+        scene.roamingMonsters = [chaser]
+        chaser.sprite.body.reset(monster.x, monster.y)
+        scene.player.sprite.body.reset(player.x, player.y)
+      },
+      { monster: spot(56), player: spot(-40) },
+    )
+    // Two seconds of game time, long enough to cover the 44 px to the square several times over
+    const since = await page.evaluate(
+      () => (window as any).game.scene.getScene('WorldScene').time.now as number,
+    )
+    // A fight also ends the wait: it stops the world's clock, and the assertion below reports it
+    await page.waitForFunction((from) => {
+      const game = (window as any).game
+      return (
+        game.scene.isActive('BattleScene') ||
+        game.scene.getScene('WorldScene').time.now - from > 2000
+      )
+    }, since)
+
+    expect(
+      await page.evaluate(() => (window as any).game.scene.isActive('BattleScene')),
+      side,
+    ).toBe(false)
+    const [held] = (await readWorld(page)).roaming
+    const beyond = (held[axis] - edge) * out
+    expect(beyond, `${side}: it came closer`).toBeLessThan(20)
+    expect(beyond, `${side}: it stayed out`).toBeGreaterThan(0)
+
+    await page.evaluate(
+      ({ x, y }) =>
+        (window as any).game.scene.getScene('WorldScene').player.sprite.body.reset(x, y),
+      spot(8),
+    )
+    await waitForScene(page, 'BattleScene')
+    await enterWorld(page)
+  }
 })
 
 // Intent: village fights reload the village, and the one-time area tip with its warning about
