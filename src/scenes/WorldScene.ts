@@ -130,6 +130,7 @@ import { forgetQuestNews, openQuestWindows } from '../systems/QuestWindowFolds'
 import { AutoSaveIndicator } from '../ui/components/AutoSaveIndicator'
 import { GuidanceHUD } from '../ui/hud/GuidanceHUD'
 import { MapNews } from '../ui/hud/MapNews'
+import { getShopInventory, opensNewStock } from '../systems/ShopSystem'
 import { ObjectiveMarker } from '../ui/components/ObjectiveMarker'
 import {
   loadGuidanceData,
@@ -446,6 +447,7 @@ export class WorldScene extends Phaser.Scene {
       const newState = addVisitedArea(state, areaId)
       if (newState !== state) {
         setGameState(this, newState)
+        this.tellOfNewGear(areaId)
       }
     } catch {
       // Game state not yet initialized
@@ -489,6 +491,13 @@ export class WorldScene extends Phaser.Scene {
 
     // Update quest tracker
     this.updateQuestTracker()
+  }
+
+  private tellOfNewGear(areaId: string): void {
+    const shop = getShopInventory('village-shop')
+    if (shop && opensNewStock(shop, areaId)) {
+      this.news.add({ text: 'The village shop has new gear!', color: '#a5d6a7' })
+    }
   }
 
   private trackAreaForQuests(areaId: string): void {

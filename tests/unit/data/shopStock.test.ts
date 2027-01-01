@@ -8,6 +8,7 @@ import {
   getAvailableShops,
   getShopInventory,
   getShopItemDetails,
+  getShopStock,
 } from '../../../src/systems/ShopSystem'
 
 // Intent: everything in a shop's stock shows in its Buy list and can be bought.
@@ -29,5 +30,37 @@ describe('shop stock', () => {
     const stock = getAvailableShops().flatMap((shopId) => getShopInventory(shopId)!.items)
     expect(stock).not.toEqual([])
     expect(stock.filter((entry) => !getShopItemDetails(entry)).map(({ id }) => id)).toEqual([])
+  })
+
+  it("adds each area's gear, priced as in the equipment data, and none of level 20", () => {
+    const shop = getShopInventory('village-shop')!
+    const gear = read<Equipment>('equipment.json')
+    // The gear sold before areas brought more, at the shop's own prices
+    const first = 'wooden-sword wooden-staff wooden-bow leather-vest cloth-cap copper-ring'
+    const added = {
+      'sunlit-village': 'leather-headband',
+      'whispering-forest': 'iron-sword iron-staff iron-bow iron-chainmail iron-helm iron-ring',
+      'crystal-caves':
+        'steel-sword steel-staff steel-bow steel-plate-armor steel-helm amulet-of-vitality',
+      'volcanic-peak': 'mythril-sword mythril-staff mythril-bow mythril-mail mythril-helm',
+    }
+
+    const areas: string[] = []
+    const sold = first.split(' ')
+    for (const [area, ids] of Object.entries(added)) {
+      areas.push(area)
+      sold.push(...ids.split(' '))
+      const stock = getShopStock(shop, areas).filter(({ type }) => type === 'equipment')
+      expect(stock.map(({ id }) => id).sort(), area).toEqual([...sold].sort())
+    }
+
+    for (const id of Object.values(added).join(' ').split(' ')) {
+      const piece = gear.find(({ equipmentId }) => equipmentId === id)!
+      expect([id, shop.items.find((item) => item.id === id)!.buyPrice]).toEqual([
+        id,
+        piece.buyPrice,
+      ])
+      expect(piece.levelRequirement, id).toBeLessThan(20)
+    }
   })
 })

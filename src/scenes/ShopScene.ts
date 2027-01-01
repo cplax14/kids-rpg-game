@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, COLORS, DEPTH, TEXT_STYLES } from '../config'
 import {
   getShopInventory,
+  getShopStock,
   calculateBuyPrice,
   calculateItemSellPrice,
   canAfford,
@@ -11,10 +12,11 @@ import {
 } from '../systems/ShopSystem'
 import { getGameState, setGameState, updatePlayer, updateInventory } from '../systems/GameStateManager'
 import { earnGold } from '../systems/AchievementRewardSystem'
-import { updatePlayerGold } from '../systems/CharacterSystem'
+import { updatePlayerGold, PLAYER_ABILITY_PROGRESSION } from '../systems/CharacterSystem'
+import { getAbility } from '../systems/MonsterSystem'
 import { addItem, removeItem, getItem } from '../systems/InventorySystem'
-import { getEquipment } from '../systems/EquipmentSystem'
-import type { Inventory, Equipment } from '../models/types'
+import { getEquipment, compareEquipment } from '../systems/EquipmentSystem'
+import type { Inventory, Equipment, EquipmentSlot } from '../models/types'
 import { initAudioSystem, playSfx, SFX_KEYS } from '../systems/AudioSystem'
 
 interface ShopSceneData {
@@ -22,9 +24,44 @@ interface ShopSceneData {
   readonly mode?: string
 }
 
+type ShopMode = 'buy' | 'gear' | 'sell'
+
+const TITLES: Readonly<Record<ShopMode, string>> = {
+  buy: 'Buy Items',
+  gear: 'Buy Gear',
+  sell: 'Sell Items',
+}
+
+/** In the order the gear list shows them, which at full stock gives the weapons a column. */
+const SLOT_NAMES: Readonly<Record<EquipmentSlot, string>> = {
+  weapon: 'Weapon',
+  armor: 'Armor',
+  helmet: 'Helmet',
+  accessory: 'Accessory',
+}
+const SLOT_ORDER = Object.keys(SLOT_NAMES)
+
+const STAT_NAMES: Readonly<Record<string, string>> = {
+  maxHp: 'HP',
+  maxMp: 'MP',
+  attack: 'Attack',
+  defense: 'Defense',
+  magicAttack: 'Magic Atk',
+  magicDefense: 'Magic Def',
+  speed: 'Speed',
+  luck: 'Luck',
+}
+
+/** A staff adds only to magic attacks, and the hero has none before this level. */
+const firstMagicAttackLevel = (): number =>
+  PLAYER_ABILITY_PROGRESSION.find(({ abilityId }) => getAbility(abilityId)?.type === 'magical')!
+    .level
+const isStaff = ({ slot, statModifiers }: Equipment): boolean =>
+  slot === 'weapon' && (statModifiers.magicAttack ?? 0) > 0
+
 export class ShopScene extends Phaser.Scene {
   private shop!: ShopInventory
-  private mode: 'buy' | 'sell' = 'buy'
+  private mode: ShopMode = 'buy'
   /** The row whose details show, or null while none do. */
   private selectedIndex: number | null = null
   private goldText!: Phaser.GameObjects.Text
@@ -44,7 +81,7 @@ export class ShopScene extends Phaser.Scene {
     }
 
     this.shop = shop
-    this.mode = (data.mode === 'sell' ? 'sell' : 'buy') as 'buy' | 'sell'
+    this.mode = data.mode === 'sell' || data.mode === 'gear' ? data.mode : 'buy'
     this.selectedIndex = null
 
     initAudioSystem(this)
@@ -76,26 +113,26 @@ export class ShopScene extends Phaser.Scene {
     const container = this.add.container(100, 55)
     container.setDepth(DEPTH.OVERLAY + 1)
 
-    const title = this.add.text(0, 0, this.mode === 'buy' ? 'Buy Items' : 'Sell Items', {
+    const title = this.add.text(0, 0, TITLES[this.mode], {
       ...TEXT_STYLES.HEADING,
       fontSize: '24px',
     })
     container.add(title)
 
     // Mode toggle buttons
-    const buyBtn = this.createTabButton(300, 0, 'Buy', this.mode === 'buy', () => {
-      playSfx(SFX_KEYS.MENU_SELECT)
-      this.mode = 'buy'
-      this.refreshAll()
+    const tabs: ReadonlyArray<readonly [ShopMode, string]> = [
+      ['buy', 'Items'],
+      ['gear', 'Gear'],
+      ['sell', 'Sell'],
+    ]
+    tabs.forEach(([mode, label], index) => {
+      const tab = this.createTabButton(300 + index * 100, 0, label, this.mode === mode, () => {
+        playSfx(SFX_KEYS.MENU_SELECT)
+        this.mode = mode
+        this.refreshAll()
+      })
+      container.add(tab)
     })
-    container.add(buyBtn)
-
-    const sellBtn = this.createTabButton(400, 0, 'Sell', this.mode === 'sell', () => {
-      playSfx(SFX_KEYS.MENU_SELECT)
-      this.mode = 'sell'
-      this.refreshAll()
-    })
-    container.add(sellBtn)
 
     // Gold display
     const state = getGameState(this)
@@ -154,7 +191,8 @@ export class ShopScene extends Phaser.Scene {
   }
 
   private createDetailPanel(): void {
-    this.detailContainer = this.add.container(700, 100)
+    // The gear list as a whole is wider than the others
+    this.detailContainer = this.add.container(this.mode === 'gear' ? 800 : 700, 100)
     this.detailContainer.setDepth(DEPTH.OVERLAY + 1)
   }
 
@@ -179,10 +217,11 @@ export class ShopScene extends Phaser.Scene {
   private refreshItemList(): void {
     this.itemListContainer.removeAll(true)
 
-    const items = this.mode === 'buy' ? this.getShopBuyList() : this.getShopSellList()
+    const isGear = this.mode === 'gear'
+    const items = this.mode === 'sell' ? this.getShopSellList() : this.getShopBuyList()
 
     if (items.length === 0) {
-      const emptyText = this.add.text(0, 0, this.mode === 'buy' ? 'Nothing to buy' : 'Nothing to sell', {
+      const emptyText = this.add.text(0, 0, this.mode === 'sell' ? 'Nothing to sell' : 'Nothing to buy', {
         ...TEXT_STYLES.BODY,
         fontSize: '16px',
         color: '#b0bec5',
@@ -191,20 +230,22 @@ export class ShopScene extends Phaser.Scene {
       return
     }
 
-    // One column has room for 12 rows above the message line. Two hold the 30 kinds a bag can carry.
+    // One column has room for 12 rows above the message line. Two hold the 30 kinds a bag can carry,
+    // and all the gear.
     const columnCount = items.length > 12 ? 2 : 1
     const rowCount = Math.ceil(items.length / columnCount)
     const rowSpacing = Math.min(42, Math.floor(540 / rowCount))
     const rowHeight = rowSpacing - 4
-    const rowWidth = columnCount === 2 ? 275 : 560
-    const priceX = columnCount === 2 ? 178 : 400
-    const actionX = columnCount === 2 ? 235 : 500
+    // A gear row has a second line, so its price and button sit on the first.
+    const rowWidth = isGear ? 335 : columnCount === 2 ? 275 : 560
+    const priceX = isGear ? 225 : columnCount === 2 ? 178 : 400
+    const actionX = isGear ? 298 : columnCount === 2 ? 235 : 500
     const drawBackgrounds: Array<() => void> = []
 
     items.forEach((entry, index) => {
       const x = Math.floor(index / rowCount) * (rowWidth + 10)
       const y = (index % rowCount) * rowSpacing
-      const textY = y + rowHeight / 2 - 10
+      const textY = isGear ? y + 3 : y + rowHeight / 2 - 10
 
       const bg = this.add.graphics()
       const drawBackground = () => {
@@ -236,6 +277,10 @@ export class ShopScene extends Phaser.Scene {
       })
       this.itemListContainer.add(priceText)
 
+      if (entry.type === 'equipment' && entry.equipment) {
+        this.itemListContainer.add(this.createGearNote(x + 12, y + 21, entry.equipment))
+      }
+
       // Row hover hit area (added BEFORE button so button is on top)
       const hitArea = this.add.rectangle(x + rowWidth / 2, y + rowHeight / 2, rowWidth, rowHeight)
       hitArea.setInteractive()
@@ -243,7 +288,7 @@ export class ShopScene extends Phaser.Scene {
       this.itemListContainer.add(hitArea)
 
       // Buy/Sell button (added AFTER hitArea so it's on top and receives clicks)
-      const actionLabel = this.mode === 'buy' ? 'Buy' : 'Sell'
+      const actionLabel = this.mode === 'sell' ? 'Sell' : 'Buy'
       const actionBtn = this.add.text(x + actionX, textY, actionLabel, {
         ...TEXT_STYLES.BODY,
         fontSize: '14px',
@@ -254,13 +299,28 @@ export class ShopScene extends Phaser.Scene {
       actionBtn.on('pointerdown', () => {
         // A tap presses the button without pointing at it first.
         select()
-        if (this.mode === 'buy') {
-          this.handleBuy(entry.id, entry.type, entry.price)
-        } else {
+        if (this.mode === 'sell') {
           this.handleSell(entry.id, entry.price)
+        } else {
+          this.handleBuy(entry.id, entry.type, entry.price)
         }
       })
       this.itemListContainer.add(actionBtn)
+    })
+  }
+
+  /** A gear row's second line, which says what the player must know before paying. */
+  private createGearNote(x: number, y: number, gear: Equipment): Phaser.GameObjects.Text {
+    const tooHigh = gear.levelRequirement > getGameState(this).player.level
+    const parts = [
+      SLOT_NAMES[gear.slot],
+      `${tooHigh ? 'Needs ' : ''}Lv ${gear.levelRequirement}`,
+      ...(isStaff(gear) ? [`Magic attacks, first at Lv ${firstMagicAttackLevel()}`] : []),
+    ]
+    return this.add.text(x, y, parts.join(' · '), {
+      ...TEXT_STYLES.BODY,
+      fontSize: '12px',
+      color: tooHigh ? '#ffab91' : '#b0bec5',
     })
   }
 
@@ -272,7 +332,9 @@ export class ShopScene extends Phaser.Scene {
     readonly type: 'item' | 'equipment'
     readonly equipment: Equipment | null
   }> {
-    return this.shop.items
+    const type = this.mode === 'gear' ? 'equipment' : 'item'
+    const list = getShopStock(this.shop, getGameState(this).visitedAreas)
+      .filter((shopItem) => shopItem.type === type)
       .map((shopItem) => {
         const details = getShopItemDetails(shopItem)
         if (!details) return null
@@ -287,6 +349,9 @@ export class ShopScene extends Phaser.Scene {
         }
       })
       .filter((x): x is NonNullable<typeof x> => x !== null)
+    const rank = ({ equipment }: (typeof list)[number]): number =>
+      equipment ? SLOT_ORDER.indexOf(equipment.slot) * 100 + equipment.levelRequirement : 0
+    return list.sort((a, b) => rank(a) - rank(b))
   }
 
   private getShopSellList(): ReadonlyArray<{
@@ -318,117 +383,93 @@ export class ShopScene extends Phaser.Scene {
   }): void {
     this.detailContainer.removeAll(true)
 
-    // Calculate panel height based on content
-    const hasStats = entry.equipment && Object.keys(entry.equipment.statModifiers).length > 0
-    const panelHeight = hasStats ? 320 : 200
-
     const bg = this.add.graphics()
-    bg.fillStyle(COLORS.PANEL_BG, 0.6)
-    bg.fillRoundedRect(0, 0, 380, panelHeight, 10)
     this.detailContainer.add(bg)
 
-    const name = this.add.text(15, 15, entry.name, {
-      ...TEXT_STYLES.BODY,
-      fontSize: '18px',
-      color: '#ffffff',
-    })
-    this.detailContainer.add(name)
-
-    const desc = this.add.text(15, 45, entry.description, {
-      ...TEXT_STYLES.BODY,
-      fontSize: '14px',
-      wordWrap: { width: 350 },
-      color: '#cccccc',
-    })
-    this.detailContainer.add(desc)
-
-    let nextY = 100
-
-    // Show equipment stats if available
-    if (entry.equipment) {
-      const stats = entry.equipment.statModifiers
-
-      // Slot type badge
-      const slotLabel = this.add.text(15, nextY, `Slot: ${entry.equipment.slot.charAt(0).toUpperCase() + entry.equipment.slot.slice(1)}`, {
+    const addText = (
+      x: number,
+      y: number,
+      text: string,
+      fontSize: number,
+      color: string,
+      width = 350,
+    ): Phaser.GameObjects.Text => {
+      const added = this.add.text(x, y, text, {
         ...TEXT_STYLES.BODY,
-        fontSize: '13px',
-        color: '#90caf9',
+        fontSize: `${fontSize}px`,
+        color,
+        wordWrap: { width },
       })
-      this.detailContainer.add(slotLabel)
-      nextY += 22
-
-      // Level requirement
-      if (entry.equipment.levelRequirement > 1) {
-        const levelReq = this.add.text(15, nextY, `Required Level: ${entry.equipment.levelRequirement}`, {
-          ...TEXT_STYLES.BODY,
-          fontSize: '13px',
-          color: '#ffab91',
-        })
-        this.detailContainer.add(levelReq)
-        nextY += 22
-      }
-
-      // Stats header
-      if (Object.keys(stats).length > 0) {
-        nextY += 8
-        const statsHeader = this.add.text(15, nextY, 'Stats:', {
-          ...TEXT_STYLES.BODY,
-          fontSize: '14px',
-          color: '#ffffff',
-        })
-        this.detailContainer.add(statsHeader)
-        nextY += 22
-
-        // Display each stat modifier
-        const statLabels: Record<string, string> = {
-          maxHp: 'HP',
-          maxMp: 'MP',
-          attack: 'Attack',
-          defense: 'Defense',
-          magicAttack: 'Magic Atk',
-          magicDefense: 'Magic Def',
-          speed: 'Speed',
-          luck: 'Luck',
-        }
-
-        Object.entries(stats).forEach(([stat, value]) => {
-          if (value === undefined || value === 0) return
-          const label = statLabels[stat] ?? stat
-          const sign = value > 0 ? '+' : ''
-          const color = value > 0 ? '#66bb6a' : '#ef5350'
-
-          const statText = this.add.text(25, nextY, `${label}: ${sign}${value}`, {
-            ...TEXT_STYLES.BODY,
-            fontSize: '13px',
-            color,
-          })
-          this.detailContainer.add(statText)
-          nextY += 20
-        })
-      }
-
-      // Special effect
-      if (entry.equipment.specialEffect) {
-        nextY += 8
-        const effectText = this.add.text(15, nextY, `Special: ${entry.equipment.specialEffect}`, {
-          ...TEXT_STYLES.BODY,
-          fontSize: '13px',
-          color: '#ce93d8',
-          wordWrap: { width: 350 },
-        })
-        this.detailContainer.add(effectText)
-        nextY += 24
-      }
-
-      nextY += 10
+      this.detailContainer.add(added)
+      return added
     }
 
-    const price = this.add.text(15, Math.max(nextY, 140), `Price: ${entry.price} G`, {
-      ...TEXT_STYLES.BODY,
-      fontSize: '16px',
-      color: '#ffd54f',
+    addText(15, 15, entry.name, 18, '#ffffff')
+    const desc = addText(15, 45, entry.description, 14, '#cccccc')
+    const nextY = entry.equipment
+      ? this.showGearFacts(entry.equipment, desc.y + desc.height + 10, addText)
+      : 140
+    const price = addText(15, nextY, `Price: ${entry.price} G`, 16, '#ffd54f')
+
+    bg.fillStyle(COLORS.PANEL_BG, 0.6)
+    bg.fillRoundedRect(0, 0, 380, Math.max(200, price.y + price.height + 15), 10)
+  }
+
+  /** Writes what a piece of gear is and does, and returns where the next line goes. */
+  private showGearFacts(
+    gear: Equipment,
+    top: number,
+    addText: (
+      x: number,
+      y: number,
+      text: string,
+      fontSize: number,
+      color: string,
+      width?: number,
+    ) => Phaser.GameObjects.Text,
+  ): number {
+    const { level, equipment } = getGameState(this).player
+    const worn = equipment[gear.slot]
+    let y = top
+
+    addText(15, y, `Slot: ${SLOT_NAMES[gear.slot]}`, 13, '#90caf9')
+    addText(190, y, `Level: ${gear.levelRequirement}`, 13, '#90caf9')
+    y += 22
+    if (gear.levelRequirement > level) {
+      const warning = `You are level ${level}. You can wear this at level ${gear.levelRequirement}.`
+      y += addText(15, y, warning, 13, '#ffab91').height + 6
+    }
+
+    // What it adds on the left, and on the right what would change from what the hero wears
+    const versus = worn ? `Next to your ${worn.name}:` : 'Next to wearing nothing:'
+    const headerHeight = Math.max(
+      addText(15, y, 'Adds:', 13, '#ffffff').height,
+      addText(190, y, versus, 13, '#ffffff', 175).height,
+    )
+    y += headerHeight + 4
+
+    const signed = (stat: string, value: number): string =>
+      `${STAT_NAMES[stat] ?? stat}: ${value > 0 ? '+' : ''}${value}`
+    const colorOf = (value: number): string => (value > 0 ? '#66bb6a' : '#ef5350')
+    const adds = Object.entries(gear.statModifiers).filter(([, value]) => value)
+    const changes = Object.entries(compareEquipment(worn, gear))
+    adds.forEach(([stat, value], row) => {
+      addText(25, y + row * 20, signed(stat, value as number), 13, colorOf(value as number))
     })
-    this.detailContainer.add(price)
+    changes.forEach(([stat, value], row) => {
+      addText(200, y + row * 20, signed(stat, value), 13, colorOf(value))
+    })
+    if (changes.length === 0) addText(200, y, 'No change', 13, '#b0bec5')
+    y += Math.max(adds.length, changes.length, 1) * 20 + 8
+
+    if (isStaff(gear)) {
+      const note = `Helps magic attacks. You learn your first one at level ${firstMagicAttackLevel()}.`
+      y += addText(15, y, note, 13, '#ffcc80').height + 6
+    }
+    if (gear.specialEffect) {
+      y += addText(15, y, `Special: ${gear.specialEffect}`, 13, '#ce93d8').height + 6
+    }
+    return y + 4
   }
 
   private handleBuy(itemId: string, type: 'item' | 'equipment', price: number): void {

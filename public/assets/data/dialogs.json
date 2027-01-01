@@ -9,6 +9,7 @@
         "text": "Welcome to my shop! I have all sorts of supplies for adventurers. What can I do for you?",
         "choices": [
           { "text": "Buy items", "nextNodeId": null, "action": "open_shop", "actionData": "buy" },
+          { "text": "Buy gear", "nextNodeId": null, "action": "open_shop", "actionData": "gear" },
           { "text": "Sell items", "nextNodeId": null, "action": "open_shop", "actionData": "sell" },
           { "text": "Any work available?", "nextNodeId": "quest-hub" },
           { "text": "Just looking", "nextNodeId": "browse" }

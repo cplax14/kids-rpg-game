@@ -52,6 +52,13 @@ interface DialogSceneData {
 
 const TYPEWRITER_DELAY = 30
 
+const BOX_WIDTH = 750
+const BOX_HEIGHT = 300  // Much taller for mobile-friendly buttons
+const CHOICE_TOP = 140
+const CHOICE_HEIGHT = 60  // Much taller for easy mobile tapping
+const CHOICE_GAP = 16
+const BOX_PADDING = 24
+
 export class DialogScene extends Phaser.Scene {
   private dialogTree!: DialogTree
   private currentNode!: DialogNode
@@ -60,6 +67,7 @@ export class DialogScene extends Phaser.Scene {
   private npcId: string = ''
   private parentSceneKey: string = SCENE_KEYS.WORLD
   private dialogBox!: Phaser.GameObjects.Container
+  private dialogBackground!: Phaser.GameObjects.Graphics
   private speakerText!: Phaser.GameObjects.Text
   private messageText!: Phaser.GameObjects.Text
   private choiceButtons: Phaser.GameObjects.Container[] = []
@@ -135,21 +143,16 @@ export class DialogScene extends Phaser.Scene {
   }
 
   private createDialogBox(): void {
-    const boxWidth = 750
-    const boxHeight = 300  // Much taller for mobile-friendly buttons
-    const boxX = (GAME_WIDTH - boxWidth) / 2
-    const boxY = (GAME_HEIGHT - boxHeight) / 2  // Center vertically
+    const boxX = (GAME_WIDTH - BOX_WIDTH) / 2
+    const boxY = (GAME_HEIGHT - BOX_HEIGHT) / 2  // Center vertically
 
     this.dialogBox = this.add.container(boxX, boxY)
     this.dialogBox.setDepth(DEPTH.OVERLAY + 1)
 
     // Background
-    const bg = this.add.graphics()
-    bg.fillStyle(COLORS.PANEL_BG, 0.95)
-    bg.fillRoundedRect(0, 0, boxWidth, boxHeight, 14)
-    bg.lineStyle(3, COLORS.PRIMARY)
-    bg.strokeRoundedRect(0, 0, boxWidth, boxHeight, 14)
-    this.dialogBox.add(bg)
+    this.dialogBackground = this.add.graphics()
+    this.drawDialogBackground(BOX_HEIGHT)
+    this.dialogBox.add(this.dialogBackground)
 
     // Speaker name
     this.speakerText = this.add.text(24, 16, '', {
@@ -164,16 +167,25 @@ export class DialogScene extends Phaser.Scene {
     this.messageText = this.add.text(24, 48, '', {
       ...TEXT_STYLES.BODY,
       fontSize: '20px',
-      wordWrap: { width: boxWidth - 48 },
+      wordWrap: { width: BOX_WIDTH - 48 },
       lineSpacing: 6,
     })
     this.dialogBox.add(this.messageText)
+  }
+
+  private drawDialogBackground(height: number): void {
+    this.dialogBackground.clear()
+    this.dialogBackground.fillStyle(COLORS.PANEL_BG, 0.95)
+    this.dialogBackground.fillRoundedRect(0, 0, BOX_WIDTH, height, 14)
+    this.dialogBackground.lineStyle(3, COLORS.PRIMARY)
+    this.dialogBackground.strokeRoundedRect(0, 0, BOX_WIDTH, height, 14)
   }
 
   private showNode(node: DialogNode): void {
     this.currentNode = node
     this.speakerText.setText(node.speaker)
     this.clearChoices()
+    this.drawDialogBackground(BOX_HEIGHT)
 
     // Typewriter effect
     this.fullText = node.text
@@ -374,13 +386,18 @@ export class DialogScene extends Phaser.Scene {
   private showChoices(choices: ReadonlyArray<DialogChoice>): void {
     this.clearChoices()
 
+    // The box grows downward for a third row, so the words already read stay where they are
+    const rows = Math.ceil(choices.length / 2)
+    const choicesBottom = CHOICE_TOP + rows * (CHOICE_HEIGHT + CHOICE_GAP) - CHOICE_GAP
+    this.drawDialogBackground(Math.max(BOX_HEIGHT, choicesBottom + BOX_PADDING))
+
     choices.forEach((choice, index) => {
       const btnWidth = 345
-      const btnHeight = 60  // Much taller for easy mobile tapping
+      const btnHeight = CHOICE_HEIGHT
       const col = index % 2
       const row = Math.floor(index / 2)
       const btnX = 24 + col * (btnWidth + 16)
-      const btnY = 140 + row * (btnHeight + 16)  // More vertical spacing
+      const btnY = CHOICE_TOP + row * (btnHeight + CHOICE_GAP)  // More vertical spacing
 
       const container = this.add.container(btnX, btnY)
 
