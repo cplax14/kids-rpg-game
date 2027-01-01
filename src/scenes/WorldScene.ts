@@ -2748,6 +2748,11 @@ export class WorldScene extends Phaser.Scene {
     this.cameras.main.setZoom(1.5)
   }
 
+  /** Puts the hero in the middle at once. The camera would otherwise slide there. */
+  centerCameraOnHero(): void {
+    if (this.player) this.cameras.main.centerOn(this.player.sprite.x, this.player.sprite.y)
+  }
+
   private setupInput(): void {
     this.inputSystem = new InputSystem(this)
   }

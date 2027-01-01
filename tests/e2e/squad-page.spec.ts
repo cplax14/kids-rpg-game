@@ -6,6 +6,9 @@ import {
   filledWidth,
   longestNamedMonster,
   menuBoxes,
+  oldSize,
+  oldX,
+  onOldPage,
   openMenuWith,
   outside,
   overlaps,
@@ -18,8 +21,8 @@ import {
 // are empty, after a bug where each had a speck of color at its left end.
 
 /** The first squad slot, up to where its element dot starts. */
-const SLOT_NAME_AREA: Area = { left: 70, right: 249, top: 205, bottom: 275 }
-const PICTURE_BOX: Area = { left: 680, right: 850, top: 175, bottom: 555 }
+const SLOT_NAME_AREA = onOldPage({ left: 70, right: 249, top: 205, bottom: 275 })
+const PICTURE_BOX = onOldPage({ left: 680, right: 850, top: 175, bottom: 555 })
 
 test('lists all six attacks of a monster clear of the buttons', async ({ page }) => {
   const { name, attacks } = await openMenuWith(page, 'chimeradrake', 20)
@@ -65,7 +68,7 @@ test('draws the Squad heading so it stands out from the panel', async ({ page })
   await openMenuWith(page, 'toughchunkice', 5)
   await clickText(page, 'Squad')
   const headings = async () =>
-    (await menuBoxes(page)).filter(({ text, top }) => text === 'Squad' && top > 170)
+    (await menuBoxes(page)).filter(({ text, left }) => text === 'Squad' && left > oldX(45))
   await expect.poll(async () => (await headings()).length).toBe(1)
   // The heading exists before the frame that draws it, so a picture taken now could miss it.
   await page.evaluate(
@@ -115,10 +118,10 @@ test('the health, XP and bond bars of a monster with none of them are empty', as
   /** The filled width of a bar, by how far it is from the top left of the words beside it. */
   const filled = async (words: Area, across: number, down: number, width: number, height: number) =>
     filledWidth(await readFrame(page), {
-      left: Math.round(words.left) + across,
-      top: Math.round(words.top) + down,
-      width,
-      height,
+      left: Math.round(words.left + oldSize(across)),
+      top: Math.round(words.top + oldSize(down)),
+      width: Math.round(oldSize(width)),
+      height: Math.round(oldSize(height)),
     })
 
   await expect.poll(async () => (await shown('Lv. 5')).length).toBe(2)
@@ -140,5 +143,8 @@ test('the health, XP and bond bars of a monster with none of them are empty', as
   }
   expect(await widthsOf('None', '0%')).toEqual({ health: 0, xp: 0, bond: 0 })
   // Half of each bar, so the widths above do read the bars.
-  expect(await widthsOf('Half', '50%')).toEqual({ health: 70, xp: 90, bond: 75 })
+  const halfFull = await widthsOf('Half', '50%')
+  for (const [bar, length] of [['health', 140], ['xp', 180], ['bond', 150]] as const) {
+    expect(Math.abs(halfFull[bar] - oldSize(length / 2)), bar).toBeLessThan(3)
+  }
 })

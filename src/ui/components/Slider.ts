@@ -1,5 +1,7 @@
 import Phaser from 'phaser'
 import { COLORS, TEXT_STYLES, DEPTH } from '../../config'
+import { ARROW_DATA, NO_ENTER_DATA } from '../menus/MenuKeys'
+import type { Direction } from '../menus/nearestInDirection'
 
 export interface SliderOptions {
   readonly x: number
@@ -101,9 +103,22 @@ export class Slider {
 
   private setupInput(): void {
     const follow = (pointer: Phaser.Input.Pointer): void => {
-      this.setValue(this.xToValue(pointer.x - this.container.x))
+      // The menu shows its older pages scaled, so the track's place is not the container's own
+      const { x } = this.container.getWorldTransformMatrix().applyInverse(pointer.x, pointer.y)
+      this.setValue(this.xToValue(x))
       this.onValueChange?.(this.value)
     }
+    // Left and right move it a tenth, as one whole press and release
+    const step = (direction: Direction): boolean => {
+      if (direction !== 'left' && direction !== 'right') return false
+      const tenth = (this.max - this.min) / 10
+      this.setValue(this.value + (direction === 'left' ? -tenth : tenth))
+      this.onValueChange?.(this.value)
+      this.onRelease?.()
+      return true
+    }
+    this.pressArea.setData(ARROW_DATA, step).setData(NO_ENTER_DATA, true)
+
     this.pressArea.on('pointerdown', follow)
     this.pressArea.on('drag', follow)
     this.pressArea.on('dragend', (pointer: Phaser.Input.Pointer) => {

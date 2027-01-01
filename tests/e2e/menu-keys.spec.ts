@@ -1,0 +1,193 @@
+import { test, expect, type Page } from '@playwright/test'
+import { clickText, waitForScene } from './game-helpers'
+import {
+  COMPUTER,
+  TABS,
+  UPRIGHT,
+  allItemIds,
+  hitButtons,
+  nextStep,
+  openMenuFromMap,
+  readBag,
+  readButtons,
+  type Button,
+} from './menu-helpers'
+
+/**
+ * Intent: a player can work the whole menu from the keyboard: arrow keys move a white ring to the
+ * nearest button on every page, Enter presses it, Escape goes back a step and then closes, M closes.
+ * Source: the request for the menu's new frame, in those words, with "every button is reached by
+ * arrow keys alone".
+ */
+
+async function arrow(page: Page, key: string): Promise<void> {
+  await page.keyboard.press(key)
+  await nextStep(page)
+}
+
+/** The name `walk` gives a button: where it stands, as `place` has it, or the words on it. */
+type NameBy = 'place' | 'words'
+
+const place = ({ label, left, top }: Button): string => `${label} ${Math.round(left)},${Math.round(top)}`
+
+/**
+ * Presses every arrow from every button the ring gets to, and returns what those buttons are. It runs
+ * in the page and steps the game without drawing it: the hundreds of presses of a full bag take minutes
+ * when each is sent by itself or waits for a drawn frame.
+ */
+const walk = (page: Page, by: NameBy): Promise<string[]> =>
+  page.evaluate((by) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game } = window as any
+    const { keys } = game.scene.getScene('MenuScene')
+    const ARROWS = [
+      ['ArrowLeft', 37],
+      ['ArrowRight', 39],
+      ['ArrowUp', 38],
+      ['ArrowDown', 40],
+    ] as const
+    game.loop.sleep()
+    let time = game.loop.time
+    const step = () => game.headlessStep((time += 16), 16)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const words = (object: any): string[] =>
+      object.list ? object.list.flatMap(words) : object.type === 'Text' ? [object.text] : []
+    const name = (): string => {
+      const object = keys.focus
+      // Named as `readButtons` names them
+      const own = object.parentContainer?.list.filter((o: { input?: unknown }) => o.input).length === 1
+      const label = object.type === 'Text' ? object.text : own ? words(object.parentContainer).join(' ') : ''
+      const { x, y } = object.getBounds()
+      return by === 'words' ? label.replace('\n', ' ') : `${label} ${Math.round(x)},${Math.round(y)}`
+    }
+    const press = (index: number): string => {
+      const [key, keyCode] = ARROWS[index]
+      for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { key, keyCode }))
+      step()
+      return name()
+    }
+
+    const moves = new Map<string, Map<number, string>>()
+    const untried = (at: string) => ARROWS.findIndex((_, i) => !moves.get(at)?.has(i))
+    let here = press(3)
+    for (let presses = 0; presses < 2000; presses++) {
+      if (!moves.has(here)) moves.set(here, new Map())
+      let key = untried(here)
+      if (key < 0) {
+        // The first press of a shortest known way to a button with an arrow not yet tried
+        const ways: [string, number][] = [[here, -1]]
+        const seen = new Set([here])
+        for (const [at, first] of ways) {
+          if (first >= 0 && untried(at) >= 0) {
+            key = first
+            break
+          }
+          for (const [k, to] of moves.get(at) ?? []) {
+            if (seen.has(to)) continue
+            seen.add(to)
+            ways.push([to, first >= 0 ? first : k])
+          }
+        }
+        if (key < 0) break
+      }
+      const next = press(key)
+      moves.get(here)!.set(key, next)
+      here = next
+    }
+    game.loop.wake()
+    return [...moves.keys()]
+  }, by)
+
+for (const [name, device] of [
+  ['on a wide screen', COMPUTER],
+  ['on an upright screen', UPRIGHT],
+] as const) {
+  test.describe(name, () => {
+    test.use(device)
+
+    test('arrow keys alone reach every button of every page', async ({ page }) => {
+      await openMenuFromMap(page, { items: [['potion-small', 2], ['soft-fur', 1]] })
+      for (const tab of TABS) {
+        await clickText(page, tab)
+        await nextStep(page)
+        const buttons = (await hitButtons(page)).map(place)
+        expect(buttons.length, tab).toBeGreaterThan(TABS.length)
+        const reached = await walk(page, 'place')
+        expect(buttons.filter((button) => !reached.includes(button)), `not reached on ${tab}`).toEqual([])
+      }
+    })
+
+    test('arrow keys alone reach all thirty kinds of a full bag', async ({ page }) => {
+      await openMenuFromMap(page, { items: [] })
+      const kinds = (await allItemIds(page)).slice(0, 30)
+      await page.keyboard.press('m')
+      await waitForScene(page, 'WorldScene')
+      await openMenuFromMap(page, { items: kinds.map(({ itemId }) => [itemId, 1]) })
+      // By words alone, since a box moves up as the rows scroll
+      const reached = await walk(page, 'words')
+      expect(kinds.map((kind) => kind.name).filter((kind) => !reached.includes(kind))).toEqual([])
+    })
+  })
+}
+
+test('Enter presses, Escape goes back a step and then closes, and M opens and closes', async ({ page }) => {
+  await openMenuFromMap(page, { items: [['potion-small', 2]], hp: 10 })
+  // The ring starts on the picked item
+  await arrow(page, 'ArrowDown')
+  expect((await readButtons(page)).focus!.label).toContain('Small Potion')
+
+  const goTo = async (label: string) => {
+    for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowDown']) {
+      if ((await readButtons(page)).focus!.label === label) return
+      await arrow(page, key)
+    }
+    expect((await readButtons(page)).focus!.label).toBe(label)
+  }
+
+  await goTo('Use')
+  await arrow(page, 'Enter')
+  expect(await readBag(page)).toEqual({ items: [['potion-small', 1]], hp: 40 })
+
+  await goTo('Drop one')
+  await arrow(page, 'Enter')
+  expect((await readButtons(page)).focus!.label).toBe('Keep it')
+  await arrow(page, 'Escape')
+  expect((await readButtons(page)).focus!.label).toBe('Drop one')
+  expect((await readBag(page)).items).toEqual([['potion-small', 1]])
+
+  await arrow(page, 'Enter')
+  await arrow(page, 'ArrowRight')
+  await arrow(page, 'Enter')
+  expect((await readBag(page)).items).toEqual([])
+
+  await page.keyboard.press('Escape')
+  await waitForScene(page, 'WorldScene')
+  await page.keyboard.press('m')
+  await waitForScene(page, 'MenuScene')
+  await nextStep(page)
+  expect(await page.evaluate(() => (window as unknown as { game: Phaser.Game }).game.scene.isActive('MenuScene'))).toBe(true)
+  await page.keyboard.press('m')
+  await waitForScene(page, 'WorldScene')
+})
+
+test('Escape answers no to the Save page question, and only then closes the menu', async ({ page }) => {
+  await openMenuFromMap(page, { items: [] })
+  await clickText(page, 'Save')
+  const slots = () =>
+    page.evaluate(() => Object.keys(localStorage).filter((key) => /save/i.test(key)).map((key) => localStorage.getItem(key)))
+  await clickText(page, 'Slot 2')
+  await nextStep(page)
+  const saved = await slots()
+  // A second press on the slot within half a second counts as a double click and asks nothing
+  await page.waitForTimeout(600)
+  await clickText(page, 'Slot 2')
+  await nextStep(page)
+  const labels = async () => (await readButtons(page)).buttons.map(({ label }) => label)
+  // The question covers the tabs and Close, so no key or press gets past it
+  expect(await labels()).toHaveLength(2)
+  await arrow(page, 'Escape')
+  expect(await labels()).toContain('Close')
+  expect(await slots()).toEqual(saved)
+  await page.keyboard.press('Escape')
+  await waitForScene(page, 'WorldScene')
+})

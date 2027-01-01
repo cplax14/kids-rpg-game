@@ -30,13 +30,14 @@ test.use({
 // The first frames can be slow on a busy computer, so these waits end only with the test's own limit
 const eventually = expect.configure({ timeout: 0 })
 
-/** Where a place in the game's own 1280 by 720 units is on the page. */
+/** Where a place in the game's own units is on the page. The menu turns them to suit the screen. */
 async function onPage(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
-  const { left, top, width } = await page.evaluate(() => {
+  const { left, top, scale } = await page.evaluate(() => {
     const { left, top, width } = document.querySelector('canvas')!.getBoundingClientRect()
-    return { left, top, width }
+    const { game } = window as unknown as { game: Phaser.Game }
+    return { left, top, scale: width / game.scale.gameSize.width }
   })
-  return { x: left + (x * width) / 1280, y: top + (y * width) / 1280 }
+  return { x: left + x * scale, y: top + y * scale }
 }
 
 async function tap(page: Page, place: { x: number; y: number }): Promise<void> {
@@ -86,8 +87,13 @@ test('every button of a fight answers a tap', async ({ page }) => {
     await eventually.poll(() => readFight(page), `the turn after ${command}`).not.toBe(turn)
     await waitForPlayerTurn(page)
   }
-  await tapText(page, 'BattleScene', 'Flee')
-  await eventually.poll(() => readFight(page)).toBe('fled')
+  // Escaping is a roll that can fail, so Flee is tapped until it works
+  while ((await readFight(page)) !== 'fled') {
+    const turn = await readFight(page)
+    await tapText(page, 'BattleScene', 'Flee')
+    await eventually.poll(() => readFight(page), 'the turn after Flee').not.toBe(turn)
+    if ((await readFight(page)) !== 'fled') await waitForPlayerTurn(page)
+  }
 })
 
 test('the tag over a fighter whose turn it is reaches past its words', async ({ page }) => {

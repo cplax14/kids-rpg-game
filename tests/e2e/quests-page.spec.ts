@@ -7,6 +7,8 @@ import {
   expectReadableTabs,
   filledWidth,
   menuBoxes,
+  oldSize,
+  oldX,
   openQuestsPage,
   questData,
   readFrame,
@@ -35,7 +37,7 @@ const READY = {
 const FINISHED = 'fire-and-water'
 
 /** Where a row is drawn from and to, in the game's own 1280 by 720 units. */
-const ROW = { left: 70, right: 610 }
+const ROW = { left: oldX(70), right: oldX(610) }
 
 const quest = (id: string) => questData().find(({ questId }) => questId === id)!
 
@@ -119,12 +121,12 @@ test('the bar of a quest at 0 percent is empty', async ({ page }) => {
   const filled = (id: string): number => {
     const name = boxes.find(({ text }) => text === quest(id).name)!
     const left = Math.round(name.left)
-    const top = Math.round(name.top) + 35
-    return filledWidth(colorAt, { left, top, width: 380, height: 6 })
+    const top = Math.round(name.top + oldSize(35))
+    return filledWidth(colorAt, { left, top, width: Math.round(oldSize(380)), height: Math.round(oldSize(6)) })
   }
   expect(filled(NOT_STARTED.questId)).toBe(0)
   // Two fifths of 380, so the width above does read the bar.
-  expect(Math.abs(filled(TWO_OF_FIVE.questId) - 152)).toBeLessThan(3)
+  expect(Math.abs(filled(TWO_OF_FIVE.questId) - oldSize(152))).toBeLessThan(3)
 })
 
 test('the words on both tabs are easy to read, whichever is lit', async ({ page }) => {

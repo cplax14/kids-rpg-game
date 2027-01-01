@@ -54,6 +54,8 @@ interface Answer {
 const PANEL_WIDTH = 600
 const PANEL_HEIGHT = 420
 const SLOT_HEIGHT = 90
+// Past every edge of the screen, also where the menu shows this page scaled down
+const EVERYWHERE = 4000
 
 // A question closes on the first click of a double click, and the second lands on whatever lay under its
 // button. An empty slot there would save, so the box sits low enough that both buttons clear every slot.
@@ -539,15 +541,15 @@ export class SaveLoadPanel {
     // Dim background
     const dimBg = this.scene.add.graphics()
     dimBg.fillStyle(0x000000, 0.6)
-    dimBg.fillRect(-QUESTION_X, -QUESTION_Y, PANEL_WIDTH, PANEL_HEIGHT)
+    dimBg.fillRect(-EVERYWHERE, -EVERYWHERE, 2 * EVERYWHERE, 2 * EVERYWHERE)
     this.confirmDialog.add(dimBg)
 
     // Without it, a press on the box or the dimmed page reaches the slot there, and an empty one saves
     const pressBlocker = this.scene.add.rectangle(
-      -QUESTION_X,
-      -QUESTION_Y,
-      PANEL_WIDTH,
-      PANEL_HEIGHT,
+      -EVERYWHERE,
+      -EVERYWHERE,
+      2 * EVERYWHERE,
+      2 * EVERYWHERE,
     )
     this.confirmDialog.add(pressBlocker.setOrigin(0).setInteractive())
 
@@ -577,8 +579,7 @@ export class SaveLoadPanel {
     const pick = ({ onPick }: Answer): void => {
       if (comesByItself && this.isSecondPress()) return
 
-      this.confirmDialog?.destroy()
-      this.confirmDialog = null
+      this.closeQuestion()
       onPick?.()
       this.askNext()
     }
@@ -586,6 +587,11 @@ export class SaveLoadPanel {
       this.createDialogButton(50, 75, left.label, COLORS.DANGER, () => pick(left)),
       this.createDialogButton(170, 75, right.label, COLORS.SUCCESS, () => pick(right)),
     ])
+  }
+
+  private closeQuestion(): void {
+    this.confirmDialog?.destroy()
+    this.confirmDialog = null
   }
 
   private createDialogButton(
@@ -708,6 +714,22 @@ export class SaveLoadPanel {
       this.onCancel?.()
     })
     this.container.add(hitArea)
+  }
+
+  /** Closes an open question without changing a save. False when none is open. */
+  back(): boolean {
+    if (this.conflictPanel) {
+      // A key is never the second click of a double click
+      this.lastPressTime = -Infinity
+      this.conflictPanel.cancel()
+    } else if (this.confirmDialog) {
+      // Picks neither answer: one of them can write the cloud's save over the game being played
+      this.closeQuestion()
+      this.askNext()
+    } else {
+      return false
+    }
+    return true
   }
 
   destroy(): void {

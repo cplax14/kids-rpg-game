@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { Page, Route, expect } from '@playwright/test'
 import sharp from 'sharp'
+import { menuLayout } from '../../src/ui/menus/menuLayout'
 import type { CloudSaveRow } from '../../src/models/auth-types'
 import type { QuestDefinition, QuestProgress, SaveGame } from '../../src/models/types'
 
@@ -480,7 +481,8 @@ async function clickDrawnCanvas(page: Page, x: number, y: number): Promise<void>
         const { game } = window as unknown as { game: Phaser.Game }
         game.events.once('poststep', () => {
           const { left, top, width } = game.canvas.getBoundingClientRect()
-          resolve({ left, top, scale: width / 1280 })
+          // The menu is 720 wide on a screen held upright, and 1280 otherwise
+          resolve({ left, top, scale: width / game.scale.gameSize.width })
         })
       }),
   )
@@ -734,6 +736,20 @@ export async function sceneBoxes(page: Page, scene: string): Promise<Box[]> {
       })
   }, scene)
 }
+
+// The menu's older pages keep their places on the old 1280 by 720 menu, shown scaled inside its frame
+const { oldPage } = menuLayout(false)
+
+/** A length on one of those pages, as it is shown on a wide screen. */
+export const oldSize = (length: number): number => length * oldPage.scale
+export const oldX = (x: number): number => oldPage.x + oldSize(x)
+export const oldY = (y: number): number => oldPage.y + oldSize(y)
+export const onOldPage = ({ left, right, top, bottom }: Area): Area => ({
+  left: oldX(left),
+  right: oldX(right),
+  top: oldY(top),
+  bottom: oldY(bottom),
+})
 
 export const menuBoxes = (page: Page): Promise<Box[]> => sceneBoxes(page, 'MenuScene')
 

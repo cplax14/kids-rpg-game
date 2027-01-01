@@ -78,7 +78,7 @@ export class AchievementPanel {
       const isSelected = cat === this.selectedCategory
 
       const bg = this.scene.add.graphics()
-      bg.fillStyle(isSelected ? COLORS.PRIMARY : COLORS.PANEL_BG, isSelected ? 0.8 : 0.5)
+      bg.fillStyle(isSelected ? COLORS.PRIMARY : COLORS.PANEL_BG, isSelected ? 1 : 0.5)
       bg.fillRoundedRect(x, 0, tabWidth, tabHeight, 6)
       if (isSelected) {
         bg.lineStyle(1, COLORS.PRIMARY)

@@ -497,6 +497,27 @@ test("asks before a save replaces another computer's, and keeps both on Cancel",
   expect(cloud.get(0)).toBe(other)
 })
 
+test('takes Escape as Cancel on the Save Conflict box', async ({ page }) => {
+  const { cloud } = await signInToCloud(page)
+  await openMenuWithSaves(page, ['Ada', null, null])
+  const other = rowOf(0, saveNamed('Robin', new Date().toISOString()))
+  await press(page, 'Save')
+  await expectMarks(page, ['Synced', null, null])
+  cloud.set(0, other)
+  // A quick Confirm, as a child gives it. The box then counts presses from the one on the slot
+  const time = await wellAfter(page)
+  await pressAtTime(page, await find(page, 'Ada - Lv.1'), time)
+  await expectShown(page, 'Overwrite the save in slot 1?')
+  await pressAtTime(page, await find(page, 'Confirm'), time + 100)
+  await expectShown(page, 'Save Conflict')
+  const [here] = await storedSaves(page)
+
+  await page.keyboard.press('Escape')
+  await eventually.poll(() => shownTexts(page)).not.toContain('Save Conflict')
+  await waitForScene(page, 'MenuScene')
+  expect([await storedSaves(page), cloud.get(0)]).toEqual([[here, null, null], other])
+})
+
 /** Loads Ada from the signed-in player's slot 1, plays, and opens the menu. */
 async function playAda(page: Page): Promise<void> {
   await openLoadPage(page, [JSON.stringify(saveNamed('Ada'))])
@@ -630,6 +651,30 @@ test("goes on from the cloud's save when it is kept for the slot being played", 
   expect(cloud.get(0)!.player_name, 'the next save on the map').toBe('Robin')
 })
 
+test('takes Escape on "Delete it too?" as no answer, and the game goes on', async ({ page }) => {
+  const { cloud } = await signInToCloud(page)
+  await playAda(page)
+  await press(page, 'Save')
+  const other = await landInCloud(page, cloud, 0, 'Robin')
+  const confirm = await askToDelete(page, 1)
+  await pressAtTime(page, confirm, await wellAfter(page))
+  await expectCloudQuestion(page, 1, 'Robin')
+
+  await page.keyboard.press('Escape')
+  await eventually.poll(() => cloudQuestion(page)).toBeUndefined()
+  // Had Keep it been picked, the slot would hold Robin's save and no question would come back
+  await press(page, 'Inventory')
+  await press(page, 'Save')
+  await expectCloudQuestion(page, 1, 'Robin', 'Play it instead of this game')
+  expect([await storedSaves(page), cloud.get(0)]).toEqual([[null, null, null], other])
+  const playing = await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game, __TEST_EXPORTS__ } = window as any
+    return __TEST_EXPORTS__.GameStateManager.getGameState(game).player.name
+  })
+  expect(playing).toBe('Ada')
+})
+
 test("keeps an open question when the cloud answers about another slot's delete", async ({
   page,
 }) => {
@@ -695,6 +740,15 @@ test("keeps another computer's save in the cloud when the game goes on in its sl
   await eventually.poll(() => marks(page)).not.toContain('Syncing...')
   expect(cloud.get(0)).toBe(other)
   expect(await marks(page)).toEqual(['Not synced', null, null])
+})
+
+test("takes Escape as Not now on the cloud's question", async ({ page }) => {
+  const { cloud, other } = await arriveInPlayedSlot(page)
+  const saves = await storedSaves(page)
+  await page.keyboard.press('Escape')
+  await eventually.poll(() => cloudQuestion(page)).toBeUndefined()
+  await waitForScene(page, 'MenuScene')
+  expect([await storedSaves(page), cloud.get(0)]).toEqual([saves, other])
 })
 
 test("goes on from another computer's save when the player plays it instead", async ({ page }) => {

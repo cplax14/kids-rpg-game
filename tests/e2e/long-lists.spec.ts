@@ -152,6 +152,22 @@ test('the Equipment page shows and equips every weapon, however many there are',
   }
 })
 
+/** Scrolls the Inventory page's boxes until the item's is on show, and clicks it. */
+async function pickItem(page: Page, name: string): Promise<void> {
+  // A long name is on two lines in its box, and the picked item's name shows beside the boxes too
+  const box = async () =>
+    (await shownTexts(page, 'MenuScene'))
+      .filter(({ text }) => text.replace('\n', ' ') === name)
+      .sort((a, b) => a.left - b.left)
+      .find(({ left }) => left < 900)
+  for (const arrow of ['▲', '▼']) {
+    for (let presses = 0; presses < 4 && !(await box()); presses++) {
+      await clickText(page, arrow)
+    }
+  }
+  await clickMiddle(page, (await box())!)
+}
+
 // In halves that run side by side, since every item together takes most of the time limit on a busy
 // computer.
 for (const half of ['first', 'second']) {
@@ -160,39 +176,36 @@ for (const half of ['first', 'second']) {
   }) => {
     const { items, maxKinds } = await openWithFullBag(page, 'MenuScene')
     expect(items).toHaveLength(maxKinds)
-    const fullPage = await shownTexts(page, 'MenuScene')
-    expectAllReadable(fullPage)
-    const boxes = items.map(({ item }) => {
-      // A long name is on two lines in its box.
-      const box = fullPage.find(({ text }) => text.replace('\n', ' ') === item.name)
-      if (!box) throw new Error(`The page does not show ${item.name}`)
-      return box
-    })
-    const boxesEnd = Math.max(...boxes.map(({ right }) => right))
+    expectAllReadable(await shownTexts(page, 'MenuScene'))
 
     const left = items.map(({ item, quantity }) => ({ name: item.name, quantity }))
     const middle = Math.ceil(items.length / 2)
     const mine = [...items.entries()].filter(([index]) => index < middle === (half === 'first'))
-    // From the last kind back, so that a kind that runs out moves none of the boxes still to click.
-    for (const [index, { item }] of mine.reverse()) {
-      await clickMiddle(page, boxes[index])
-      let details: Box[] = []
+    for (const [index, { item }] of mine) {
+      await pickItem(page, item.name)
+      let texts: Box[] = []
       await expect
         .poll(async () => {
-          details = (await shownTexts(page, 'MenuScene')).filter((text) => text.left > boxesEnd)
-          return details.map(({ text }) => text)
+          texts = await shownTexts(page, 'MenuScene')
+          return texts.map(({ text }) => text)
         }, `the details beside the boxes after a click on ${item.name}`)
-        .toContain(item.name)
-      expectAllReadable(details)
+        .toContain(item.description)
+      expectAllReadable(texts)
 
       const presses = [
-        ...(item.useEffect?.type.startsWith('heal') ? ['Use Item'] : []),
-        ...(item.sellPrice > 0 ? ['Drop'] : []),
+        ...(item.useEffect?.type.startsWith('heal') ? ['Use'] : []),
+        ...(item.sellPrice > 0 ? ['Drop one'] : []),
       ]
-      // An item that has nothing to restore is refused.
-      if (presses.includes('Use Item')) await tireHero(page)
+      // An item that has nothing to restore has no Use button
+      if (presses.includes('Use')) {
+        await tireHero(page)
+        // The page looks at the hero again when it is drawn
+        await clickText(page, 'All')
+        await pickItem(page, item.name)
+      }
       for (const press of presses) {
-        await clickMiddle(page, details.find(({ text }) => text === press)!)
+        await clickText(page, press)
+        if (press === 'Drop one') await clickText(page, 'Drop it')
         left[index].quantity -= 1
         await expect
           .poll(

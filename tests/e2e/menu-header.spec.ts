@@ -1,37 +1,75 @@
 import { test, expect } from '@playwright/test'
-import { clickMiddle, edgesOf, offMiddle, openMenuWith, readFrame } from './game-helpers'
+import { clickMiddle, menuBoxes, openMenuWith, outside, overlaps } from './game-helpers'
+import { menuLayout } from '../../src/ui/menus/menuLayout'
 
 /**
- * Intent: the box at the top of the menu ends inside the menu, the word Close sits in the middle of
- * its red button, and a press anywhere on the red closes the menu.
+ * Intent: the box at the top of the menu holds who the player is, the word Close sits in the middle of
+ * its button, and a press anywhere on the button closes the menu.
  * Source: a bug where the box ran 15 pixels past the menu's right edge, and Close sat near the top
  * of its button and was the only part of it that took a press.
  */
 
-test("keeps the menu's top box inside the menu, and closes from the red beside the word Close", async ({
+test('keeps the words of the top box inside it, and closes from beside the word Close', async ({
   page,
 }) => {
   await openMenuWith(page, 'toughchunkice', 5)
-  const colorAt = await readFrame(page)
+  const { header } = menuLayout(false)
+  const box = { left: header.x, right: header.x + header.width, top: header.y, bottom: header.y + header.height }
+  const boxes = await menuBoxes(page)
+  const words = ['Hero', 'Level 1', 'HP', 'MP', 'To level 2', 'Close'].map(
+    (word) => boxes.find(({ text }) => text === word)!,
+  )
+  expect(words.filter((word) => outside(word, box))).toEqual([])
 
-  // Only the top box crosses the first row here, and nothing but the menu's sheet and its frame, at
-  // 1240, crosses the second.
-  const columns = Array.from({ length: 280 }, (_, i) => 1000 + i)
-  const boxEnd = Math.max(...columns.filter((x) => `${colorAt(x, 100)}` !== `${colorAt(x, 600)}`))
-  expect(boxEnd, "the last column of the top box is inside the menu's frame").toBeLessThan(1239)
-
-  // Everything else in this corner is blue.
-  const corner = { left: 1000, right: 1280, top: 0, bottom: 125 }
-  const button = edgesOf(colorAt, corner, ([red, , blue]) => red > blue + 10)
-  const word = edgesOf(colorAt, button, ([red]) => red > 160)
-  const off = offMiddle(word, button)
-  expect(Math.abs(off.across), `Close is ${off.across} off the middle`).toBeLessThan(2)
-  expect(Math.abs(off.down), `Close is ${off.down} off the middle`).toBeLessThan(2)
+  const close = words[words.length - 1]
+  const button = boxes.find((b) => b.text === 'click area' && !outside(close, b) && !outside(b, box))!
+  expect(Math.abs(close.left - button.left - (button.right - close.right))).toBeLessThan(2)
+  expect(Math.abs(close.top - button.top - (button.bottom - close.bottom))).toBeLessThan(2)
 
   await clickMiddle(page, { ...button, right: button.left + 10, top: button.bottom - 10 })
   const isMenuOpen = () =>
     page.evaluate(() =>
       (window as unknown as { game: Phaser.Game }).game.scene.isActive('MenuScene'),
     )
-  await expect.poll(isMenuOpen, 'a press on the red beside the word closes the menu').toBe(false)
+  await expect.poll(isMenuOpen, 'a press beside the word closes the menu').toBe(false)
 })
+
+// Source: a level 25 hero, the top level, was told "To level 26".
+test('tells a hero at the top level that there is none above', async ({ page }) => {
+  await openMenuWith(page, 'toughchunkice', 5)
+  await page.evaluate(() => {
+    const { game, __TEST_EXPORTS__ } = window as any // eslint-disable-line @typescript-eslint/no-explicit-any
+    const { GameStateManager } = __TEST_EXPORTS__
+    const state = GameStateManager.getGameState(game)
+    const player = { ...state.player, level: 25, experience: 0, experienceToNextLevel: 0 }
+    GameStateManager.setGameState(game, { ...state, player })
+    game.scene.getScene('MenuScene').scene.restart()
+  })
+  const words = async () => (await menuBoxes(page)).map(({ text }) => text)
+  await expect.poll(words).toContain('Top level')
+  expect(await words()).not.toContain('To level 26')
+})
+
+// Source: a long hero name, as an imported save can bring, ran over the word HP beside it.
+for (const [screen, size] of [
+  ['wide', { width: 1280, height: 720 }],
+  ['upright', { width: 390, height: 844 }],
+] as const) {
+  test(`cuts a long hero name short of the words beside it, on a ${screen} screen`, async ({ page }) => {
+    await page.setViewportSize(size)
+    await openMenuWith(page, 'toughchunkice', 5)
+    await page.evaluate(() => {
+      const { game, __TEST_EXPORTS__ } = window as any // eslint-disable-line @typescript-eslint/no-explicit-any
+      const { GameStateManager } = __TEST_EXPORTS__
+      const state = GameStateManager.getGameState(game)
+      const player = { ...state.player, name: 'Bartholomew-Maximilian' }
+      GameStateManager.setGameState(game, { ...state, player })
+      game.scene.getScene('MenuScene').scene.restart()
+    })
+    const name = async () => (await menuBoxes(page)).find(({ text }) => text.startsWith('Bar'))
+    await expect.poll(async () => (await name())?.text).toMatch(/…$/)
+    const box = (await name())!
+    const others = (await menuBoxes(page)).filter(({ text }) => ['HP', 'MP', 'To level 2'].includes(text))
+    expect(others.filter((other) => overlaps(box, other))).toEqual([])
+  })
+}

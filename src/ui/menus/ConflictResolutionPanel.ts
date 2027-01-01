@@ -36,15 +36,20 @@ export class ConflictResolutionPanel {
     this.createContent()
   }
 
+  /** Leaves both saves as they are, as its Cancel does. */
+  cancel(): void {
+    this.onResolve('cancel')
+  }
+
   private createBackground(): void {
     // Dim overlay
     const overlay = this.scene.add.graphics()
     overlay.fillStyle(0x000000, 0.8)
-    overlay.fillRect(-1000, -1000, 3000, 3000)
+    overlay.fillRect(-3000, -3000, 7000, 7000)
     this.container.add(overlay)
 
     // Without it, a press beside the buttons reaches the page there, and one on a save loads it
-    const pressBlocker = this.scene.add.rectangle(-1000, -1000, 3000, 3000)
+    const pressBlocker = this.scene.add.rectangle(-3000, -3000, 7000, 7000)
     this.container.add(pressBlocker.setOrigin(0).setInteractive())
 
     // Panel background

@@ -4,6 +4,7 @@ import {
   expectReadableTabs,
   filledWidth,
   menuBoxes,
+  oldSize,
   openMenuWith,
   readFrame,
   startNewGame,
@@ -60,14 +61,14 @@ test('the bar of a badge at 0 percent is empty', async ({ page }) => {
     const heading = (await menuBoxes(page)).find(({ text }) => text === 'Progress')!
     return filledWidth(await readFrame(page), {
       left: Math.round(heading.left),
-      top: Math.round(heading.top) + 50,
-      width: 350,
-      height: 12,
+      top: Math.round(heading.top + oldSize(50)),
+      width: Math.round(oldSize(350)),
+      height: Math.round(oldSize(12)),
     })
   }
   expect(await filledFor(NOT_STARTED.short, '0%')).toBe(0)
   // Two fifths of 350, so the width above does read the bar.
-  expect(await filledFor(TEN_OF_25.short, '40%')).toBe(140)
+  expect(Math.abs((await filledFor(TEN_OF_25.short, '40%')) - oldSize(140))).toBeLessThan(3)
 })
 
 test("the words on the page's tabs are easy to read, whichever is lit", async ({ page }) => {

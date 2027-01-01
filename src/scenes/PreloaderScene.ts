@@ -3,6 +3,7 @@ import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, COLORS, TEXT_STYLES } from '../con
 import { BATTLE_SPRITE_ICONS, MONSTER_ICON_NUMBERS } from '../config/spriteMapping'
 import { preloadBattleFx, createBattleFxAnims } from '../ui/animations/BattleEffects'
 import { preloadPowerUpIcons } from '../systems/PowerUpSystem'
+import { MENU_ICON_SHEET, MENU_ICON_SIZE } from '../ui/menus/menuIcons'
 
 export class PreloaderScene extends Phaser.Scene {
   private revealsComplete = false
@@ -260,6 +261,10 @@ export class PreloaderScene extends Phaser.Scene {
     this.load.json('monsters-data', 'assets/data/monsters.json')
     this.load.json('items-data', 'assets/data/items.json')
     preloadPowerUpIcons(this.load)
+    this.load.spritesheet(MENU_ICON_SHEET, 'assets/ui/menu-icons.png', {
+      frameWidth: MENU_ICON_SIZE,
+      frameHeight: MENU_ICON_SIZE,
+    })
     this.load.json('abilities-data', 'assets/data/abilities.json')
     this.load.json('equipment-data', 'assets/data/equipment.json')
     this.load.json('dialogs-data', 'assets/data/dialogs.json')

@@ -3,6 +3,7 @@ import {
   clickMiddle,
   contrasts,
   edgesOf,
+  clickText,
   expectAllReadable,
   menuBoxes,
   offMiddle,
@@ -22,10 +23,10 @@ import {
  * Intent: an Elixir restores up to 100 HP and up to 50 MP, and its details say both.
  * Source: a bug where it left MP as it was, and was refused at full HP with MP missing.
  *
- * Intent: the words for an item's kind on its badge, in the grid, picked or not, and in the details,
- * and the word Key on its filter while that is on, are easy to read, at 4.5 to 1 or more.
- * Source: a bug where they were white on yellow, green and blue, at 1.8 to 3.7 to 1, and on the lit
- * filter at 4.4.
+ * Intent: the words on the page's filters and item boxes, lit or not, are easy to read, at 4.5 to 1
+ * or more.
+ * Source: a bug where words for an item's kind were white on yellow, green and blue, at 1.8 to 4.4
+ * to 1.
  */
 
 /** Opens the Inventory page with a new hero, who has 120 HP and 40 MP at most. */
@@ -78,7 +79,7 @@ const shownTexts = async (page: Page) =>
   (await menuBoxes(page)).filter(({ text }) => text !== 'click area')
 
 async function clickAndRead(page: Page, label: string, expected: (string | RegExp)[]) {
-  await clickMiddle(page, (await shownTexts(page)).find(({ text }) => text === label)!)
+  await clickMiddle(page, (await shownTexts(page)).find(({ text }) => text.replace('\n', ' ') === label)!)
   for (const words of expected) {
     await expect
       .poll(async () => (await shownTexts(page)).map(({ text }) => text), `after ${label}`)
@@ -91,16 +92,16 @@ test('a potion shows what it restores, and using it heals, down to the last one'
   page,
 }) => {
   await openBag(page, { 'Small Potion': 2 }, { currentHp: 40 })
-  await clickAndRead(page, 'Small Potion', [/\+30 HP$/])
+  await clickAndRead(page, 'Small Potion', [/^Restores 30 HP/])
 
-  await clickAndRead(page, 'Use Item', ['Hero recovered 30 HP!', '70/120'])
+  await clickAndRead(page, 'Use', ['Hero recovered 30 HP!', '70/120'])
   expect(await hpAndBag(page)).toEqual({ hp: 70, bag: { 'Small Potion': 1 } })
 
-  await clickAndRead(page, 'Use Item', ['Hero recovered 30 HP!', '100/120'])
+  await clickAndRead(page, 'Use', ['Hero recovered 30 HP!', '100/120'])
   expect(await hpAndBag(page)).toEqual({ hp: 100, bag: {} })
 })
 
-test('Use Item says why an item cannot be used, and keeps it', async ({ page }) => {
+test('says why an item cannot be used, without a Use button to press', async ({ page }) => {
   const bag = { 'Small Potion': 1, 'Small Ether': 1, Antidote: 1, 'Power Seed': 1 }
   await openBag(page, bag)
   for (const [name, reason] of [
@@ -109,90 +110,60 @@ test('Use Item says why an item cannot be used, and keeps it', async ({ page }) 
     ['Antidote', /only in battle/],
     ['Power Seed', /only in battle/],
   ] as const) {
-    await clickAndRead(page, name, ['^Use Item$'])
-    await expect
-      .poll(
-        async () =>
-          (await shownTexts(page)).filter(({ text }) => /already full|only in battle/.test(text)),
-        `the last item's answer, once ${name} is picked`,
-      )
-      .toEqual([])
-    await clickAndRead(page, 'Use Item', [reason])
+    // A long name is on two lines in its box
+    await clickAndRead(page, name, [reason])
+    expect((await shownTexts(page)).filter(({ text }) => text === 'Use')).toEqual([])
     expect(await hpAndBag(page), `after ${name}`).toEqual({ hp: 120, bag })
   }
 })
 
-test("an item's details show its kind in the middle of the badge", async ({ page }) => {
-  await openBag(page, { 'Small Potion': 1 })
-  await clickAndRead(page, 'Small Potion', ['^Consumable$'])
-  const { left, right, top, bottom } = (await shownTexts(page)).find(
-    ({ text }) => text === 'Consumable',
-  )!
+test("an item box's count sits in the middle of its dark badge", async ({ page }) => {
+  await openBag(page, { 'Small Potion': 7 })
+  const { left, right, top, bottom } = (await shownTexts(page)).find(({ text }) => text === '7')!
 
   const colorAt = await readFrame(page)
-  // The badge is the only green this near the word.
   const nearby = {
-    left: Math.floor(left) - 20,
-    right: Math.ceil(right) + 20,
-    top: Math.floor(top) - 20,
-    bottom: Math.ceil(bottom) + 20,
+    left: Math.floor(left) - 10,
+    right: Math.ceil(right) + 10,
+    top: Math.floor(top) - 6,
+    bottom: Math.ceil(bottom) + 6,
   }
-  const badge = edgesOf(colorAt, nearby, ([red, green, blue]) => green > Math.max(red, blue) + 20)
-  // The page is as dark as the word, and shows at the badge's rounded corners.
-  const withinCorners = {
-    left: badge.left + 3,
-    right: badge.right - 3,
-    top: badge.top + 3,
-    bottom: badge.bottom - 3,
-  }
-  const word = edgesOf(colorAt, withinCorners, ([, green]) => green < 90)
-  const off = offMiddle(word, badge)
-  expect(Math.abs(off.across), `Consumable is ${off.across} off the middle`).toBeLessThan(2)
-  expect(Math.abs(off.down), `Consumable is ${off.down} off the middle`).toBeLessThan(2)
+  // The badge is the only thing near the number darker than the box
+  const badge = edgesOf(colorAt, nearby, ([red, green, blue]) => red < 20 && green < 24 && blue < 40)
+  // The box shows at the badge's rounded corners, and the number is the only yellow in the badge
+  const number = edgesOf(colorAt, badge, ([red, , blue]) => red > 150 && blue < 120)
+  const off = offMiddle(number, badge)
+  expect(Math.abs(off.across), `the count is ${off.across} off the middle`).toBeLessThan(3)
+  expect(Math.abs(off.down), `the count is ${off.down} off the middle`).toBeLessThan(3)
 })
 
 test('an Elixir shows and restores both HP and MP, and is kept once both are full', async ({
   page,
 }) => {
   await openBag(page, { Elixir: 3 }, { currentHp: 10, currentMp: 5, maxMp: 90 })
-  await clickAndRead(page, 'Elixir', [/\+100 HP and \+50 MP$/])
-  await clickAndRead(page, 'Use Item', ['Hero recovered 100 HP and 50 MP!', '110/120', '55/90'])
-  await clickAndRead(page, 'Use Item', ['Hero recovered 10 HP and 35 MP!', '120/120', '90/90'])
-  await clickAndRead(page, 'Use Item', [/HP and MP are already full/])
+  await clickAndRead(page, 'Elixir', [/100 HP and 50 MP/])
+  await clickAndRead(page, 'Use', ['Hero recovered 100 HP and 50 MP!', '110/120', '55/90'])
+  await clickAndRead(page, 'Use', ['Hero recovered 10 HP and 35 MP!', '120/120', '90/90'])
+  expect((await shownTexts(page)).filter(({ text }) => text === 'Use')).toEqual([])
   expect(await hpAndBag(page)).toEqual({ hp: 120, bag: { Elixir: 1 } })
 })
 
-test("an item's kind and the lit Key filter are easy to read", async ({ page }) => {
-  const kinds = [
-    ['Small Potion', 'Item', 'Consumable'],
-    ['Capture Capsule', 'Capture', 'Capture'],
-    ['Old Key', 'Key', 'Key Item'],
-    ['Fire Power-up', 'Power-up', 'Power-up'],
-  ] as const
-  await openBag(page, Object.fromEntries(kinds.map(([name]) => [name, 1])))
-  // Capture and Key are each the word on a filter too, above the grid.
-  const inGrid = async (word: string) =>
-    (await shownTexts(page)).filter(({ text }) => text === word).sort((a, b) => b.top - a.top)[0]
-
-  for (const [name, short, kind] of kinds) {
-    const badge = await inGrid(short)
-    const [notPicked] = await contrasts(page, [badge])
-    expect.soft(notPicked, `${short} in the grid`).toBeGreaterThanOrEqual(4.5)
-
-    await clickMiddle(page, badge)
-    const inDetails = async () =>
-      (await shownTexts(page)).find(({ text, left }) => text === kind && left > 750)
-    await expect.poll(inDetails, `the details of ${name}`).toBeDefined()
-    const [picked, details] = await contrasts(page, [badge, (await inDetails())!])
-    expect.soft(picked, `${short} in the grid, once picked`).toBeGreaterThanOrEqual(4.5)
-    expect.soft(details, `${kind} in the details`).toBeGreaterThanOrEqual(4.5)
+test('the words on the filters and item boxes are easy to read, lit or not', async ({ page }) => {
+  const names = ['Small Potion', 'Capture Capsule', 'Old Key', 'Fire Power-up']
+  await openBag(page, Object.fromEntries(names.map((name) => [name, 1])))
+  const words = ['All', 'Items', 'Capture', 'Key', 'Power-ups']
+  const read = async () => {
+    const boxes = (await shownTexts(page)).filter(({ text }) =>
+      [...words, ...names].includes(text.replace('\n', ' ')),
+    )
+    const readings = await contrasts(page, boxes)
+    for (const [index, { text }] of boxes.entries()) {
+      expect.soft(readings[index], text).toBeGreaterThanOrEqual(4.5)
+    }
   }
-
-  const [filter] = (await shownTexts(page))
-    .filter(({ text }) => text === 'Key')
-    .sort((a, b) => a.top - b.top)
-  await clickMiddle(page, filter)
-  await expect.poll(() => inGrid('Small Potion'), 'the Key filter').toBeUndefined()
-  const [lit] = await contrasts(page, [filter])
-  expect.soft(lit, 'Key on its lit filter').toBeGreaterThanOrEqual(4.5)
+  // All is lit and the first box picked, and then Key and its own box
+  await read()
+  await clickText(page, 'Key')
+  await expect.poll(async () => (await shownTexts(page)).map(({ text }) => text)).not.toContain('Small Potion')
+  await read()
 })

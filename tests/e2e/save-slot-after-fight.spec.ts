@@ -100,7 +100,7 @@ test('the save after a won fight keeps the loaded slot and its play time', async
   await expectWholePlayTime(page, game)
 })
 
-test('the save and the menu after getting away keep the loaded slot and its play time', async ({
+test('the save and the Save page after getting away keep the loaded slot and its play time', async ({
   page,
 }) => {
   const game = await playFromSlotTwo(page)
@@ -117,9 +117,10 @@ test('the save and the menu after getting away keep the loaded slot and its play
 
   await page.keyboard.press('Escape')
   await waitForScene(page, 'MenuScene')
+  await press(page, 'Save', 'MenuScene')
   await expect
     .poll(async () => (await sceneBoxes(page, 'MenuScene')).map(({ text }) => text))
-    .toContainEqual(expect.stringMatching(/^2h \d+m$/))
+    .toContainEqual(expect.stringMatching(/^Play time: 2h \d+m$/))
 })
 
 test('the save after a lost fight keeps the loaded slot and its play time', async ({ page }) => {
