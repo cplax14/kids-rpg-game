@@ -87,12 +87,13 @@ test('every button of a fight answers a tap', async ({ page }) => {
     await eventually.poll(() => readFight(page), `the turn after ${command}`).not.toBe(turn)
     await waitForPlayerTurn(page)
   }
-  // Escaping is a roll that can fail, and this test is about the tap
-  await page.evaluate(() => {
-    Math.random = () => 0
-  })
-  await tapText(page, 'BattleScene', 'Flee')
-  await eventually.poll(() => readFight(page)).toBe('fled')
+  // Escaping is a roll that can fail, so Flee is tapped until it works
+  while ((await readFight(page)) !== 'fled') {
+    const turn = await readFight(page)
+    await tapText(page, 'BattleScene', 'Flee')
+    await eventually.poll(() => readFight(page), 'the turn after Flee').not.toBe(turn)
+    if ((await readFight(page)) !== 'fled') await waitForPlayerTurn(page)
+  }
 })
 
 test('the tag over a fighter whose turn it is reaches past its words', async ({ page }) => {
