@@ -49,8 +49,6 @@ interface SaveLoadPanelOptions {
 interface Answer {
   readonly label: string
   readonly onPick?: () => void
-  /** The answer Escape gives, which changes nothing that is saved. */
-  readonly isNo?: boolean
 }
 
 const PANEL_WIDTH = 600
@@ -83,7 +81,6 @@ export class SaveLoadPanel {
   /** The save the player pressed last, while its cloud copy is checked before it loads. */
   private slotToLoad: number | null = null
   private confirmDialog: Phaser.GameObjects.Container | null = null
-  private answerNo: (() => void) | null = null
   private conflictPanel: ConflictResolutionPanel | null = null
   /** Questions the cloud's answers brought up while another was open. */
   private waitingQuestions: (() => void)[] = []
@@ -133,7 +130,7 @@ export class SaveLoadPanel {
       this.askAboutCloudSave(
         leftInCloud,
         'Play it instead of this game?',
-        { label: 'Not now', isNo: true },
+        { label: 'Not now' },
         this.useCloudSave('Play it', leftInCloud),
       )
     }
@@ -480,7 +477,7 @@ export class SaveLoadPanel {
         label: 'Delete it',
         onPick: () => this.askAfterDelete(slot, deleteInCloud(slot, this.owner, savedAt)),
       },
-      { ...this.useCloudSave('Keep it', another), isNo: true },
+      this.useCloudSave('Keep it', another),
     )
   }
 
@@ -524,7 +521,7 @@ export class SaveLoadPanel {
   }
 
   private showConfirmDialog(message: string, onConfirm: () => void): void {
-    this.showQuestion(message, { label: 'Cancel', isNo: true }, { label: 'Confirm', onPick: onConfirm })
+    this.showQuestion(message, { label: 'Cancel' }, { label: 'Confirm', onPick: onConfirm })
   }
 
   private showQuestion(
@@ -582,17 +579,19 @@ export class SaveLoadPanel {
     const pick = ({ onPick }: Answer): void => {
       if (comesByItself && this.isSecondPress()) return
 
-      this.confirmDialog?.destroy()
-      this.confirmDialog = null
+      this.closeQuestion()
       onPick?.()
       this.askNext()
     }
-    const no = [left, right].find((answer) => answer.isNo)
-    this.answerNo = no ? () => pick(no) : null
     this.confirmDialog.add([
       this.createDialogButton(50, 75, left.label, COLORS.DANGER, () => pick(left)),
       this.createDialogButton(170, 75, right.label, COLORS.SUCCESS, () => pick(right)),
     ])
+  }
+
+  private closeQuestion(): void {
+    this.confirmDialog?.destroy()
+    this.confirmDialog = null
   }
 
   private createDialogButton(
@@ -719,12 +718,14 @@ export class SaveLoadPanel {
 
   /** Closes an open question without changing a save. False when none is open. */
   back(): boolean {
-    // A key is never the second click of a double click
-    this.lastPressTime = -Infinity
     if (this.conflictPanel) {
+      // A key is never the second click of a double click
+      this.lastPressTime = -Infinity
       this.conflictPanel.cancel()
     } else if (this.confirmDialog) {
-      this.answerNo?.()
+      // Picks neither answer: one of them can write the cloud's save over the game being played
+      this.closeQuestion()
+      this.askNext()
     } else {
       return false
     }

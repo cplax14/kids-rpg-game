@@ -651,6 +651,30 @@ test("goes on from the cloud's save when it is kept for the slot being played", 
   expect(cloud.get(0)!.player_name, 'the next save on the map').toBe('Robin')
 })
 
+test('takes Escape on "Delete it too?" as no answer, and the game goes on', async ({ page }) => {
+  const { cloud } = await signInToCloud(page)
+  await playAda(page)
+  await press(page, 'Save')
+  const other = await landInCloud(page, cloud, 0, 'Robin')
+  const confirm = await askToDelete(page, 1)
+  await pressAtTime(page, confirm, await wellAfter(page))
+  await expectCloudQuestion(page, 1, 'Robin')
+
+  await page.keyboard.press('Escape')
+  await eventually.poll(() => cloudQuestion(page)).toBeUndefined()
+  // Had Keep it been picked, the slot would hold Robin's save and no question would come back
+  await press(page, 'Inventory')
+  await press(page, 'Save')
+  await expectCloudQuestion(page, 1, 'Robin', 'Play it instead of this game')
+  expect([await storedSaves(page), cloud.get(0)]).toEqual([[null, null, null], other])
+  const playing = await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game, __TEST_EXPORTS__ } = window as any
+    return __TEST_EXPORTS__.GameStateManager.getGameState(game).player.name
+  })
+  expect(playing).toBe('Ada')
+})
+
 test("keeps an open question when the cloud answers about another slot's delete", async ({
   page,
 }) => {
