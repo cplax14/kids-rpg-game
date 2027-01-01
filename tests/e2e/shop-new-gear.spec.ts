@@ -1,15 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { test, expect, type Page } from '@playwright/test'
+import sharp from 'sharp'
 import {
+  answer,
   buttonOf,
   clickMiddle,
   clickText,
   enterArea,
   expectAllReadable,
   markTutorialComplete,
+  pictureBoxes,
   pressContinue,
+  readToTheEnd,
   sceneBoxes,
   startNewGame,
+  talkTo,
   waitForScene,
   waitForTestExports,
 } from './game-helpers'
@@ -168,4 +173,31 @@ test('the full gear list can be read, and says what a piece does before the play
   })
   expect(owned.gold).toBe(4600)
   expect(owned.gear).toContain('Iron Sword')
+})
+
+test("the shopkeeper's menu holds all its choices, and Buy gear opens the gear list", async ({
+  page,
+}) => {
+  await startNewGame(page)
+  await talkTo(page, 'shopkeeper')
+  await readToTheEnd(page)
+
+  // The box has no bounds of its own to ask for, so its lower edge is looked for under the last
+  // choice, which ends 30 below its words' middle
+  const last = (await sceneBoxes(page, 'DialogScene')).find(({ text }) => text === 'Just looking')!
+  const top = (last.top + last.bottom) / 2 + 32
+  const under = { text: 'under', left: 270, right: 274, top, bottom: top + 40 }
+  const { under: url } = await pictureBoxes(page, [under])
+  const { data, info } = await sharp(Buffer.from(url.split(',')[1], 'base64'))
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  const pixels = Array.from({ length: info.width * info.height }, (_, index) =>
+    data.subarray(index * info.channels, index * info.channels + 3),
+  )
+  // The edge is the bright blue of the choices' frames, unlike the box and the dimmed map
+  expect(pixels.some(([red, , blue]) => blue > 180 && red < 130)).toBe(true)
+
+  await answer(page, 'Buy gear')
+  await waitForScene(page, 'ShopScene')
+  expect(await gearNames(page)).toHaveLength(7)
 })
