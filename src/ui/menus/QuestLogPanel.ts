@@ -9,6 +9,7 @@ import {
   abandonQuest,
 } from '../../systems/QuestSystem'
 import { getItem } from '../../systems/InventorySystem'
+import { getEquipment } from '../../systems/EquipmentSystem'
 import { ProgressRing } from '../components/ProgressRing'
 
 const PANEL_WIDTH = 540
@@ -424,6 +425,17 @@ export class QuestLogPanel {
         color: '#cccccc',
       })
       this.detailContainer.add(itemText)
+      yOffset += 18
+    }
+
+    const gear = quest.rewards.equipmentId ? getEquipment(quest.rewards.equipmentId) : undefined
+    if (gear) {
+      const gearText = this.scene.add.text(0, yOffset, gear.name, {
+        ...TEXT_STYLES.BODY,
+        fontSize: '13px',
+        color: '#cccccc',
+      })
+      this.detailContainer.add(gearText)
       yOffset += 18
     }
 
