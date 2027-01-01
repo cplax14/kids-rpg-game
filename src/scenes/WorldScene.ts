@@ -92,6 +92,7 @@ import {
   getArea,
   getBoss,
   getUndefeatedBosses,
+  getProvenAreas,
   createBossEncounter,
 } from '../systems/WorldSystem'
 import {
@@ -218,17 +219,18 @@ export class WorldScene extends Phaser.Scene {
     if (data.savePlace) setSavePlace(data.savePlace)
     if (data.newGame || data.savedState) setPlayTime(this, data.playTime ?? 0)
 
+    // Load game data into systems
+    this.loadGameData()
+
     const isNewGame = !hasGameState(this)
 
     // Initialize game state - either from save or new
     if (data.savedState) {
-      setGameState(this, data.savedState)
+      // Older saves list only the area they were made in
+      setGameState(this, getProvenAreas(data.savedState).reduce(addVisitedArea, data.savedState))
     } else if (isNewGame) {
       setGameState(this, createInitialGameState('Hero'))
     }
-
-    // Load game data into systems
-    this.loadGameData()
 
     // Give starter content only when explicitly starting a new game
     // (not when loading a save - data.newGame is false when loading)

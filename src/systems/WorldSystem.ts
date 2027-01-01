@@ -221,6 +221,17 @@ export function isChestOpened(chestId: string, gameState: GameState): boolean {
   return gameState.openedChests.includes(chestId)
 }
 
+/** The areas where the hero has beaten a boss or opened a chest, so must have been. */
+export function getProvenAreas(gameState: GameState): ReadonlyArray<string> {
+  return getAllAreas()
+    .filter(
+      (area) =>
+        area.bossIds.some((bossId) => isBossDefeated(bossId, gameState)) ||
+        area.interactables.some(({ objectId }) => isChestOpened(objectId, gameState)),
+    )
+    .map((area) => area.areaId)
+}
+
 // ── Area Bosses ──
 
 export function getAreaBosses(areaId: string): ReadonlyArray<BossDefinition> {

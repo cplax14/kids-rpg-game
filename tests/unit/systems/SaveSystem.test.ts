@@ -93,6 +93,7 @@ describe('SaveSystem', () => {
     squad: [],
     monsterStorage: [],
     discoveredSpecies: ['mossbun', 'flamepup'],
+    visitedAreas: ['sunlit-village', 'whispering-forest', 'crystal-caves'],
     currentAreaId: 'sunlit-village',
     defeatedBosses: [],
     openedChests: ['chest-1'],
@@ -230,6 +231,12 @@ describe('SaveSystem', () => {
       expect(state.player.name).toBe('TestHero')
       expect(state.currentAreaId).toBe('sunlit-village')
       expect(state.discoveredSpecies).toContain('mossbun')
+    })
+
+    it('should keep every visited area', () => {
+      const state = gameStateFromSave(createSaveGame(mockGameState, mockSettings, 0))
+
+      expect(state.visitedAreas).toEqual(mockGameState.visitedAreas)
     })
   })
 
