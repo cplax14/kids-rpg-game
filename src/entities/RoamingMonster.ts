@@ -12,6 +12,11 @@ import {
 import { getMonsterIconKey } from '../config/spriteMapping'
 import { randomInt } from '../utils/math'
 
+// In pixels of the 32x32 icon
+const BODY_SIZE = 24
+const BODY_INSET = 4
+const BOB_HEIGHT = 3
+
 export interface RoamingMonsterConfig {
   readonly speciesId: string
   readonly level: number
@@ -46,8 +51,8 @@ export class RoamingMonster {
     this.sprite.setCollideWorldBounds(true)
 
     // Set up a smaller collision body
-    this.sprite.setSize(24, 24)
-    this.sprite.setOffset(4, 4)
+    this.sprite.setSize(BODY_SIZE, BODY_SIZE)
+    this.sprite.setOffset(BODY_INSET, BODY_INSET)
 
     // Create trigger zone for encounter detection
     this.triggerZone = scene.add.zone(
@@ -59,14 +64,22 @@ export class RoamingMonster {
     scene.physics.add.existing(this.triggerZone, false)
     this.triggerZone.setDepth(DEPTH.GROUND)
 
-    // Idle bobbing animation
-    this.idleTween = scene.tweens.add({
-      targets: this.sprite,
-      y: config.y - 3,
+    // The bob lifts the picture by its origin and leaves sprite.y to physics: a tween on sprite.y
+    // undoes every step up or down. Phaser places the body from the origin too, so the body's
+    // offset takes the same lift to stay where it is.
+    const restingOrigin = this.sprite.displayOriginY
+    this.idleTween = scene.tweens.addCounter({
+      from: 0,
+      to: BOB_HEIGHT,
       duration: 800 + randomInt(0, 400),
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
+      onUpdate: (tween) => {
+        const lift = tween.getValue() ?? 0
+        this.sprite.displayOriginY = restingOrigin + lift
+        this.sprite.setOffset(BODY_INSET, BODY_INSET + lift)
+      },
     })
 
     // Start patrol behavior
