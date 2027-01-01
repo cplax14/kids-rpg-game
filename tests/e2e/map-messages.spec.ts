@@ -430,22 +430,16 @@ test('a chest names what it held, and then shows that it is empty', async ({ pag
   await becomeSeasoned(page)
   await clearMonsters(page)
   await enterArea(page, 'whispering-forest')
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { game } = window as any
-        const world = game.scene.getScene('WorldScene')
-        const chest = world.interactables.find(
-          (object: { getDefinition(): { objectId: string } }) =>
-            object.getDefinition().objectId === 'forest-chest-1',
-        )
-        const { x, y } = chest.getDefinition().position
-        world.player.sprite.body.reset(x, y + 34)
-        // The game learns what is near on one step and reads the key on the next.
-        game.events.once('poststep', () => game.events.once('poststep', () => resolve()))
-      }),
-  )
+  await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const world = (window as any).game.scene.getScene('WorldScene')
+    const chest = world.interactables.find(
+      (object: { getDefinition(): { objectId: string } }) =>
+        object.getDefinition().objectId === 'forest-chest-1',
+    )
+    const { x, y } = chest.getDefinition().position
+    world.player.sprite.body.reset(x, y + 34)
+  })
   const opened = await readWindow(page, ['Found: ', 'Saved!'], 'Fire and Water', () =>
     Promise.all([page.keyboard.press('KeyE'), page.keyboard.press('F5')]),
   )

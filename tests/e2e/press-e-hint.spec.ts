@@ -14,9 +14,6 @@ import {
  * where the map hid each hint again before it drew the frame, so no player ever saw one.
  */
 
-// The map is drawn without a graphics card, and loading the game takes most of the time.
-test.slow()
-
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 /** Puts the hero at a place on the map and waits until it is drawn there. */
