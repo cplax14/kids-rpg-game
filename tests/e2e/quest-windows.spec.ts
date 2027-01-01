@@ -420,40 +420,49 @@ async function besideHero(page: Page): Promise<Area> {
 /**
  * How much of the map the two windows hide in a part of the picture, from 0 for none to 1 for all:
  * how far they pull its colors toward their dark sheet. A solid window reads about 0.9, less where it
- * has bright words. Read from the same frame with and without them.
+ * has bright words. Read from the same frame as the player sees it and with no window.
  */
 async function hiddenShare(page: Page, area: Area): Promise<number> {
-  const draw = async (withWindows: boolean): Promise<Buffer> => {
-    await page.evaluate(
-      (withWindows) =>
-        new Promise<void>((resolve) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const { game } = window as any
-          const world = game.scene.getScene('WorldScene')
-          world.scene.pause()
-          for (const { container } of [world.questTrackerHUD, world.guidanceHUD]) {
-            container.setVisible(withWindows)
-          }
-          game.events.once('postrender', () => resolve())
-        }),
-      withWindows,
-    )
+  const draw = async (): Promise<Buffer> => {
     const { part } = await pictureBoxes(page, [{ text: 'part', ...area }])
     return sharp(Buffer.from(part.split(',')[1], 'base64'))
       .removeAlpha()
       .raw()
       .toBuffer()
   }
-  const map = await draw(false)
-  const seen = await draw(true)
   await page.evaluate(() => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    ;(window as any).game.scene.getScene('WorldScene').scene.resume()
+    ;(window as any).game.scene.getScene('WorldScene').scene.pause()
   })
+  const seen = await draw()
+  const shown = await page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { questTrackerHUD, guidanceHUD } = (window as any).game.scene.getScene('WorldScene')
+    return [questTrackerHUD, guidanceHUD].map(({ container }): boolean => {
+      const { visible } = container
+      container.setVisible(false)
+      return visible
+    })
+  })
+  const map = await draw()
+  await page.evaluate((shown) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const world = (window as any).game.scene.getScene('WorldScene')
+    const windows = [world.questTrackerHUD, world.guidanceHUD]
+    windows.forEach(({ container }, i) => container.setVisible(shown[i]))
+    world.scene.resume()
+  }, shown)
   const sheet = [26, 26, 46]
   const sum = (of: (i: number) => number): number =>
     map.reduce((total, _, i) => total + Math.abs(map[i] - of(i)), 0)
   return sum((i) => seen[i]) / sum((i) => sheet[i % 3])
+}
+
+/** Checks that a window lies over the place, faint enough to see what is under it. */
+async function expectSeenThrough(page: Page, place: Area): Promise<void> {
+  const share = await hiddenShare(page, place)
+  expect(share, 'a window is still there').toBeGreaterThan(0.05)
+  expect(share, 'the map shows through it').toBeLessThan(0.25)
 }
 
 const storedFold = (page: Page): Promise<string | null> =>
@@ -494,7 +503,7 @@ for (const { covered, area, beside, away } of [
 
     await standAt(page, beside)
     const place = await besideHero(page)
-    expect(await hiddenShare(page, place)).toBeLessThan(0.25)
+    await expectSeenThrough(page, place)
     expect(await readWindows(page)).toEqual(BOTH_OPEN)
 
     await standAt(page, away)
@@ -519,7 +528,7 @@ test('a window folded beside the Evolution Sage is a solid tab, and opened there
   await pressX(page)
   await waitForRest(page)
   expect(await readWindows(page)).toEqual(BOTH_OPEN)
-  expect(await hiddenShare(page, place)).toBeLessThan(0.25)
+  await expectSeenThrough(page, place)
 })
 
 test('Your Quest still shows the Evolution Sage when it comes back from a tip', async ({
@@ -546,7 +555,7 @@ test('Your Quest still shows the Evolution Sage when it comes back from a tip', 
   await waitForClearMap(page)
   await waitForRest(page)
   expect(await readWindows(page)).toEqual(BOTH_OPEN)
-  expect(await hiddenShare(page, place)).toBeLessThan(0.25)
+  await expectSeenThrough(page, place)
 })
 
 test.describe('on a phone-sized touch screen', () => {

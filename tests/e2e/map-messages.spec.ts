@@ -438,7 +438,8 @@ test('a chest names what it held, and then shows that it is empty', async ({ pag
         object.getDefinition().objectId === 'forest-chest-1',
     )
     const { x, y } = chest.getDefinition().position
-    world.player.sprite.body.reset(x, y + 34)
+    // Above it, since from below the quest list lies over the chest and lets the map show through
+    world.player.sprite.body.reset(x, y - 34)
   })
   const opened = await readWindow(page, ['Found: ', 'Saved!'], 'Fire and Water', () =>
     Promise.all([page.keyboard.press('KeyE'), page.keyboard.press('F5')]),

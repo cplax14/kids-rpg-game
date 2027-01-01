@@ -1,6 +1,6 @@
 /**
  * What the map's two quest windows share: the place that takes a press, the X key hint, the folded
- * tab and its bounce.
+ * tab and its bounce, and the fade that lets the map show through.
  */
 import Phaser from 'phaser'
 import { COLORS, TEXT_STYLES } from '../../config'
