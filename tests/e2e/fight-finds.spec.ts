@@ -197,7 +197,7 @@ test('a boss pays its reward once, and its items past a full stack', async ({ pa
     page.evaluate(() => (window as any).game.scene.isActive('DialogScene') as boolean)
   while (await isTalking()) await page.keyboard.press('Space')
   expect(await victoryMessage(page)).toMatch(
-    /! Found: Medium Potion x2, Plant Power-up x1, Speed Power-up x1$/,
+    /! Found: Iron Breastplate, Medium Potion x2, Plant Power-up x1, Speed Power-up x1$/,
   )
 
   await waitForScene(page, 'WorldScene')
