@@ -10,6 +10,7 @@ import {
   markTutorialComplete,
   meetMonster,
   menuBoxes,
+  pressAtTime,
   pressContinue,
   press,
   QUICK_FIGHT,
@@ -225,8 +226,8 @@ test('pop-ups stay while the hero walks, go when pressed, and take turns', async
   expect(walked).toMatchObject({ isMoving: false, name })
 
   // The second press comes as the pop-up leaves, and is not for the next one
-  await clickMiddle(page, name)
-  await clickMiddle(page, name)
+  const now = await page.evaluate(() => performance.now())
+  await pressAtTime(page, name, now, now + 50)
   await eventually.poll(() => namesOf(popUps)).toEqual(['First Victory', 'Battle Veteran'])
   await letMapRun(page, 2000)
   expect(await mapTexts(page)).toContain('Battle Veteran')
