@@ -23,6 +23,9 @@ import {
  * inside the window, clear of the other panels. Source: a bug where the map's zoom carried them all
  * out of the window, so no player saw them.
  *
+ * Intent: a beaten boss's reward shows once. Source: a bug where a boss paid twice, and two lines
+ * told of it.
+ *
  * Intent: a chest names what it held as the bag does, such as Large Potion x3. Source: a bug where
  * its message listed the items' ids, such as potion-large x3.
  *
@@ -87,8 +90,7 @@ async function returnFromFight(page: Page, rewards: Rewards, bossId?: string): P
         areaId: 'sunlit-village',
         battleResult: 'victory',
         rewards,
-        loot: [],
-        ...(bossId && { bossDefeated: bossId, bossRewards: { ...rewards, items: [] } }),
+        bossDefeated: bossId,
       })
     },
     { rewards, bossId },
@@ -385,34 +387,33 @@ test('a won fight shows what it gave and that it was saved, with the tip a first
   )
 })
 
-test('the largest boss reward shows clear of every panel, then goes', async ({ page }) => {
+test('the largest boss reward shows once, clear of every panel, then goes', async ({ page }) => {
   const { bossId, rewards } = BOSSES.reduce((a, b) =>
     b.rewards.experience > a.rewards.experience ? b : a,
   )
   const line = `+${rewards.experience} XP  +${rewards.gold} Gold  +${rewards.stardust} Stardust`
   await startNewGame(page)
   await becomeSeasoned(page)
-  expectClear(
-    await readWindow(page, [`Boss defeated! ${line}`, line, 'Saved!'], 'Fire and Water', () =>
-      returnFromFight(page, rewards, bossId),
-    ),
+  const shown = await readWindow(page, [`Boss defeated! ${line}`, 'Saved!'], 'Fire and Water', () =>
+    returnFromFight(page, rewards, bossId),
   )
+  expectClear(shown)
+  expect(shown.panels.filter(({ text }) => text.includes('XP'))).toEqual([])
   await eventually
     .poll(async () => (await mapTexts(page)).filter((text) => /XP|Saved!/.test(text)))
     .toEqual([])
 })
 
-test('what a boss gave waits until every level up it brought is closed', async ({ page }) => {
+test('what a boss gave waits until the level up it brought is closed', async ({ page }) => {
   await startNewGame(page)
   await markTutorialComplete(page, 'tutorial-first-save-reminder')
   const { bossId, rewards } = BOSSES[0]
   await returnFromFight(page, rewards, bossId)
 
-  // The boss's reward and the fight's own each level a new hero up
-  await eventually.poll(() => coversOpen(page)).toEqual(['LEVEL UP!', 'LEVEL UP!'])
+  await eventually.poll(() => coversOpen(page)).toEqual(['LEVEL UP!'])
   expect((await mapTexts(page)).filter((text) => /XP|Saved!/.test(text))).toEqual([])
   expectClear(
-    await readWindow(page, ['Boss defeated! +250 XP', '+250 XP', 'Saved!'], 'Your Quest', () =>
+    await readWindow(page, ['Boss defeated! +250 XP', 'Saved!'], 'Your Quest', () =>
       closeCovers(page),
     ),
   )

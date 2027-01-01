@@ -2118,34 +2118,17 @@ export class BattleScene extends Phaser.Scene {
         this.cameras.main.once('camerafadeoutcomplete', () => {
           // Store data before cleanUp() clears it
           const returnPosition = this.playerPosition ?? undefined
-          const bossInfo = this.bossData
+          const bossDefeated = isBoss ? this.bossData?.bossId : undefined
           this.cleanUp()
           if (this.exitEarly('victory')) return
 
-          // For boss battles, pass boss-specific data
-          if (isBoss && bossInfo) {
-            this.scene.start(SCENE_KEYS.WORLD, {
-              newGame: false,
-              battleResult: 'victory',
-              rewards,
-              spawnPosition: returnPosition,
-              bossDefeated: bossInfo.bossId,
-              bossRewards: {
-                experience: bossInfo.rewards.experience,
-                gold: bossInfo.rewards.gold,
-                stardust: bossInfo.rewards.stardust ?? 0,
-                items: bossInfo.rewards.guaranteedItems,
-                unlocksArea: bossInfo.rewards.unlocksArea,
-              },
-            })
-          } else {
-            this.scene.start(SCENE_KEYS.WORLD, {
-              newGame: false,
-              battleResult: 'victory',
-              rewards,
-              spawnPosition: returnPosition,
-            })
-          }
+          this.scene.start(SCENE_KEYS.WORLD, {
+            newGame: false,
+            battleResult: 'victory',
+            rewards,
+            spawnPosition: returnPosition,
+            bossDefeated,
+          })
         })
       })
     })
