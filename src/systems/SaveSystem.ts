@@ -59,7 +59,7 @@ export function createSaveGame(state: GameState, settings: GameSettings, playTim
     squad: [...state.squad],
     monsterStorage: [...state.monsterStorage],
     discoveredSpecies: [...state.discoveredSpecies],
-    visitedAreas: [state.currentAreaId],
+    visitedAreas: [...state.visitedAreas],
     defeatedBosses: [...state.defeatedBosses],
     openedChests: [...state.openedChests],
     currentAreaId: state.currentAreaId,

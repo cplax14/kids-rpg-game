@@ -91,6 +91,7 @@ import {
   getArea,
   getBoss,
   getUndefeatedBosses,
+  getProvenAreas,
   createBossEncounter,
 } from '../systems/WorldSystem'
 import {
@@ -228,6 +229,12 @@ export class WorldScene extends Phaser.Scene {
 
     // Load game data into systems
     this.loadGameData()
+
+    // Older saves list only the area they were made in. Adding the rest takes the area data, which the
+    // title screen does not have
+    if (data.savedState) {
+      setGameState(this, getProvenAreas(data.savedState).reduce(addVisitedArea, data.savedState))
+    }
 
     // Give starter content only when explicitly starting a new game
     // (not when loading a save - data.newGame is false when loading)
