@@ -25,6 +25,10 @@ test('takes the player of an older save to the places they have been', async ({ 
   await waitForScene(page, 'TitleScene')
   await pressContinue(page)
   await press(page, 'Ada - Lv.1', 'TitleScene')
+  // What the save had already earned comes first, with a message
+  await waitForScene(page, 'DialogScene')
+  await readToTheEnd(page)
+  await page.keyboard.press('Space')
   await waitForScene(page, 'WorldScene')
   await clearMonsters(page)
 
