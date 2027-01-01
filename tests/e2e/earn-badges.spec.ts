@@ -14,9 +14,11 @@ import {
   pressContinue,
   press,
   QUICK_FIGHT,
+  saveNamed,
   sceneBoxes,
   setFightSpeed,
   startNewGame,
+  storeSaves,
   talkTo,
   throwCapsule,
   waitForScene,
@@ -176,6 +178,27 @@ test('the first fight earns its badges once, and the Badges tab marks them', asy
   expect(await popUpsAfterLoad()).toEqual([])
   expect(await readState(page)).toEqual(after)
   await expectMarked()
+})
+
+// Source: a bug. Saves listed only the area they were made in as visited.
+test('an older save earns the badges for the areas its bosses and chests prove', async ({ page }) => {
+  const { player, achievementStats } = saveNamed('Ada')
+  await storeSaves(page, ['Ada', null, null], {
+    visitedAreas: ['sunlit-village'],
+    defeatedBosses: ['thornwarden'],
+    openedChests: ['caves-chest-1', 'volcano-chest-1'],
+    achievementStats: { ...achievementStats, battlesWon: 0, monstersCaptured: 0 },
+  })
+  await page.goto('/')
+  await waitForScene(page, 'TitleScene')
+  const popUps = await followPopUps(page)
+  await pressContinue(page)
+  await press(page, 'Ada - Lv.1', 'TitleScene')
+  await waitForScene(page, 'WorldScene')
+  await clearMonsters(page)
+  const earned = ['First Steps', 'Adventurer', 'Boss Hunter']
+  await eventually.poll(() => namesOf(popUps)).toEqual(earned)
+  expect((await readState(page)).gold).toBe(player.gold + 25 + 200 + 300)
 })
 
 test('pop-ups stay while the hero walks, go when pressed, and take turns', async ({ page }) => {

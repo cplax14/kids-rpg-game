@@ -2623,7 +2623,7 @@ export class WorldScene extends Phaser.Scene {
     this.events.once('resume', () => {
       this.inputSystem.setEnabled(true)
 
-      // A quest handed in or a sale in the shop can have earned one
+      // A quest handed in, a sale in the shop or an evolution can have earned one
       this.earnBadges()
 
       // Update quest-related state after dialog
