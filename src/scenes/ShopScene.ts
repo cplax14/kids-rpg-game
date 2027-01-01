@@ -10,6 +10,7 @@ import {
   type ShopItem,
 } from '../systems/ShopSystem'
 import { getGameState, setGameState, updatePlayer, updateInventory } from '../systems/GameStateManager'
+import { earnGold } from '../systems/AchievementRewardSystem'
 import { updatePlayerGold } from '../systems/CharacterSystem'
 import { addItem, removeItem, getItem } from '../systems/InventorySystem'
 import { getEquipment } from '../systems/EquipmentSystem'
@@ -478,8 +479,7 @@ export class ShopScene extends Phaser.Scene {
       return
     }
 
-    const updatedPlayer = updatePlayerGold(state.player, price)
-    setGameState(this, { ...state, player: updatedPlayer, inventory: newInventory })
+    setGameState(this, earnGold({ ...state, inventory: newInventory }, price))
 
     playSfx(SFX_KEYS.SHOP_SELL)
     playSfx(SFX_KEYS.COIN, 0.6)

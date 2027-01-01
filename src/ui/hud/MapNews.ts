@@ -19,6 +19,10 @@ const MS_PER_WORD = 500
 const SHORTEST_MS = 2500
 const FADE_MS = 500
 
+/** How long words stay up on the map, which goes on meanwhile, for a player to read them. */
+export const readingMs = (words: string): number =>
+  atTextSpeed(Math.max(SHORTEST_MS, words.split(' ').length * MS_PER_WORD))
+
 /**
  * Lines that tell what the player just did, at the bottom middle of the map: praise for a finished
  * milestone and a monster's level up. They take turns, each for as long as it takes to read.
@@ -63,7 +67,7 @@ export class MapNews {
     this.scene.tweens.add({
       targets: text,
       alpha: 0,
-      delay: atTextSpeed(Math.max(SHORTEST_MS, words.split(' ').length * MS_PER_WORD)),
+      delay: readingMs(words),
       duration: FADE_MS,
       ease: 'Power2',
       onComplete: () => {

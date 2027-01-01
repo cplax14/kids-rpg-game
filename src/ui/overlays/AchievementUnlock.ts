@@ -1,7 +1,14 @@
 import Phaser from 'phaser'
-import type { AchievementDefinition, AchievementProgress } from '../../models/types'
+import type { AchievementDefinition } from '../../models/types'
 import { COLORS, TEXT_STYLES, DEPTH } from '../../config'
 import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
+import { getItem } from '../../systems/InventorySystem'
+import { readingMs } from '../hud/MapNews'
+
+/** As wide and as far from the window's edges as the quest steps it lies over. */
+const BOX_WIDTH = 300
+const MARGIN = 16
+const TEXT_X = 48
 
 const CONFETTI_COLORS = [0xffd54f, 0x66bb6a, 0x42a5f5, 0xef5350, 0x7e57c2, 0xffa726]
 
@@ -23,28 +30,22 @@ const CATEGORY_ICONS: Record<string, string> = {
 export class AchievementUnlock {
   private scene: Phaser.Scene
   private container: Phaser.GameObjects.Container
-  private confettiParticles: Phaser.GameObjects.Rectangle[] = []
   private dismissTimer: Phaser.Time.TimerEvent | null = null
   private onDismiss: () => void
   private viewport: { width: number; height: number; offsetX: number; offsetY: number }
 
-  constructor(
-    scene: Phaser.Scene,
-    achievement: AchievementDefinition,
-    _progress: AchievementProgress,
-    onDismiss: () => void,
-  ) {
+  constructor(scene: Phaser.Scene, achievement: AchievementDefinition, onDismiss: () => void) {
     this.scene = scene
     this.onDismiss = onDismiss
     this.viewport = this.getVisibleViewport()
 
     // Position off-screen to the right, accounting for zoom
     const startX = this.viewport.offsetX + this.viewport.width + 50
-    this.container = scene.add.container(startX, this.viewport.offsetY + 20)
+    this.container = scene.add.container(startX, this.viewport.offsetY + MARGIN)
     this.container.setDepth(DEPTH.OVERLAY + 200)
     this.container.setScrollFactor(0)
 
-    this.createNotification(achievement)
+    const words = this.createNotification(achievement)
 
     // Play unlock sound
     playSfx(SFX_KEYS.QUEST_COMPLETE)
@@ -55,15 +56,14 @@ export class AchievementUnlock {
     }
 
     // Slide in from right within visible viewport
-    const targetX = this.viewport.offsetX + this.viewport.width - 320
+    const targetX = this.viewport.offsetX + this.viewport.width - BOX_WIDTH - MARGIN
     scene.tweens.add({
       targets: this.container,
       x: targetX,
       duration: 400,
       ease: 'Back.easeOut',
       onComplete: () => {
-        this.setupAutoDismiss()
-        this.setupInput()
+        this.dismissTimer = scene.time.delayedCall(readingMs(words), () => this.dismiss())
       },
     })
   }
@@ -71,7 +71,12 @@ export class AchievementUnlock {
   /**
    * Get visible viewport dimensions accounting for camera zoom.
    */
-  private getVisibleViewport(): { width: number; height: number; offsetX: number; offsetY: number } {
+  private getVisibleViewport(): {
+    width: number
+    height: number
+    offsetX: number
+    offsetY: number
+  } {
     const camera = this.scene.cameras.main
     const zoom = camera.zoom || 1
 
@@ -83,18 +88,53 @@ export class AchievementUnlock {
     return { width: visibleWidth, height: visibleHeight, offsetX, offsetY }
   }
 
-  private createNotification(achievement: AchievementDefinition): void {
-    const boxWidth = 300
-    const boxHeight = 90
+  /** Draws the box around its words, and answers them. */
+  private createNotification(achievement: AchievementDefinition): string {
     const rarityColor = RARITY_COLORS[achievement.rarity] ?? COLORS.PRIMARY
 
-    // Glow effect
+    const header = this.scene.add.text(12, 14, '🏆 Badge earned!', {
+      ...TEXT_STYLES.SMALL,
+      fontSize: '12px',
+      color: '#ffd54f',
+    })
+
+    const categoryIcon = this.scene.add.text(10, 38, CATEGORY_ICONS[achievement.category] ?? '🎯', {
+      fontSize: '28px',
+    })
+
+    const name = this.scene.add.text(TEXT_X, 34, achievement.name, {
+      ...TEXT_STYLES.BODY,
+      fontSize: '16px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+    })
+
+    const wordWrap = { width: BOX_WIDTH - TEXT_X - 12 }
+    const description = this.scene.add.text(TEXT_X, 56, achievement.description, {
+      ...TEXT_STYLES.SMALL,
+      fontSize: '12px',
+      color: '#b0bec5',
+      wordWrap,
+    })
+
+    const rewards = [
+      ...(achievement.rewardGold > 0 ? [`💰 ${achievement.rewardGold} Gold`] : []),
+      ...achievement.rewardItems.map(
+        ({ itemId, quantity }) => `📦 ${getItem(itemId)?.name ?? itemId} x${quantity}`,
+      ),
+    ]
+    const reward = this.scene.add.text(
+      TEXT_X,
+      Math.ceil(description.y + description.height) + 4,
+      rewards.join('   '),
+      { ...TEXT_STYLES.SMALL, fontSize: '12px', color: '#ffd54f', wordWrap },
+    )
+
+    const boxHeight = Math.ceil(reward.y + reward.height) + 12
+
     const glow = this.scene.add.graphics()
     glow.fillStyle(rarityColor, 0.3)
-    glow.fillRoundedRect(-5, -5, boxWidth + 10, boxHeight + 10, 14)
-    this.container.add(glow)
-
-    // Pulse animation for glow
+    glow.fillRoundedRect(-5, -5, BOX_WIDTH + 10, boxHeight + 10, 14)
     this.scene.tweens.add({
       targets: glow,
       alpha: 0.5,
@@ -104,63 +144,28 @@ export class AchievementUnlock {
       ease: 'Sine.easeInOut',
     })
 
-    // Main background
-    const bg = this.scene.add.graphics()
-    bg.fillStyle(COLORS.DARK_BG, 0.95)
-    bg.fillRoundedRect(0, 0, boxWidth, boxHeight, 12)
-    bg.lineStyle(2, rarityColor)
-    bg.strokeRoundedRect(0, 0, boxWidth, boxHeight, 12)
-    this.container.add(bg)
+    const background = this.scene.add.graphics()
+    background.fillStyle(COLORS.DARK_BG, 1)
+    background.fillRoundedRect(0, 0, BOX_WIDTH, boxHeight, 12)
+    background.lineStyle(2, rarityColor)
+    background.strokeRoundedRect(0, 0, BOX_WIDTH, boxHeight, 12)
 
-    // Rarity indicator bar
     const rarityBar = this.scene.add.graphics()
     rarityBar.fillStyle(rarityColor, 0.8)
-    rarityBar.fillRoundedRect(0, 0, boxWidth, 6, { tl: 12, tr: 12, bl: 0, br: 0 })
-    this.container.add(rarityBar)
+    rarityBar.fillRoundedRect(0, 0, BOX_WIDTH, 6, { tl: 12, tr: 12, bl: 0, br: 0 })
 
-    // "Achievement Unlocked!" header
-    const header = this.scene.add.text(10, 12, '🏆 Achievement Unlocked!', {
-      ...TEXT_STYLES.SMALL,
-      fontSize: '11px',
-      color: '#ffd54f',
-    })
-    this.container.add(header)
+    // Only a press on the box itself puts it away: the direction pad's presses are for walking on
+    const pressZone = this.scene.add
+      .zone(0, 0, BOX_WIDTH, boxHeight)
+      .setOrigin(0)
+      // Phaser looks for presses by the zone's own scroll factor, not by the container's
+      .setScrollFactor(0)
+      .setInteractive({ useHandCursor: true })
+    pressZone.on('pointerdown', () => this.dismiss())
 
-    // Category icon
-    const categoryIcon = CATEGORY_ICONS[achievement.category] ?? '🎯'
-    const iconText = this.scene.add.text(10, 35, categoryIcon, {
-      fontSize: '28px',
-    })
-    this.container.add(iconText)
-
-    // Achievement name
-    const name = this.scene.add.text(48, 32, achievement.name, {
-      ...TEXT_STYLES.BODY,
-      fontSize: '16px',
-      fontStyle: 'bold',
-      color: '#ffffff',
-    })
-    this.container.add(name)
-
-    // Achievement description
-    const desc = this.scene.add.text(48, 52, achievement.description, {
-      ...TEXT_STYLES.SMALL,
-      fontSize: '11px',
-      color: '#b0bec5',
-      wordWrap: { width: 240 },
-    })
-    this.container.add(desc)
-
-    // Reward preview (if any)
-    if (achievement.rewardGold > 0) {
-      const rewardText = this.scene.add.text(boxWidth - 10, boxHeight - 15, `+${achievement.rewardGold}g`, {
-        ...TEXT_STYLES.SMALL,
-        fontSize: '11px',
-        color: '#ffd54f',
-      })
-      rewardText.setOrigin(1, 0.5)
-      this.container.add(rewardText)
-    }
+    const texts = [header, categoryIcon, name, description, reward]
+    this.container.add([glow, background, rarityBar, ...texts, pressZone])
+    return texts.map(({ text }) => text).join(' ')
   }
 
   private createConfetti(): void {
@@ -172,7 +177,6 @@ export class AchievementUnlock {
 
       const particle = this.scene.add.rectangle(x, startY, size, size, color)
       particle.setAlpha(0.9)
-      this.confettiParticles.push(particle)
       this.container.add(particle)
 
       const fallDuration = Phaser.Math.Between(1500, 2500)
@@ -192,22 +196,12 @@ export class AchievementUnlock {
     }
   }
 
-  private setupAutoDismiss(): void {
-    this.dismissTimer = this.scene.time.delayedCall(4000, () => {
-      this.dismiss()
-    })
-  }
-
-  private setupInput(): void {
-    this.scene.input.once('pointerdown', () => {
-      if (this.dismissTimer) {
-        this.dismissTimer.remove()
-      }
-      this.dismiss()
-    })
-  }
-
+  /** Does nothing while the box still slides in or already slides out. */
   private dismiss(): void {
+    if (!this.dismissTimer) return
+    this.dismissTimer.remove()
+    this.dismissTimer = null
+
     // Slide out to the right of the visible viewport
     const exitX = this.viewport.offsetX + this.viewport.width + 50
     this.scene.tweens.add({
@@ -223,15 +217,8 @@ export class AchievementUnlock {
     })
   }
 
-  destroy(): void {
-    if (this.dismissTimer) {
-      this.dismissTimer.remove()
-      this.dismissTimer = null
-    }
-    for (const particle of this.confettiParticles) {
-      this.scene.tweens.killTweensOf(particle)
-    }
-    this.confettiParticles = []
+  private destroy(): void {
+    this.scene.tweens.killTweensOf(this.container.list)
     this.container.destroy()
   }
 }

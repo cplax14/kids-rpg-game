@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import type { AchievementDefinition, AchievementProgress, AchievementCategory } from '../../models/types'
 import { COLORS, TEXT_STYLES, DEPTH } from '../../config'
 import { getGameState } from '../../systems/GameStateManager'
+import { getItem } from '../../systems/InventorySystem'
 import {
   getAllAchievements,
   getAchievement,
@@ -447,7 +448,8 @@ export class AchievementPanel {
     }
 
     for (const item of definition.rewardItems) {
-      const itemText = this.scene.add.text(15, rewardY, `📦 ${item.itemId} x${item.quantity}`, {
+      const itemName = getItem(item.itemId)?.name ?? item.itemId
+      const itemText = this.scene.add.text(15, rewardY, `📦 ${itemName} x${item.quantity}`, {
         ...TEXT_STYLES.BODY,
         fontSize: '14px',
         color: '#ffffff',

@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { SCENE_KEYS, TILE_SIZE, DEPTH, GAME_WIDTH, GAME_HEIGHT, TEXT_STYLES } from '../config'
+import { AchievementUnlock } from '../ui/overlays/AchievementUnlock'
 import { LevelUpCelebration } from '../ui/overlays/LevelUpCelebration'
 import { Player } from '../entities/Player'
 import { InputSystem } from '../systems/InputSystem'
@@ -34,7 +35,6 @@ import { createCombatantFromPlayer, createCombatantFromEnemy } from '../systems/
 import {
   addExperienceWithInfo,
   getEffectiveStats,
-  updatePlayerGold,
   updatePlayerStardust,
   getPlayerAbilitiesAtLevel,
   type StatChange,
@@ -59,7 +59,6 @@ import {
   updateActiveQuests,
   addVisitedArea,
   updateAchievementStats,
-  updateAchievements,
   addCompletedGuidanceMilestone,
   type GameState,
 } from '../systems/GameStateManager'
@@ -122,11 +121,8 @@ import {
   trackItemCollection,
   getQuestsForNpc,
 } from '../systems/QuestSystem'
-import {
-  loadAchievementData,
-  incrementStat,
-  checkAndUnlockAchievements,
-} from '../systems/AchievementSystem'
+import { loadAchievementData, incrementStat } from '../systems/AchievementSystem'
+import { earnAchievements, earnGold } from '../systems/AchievementRewardSystem'
 import type { QuestDefinition, AchievementDefinition } from '../models/types'
 import { QuestTrackerHUD } from '../ui/hud/QuestTrackerHUD'
 import type { FoldableWindow } from '../ui/hud/foldParts'
@@ -195,6 +191,9 @@ export class WorldScene extends Phaser.Scene {
   private guidanceHUD: GuidanceHUD | null = null
   private objectiveMarker: ObjectiveMarker | null = null
   private readonly news = new MapNews(this)
+  /** Earned badges still to pop up. They outlive the map, as its news does. */
+  private badgesToShow: AchievementDefinition[] = []
+  private badgePopUp: AchievementUnlock | null = null
   /** Level ups and tips that are open or on their way. */
   private readonly covers = new Set<Promise<unknown>>()
   private levelUpsClosed: Promise<unknown> = Promise.resolve()
@@ -210,6 +209,7 @@ export class WorldScene extends Phaser.Scene {
     this.bossEncounterInProgress = false
     this.levelUpsClosed = Promise.resolve()
     this.covers.clear()
+    this.badgePopUp = null
 
     this.cameras.main.fadeIn(500, 0, 0, 0)
 
@@ -278,7 +278,11 @@ export class WorldScene extends Phaser.Scene {
     this.guidanceHUD.setMilestones(getAllMilestones())
     this.updateGuidance()
     // What a loaded hero did long ago is no news, nor is what is left of the game played before
-    if (data.newGame || data.savedState) this.news.clear()
+    if (data.newGame || data.savedState) {
+      this.news.clear()
+      this.badgesToShow = []
+    }
+    this.earnBadges()
 
     // Add quick-save hotkey (F5)
     this.setupQuickSaveHotkey()
@@ -328,28 +332,6 @@ export class WorldScene extends Phaser.Scene {
     }
     EventBus.on(GAME_EVENTS.ITEM_ADDED, itemAddedHandler, this)
 
-    // Listen for monster captures to track achievement progress
-    const monsterCapturedHandler = () => {
-      try {
-        let state = getGameState(this)
-        const updatedStats = incrementStat(state.achievementStats, 'monstersCaptured', 1)
-        state = updateAchievementStats(state, updatedStats)
-
-        // Check for newly unlocked achievements
-        const { newlyUnlocked, achievements: updatedProgress } = checkAndUnlockAchievements(
-          state.achievements,
-          updatedStats,
-        )
-        if (newlyUnlocked.length > 0) {
-          state = updateAchievements(state, updatedProgress)
-        }
-        setGameState(this, state)
-      } catch {
-        // No game state yet
-      }
-    }
-    EventBus.on(GAME_EVENTS.MONSTER_CAPTURED, monsterCapturedHandler, this)
-
     const menuSaveHandler = () => this.completeMilestone('save-game')
     EventBus.on(GAME_EVENTS.SAVE_GAME, menuSaveHandler, this)
 
@@ -357,7 +339,6 @@ export class WorldScene extends Phaser.Scene {
     this.events.once('shutdown', () => {
       EventBus.off(GAME_EVENTS.FAST_TRAVEL_REQUESTED, fastTravelHandler, this)
       EventBus.off(GAME_EVENTS.ITEM_ADDED, itemAddedHandler, this)
-      EventBus.off(GAME_EVENTS.MONSTER_CAPTURED, monsterCapturedHandler, this)
       EventBus.off(GAME_EVENTS.SAVE_GAME, menuSaveHandler, this)
 
       // Keys, touches and quest progress come from outside the scene, so a closed map would go on
@@ -1620,6 +1601,7 @@ export class WorldScene extends Phaser.Scene {
     playSfx(SFX_KEYS.CHEST_OPEN)
     setGameState(this, result.newState)
     interactable.markAsUsed()
+    this.earnBadges()
 
     // Build message
     const itemMessages = result.itemsGained.map(
@@ -1935,7 +1917,17 @@ export class WorldScene extends Phaser.Scene {
     const { isRunning, isComplete, direction: toBlack } = this.cameras.main.fadeEffect
     const isCovered = this.covers.size > 0 || isRunning || (isComplete && toBlack)
     if (!isCovered && !this.rowMessages.get('upper')?.active) this.news.update()
+    if (!isCovered) this.showNextBadge()
     for (const window of this.questWindows()) window.playNews(!isCovered)
+  }
+
+  private showNextBadge(): void {
+    if (this.badgePopUp || this.badgesToShow.length === 0) return
+    this.badgePopUp = new AchievementUnlock(this, this.badgesToShow[0], () => {
+      this.badgePopUp = null
+      // Only now: a pop-up that a fight or a walk out cuts short shows again on the next map
+      this.badgesToShow.shift()
+    })
   }
 
   private questWindows(): FoldableWindow[] {
@@ -2434,6 +2426,13 @@ export class WorldScene extends Phaser.Scene {
       .filter((a): a is Ability => a !== undefined)
   }
 
+  /** Marks and pays the badges the player has come to deserve, for the map to show in turn. */
+  private earnBadges(): void {
+    const { state, earned } = earnAchievements(getGameState(this))
+    setGameState(this, state)
+    this.badgesToShow.push(...earned)
+  }
+
   /** Pays what a won fight gave, except its items: the fight put those in the bag as it ended. */
   private applyBattleRewards(
     rewards: { experience: number; gold: number; stardust: number },
@@ -2441,9 +2440,8 @@ export class WorldScene extends Phaser.Scene {
   ): void {
     let state = getGameState(this)
     const playerXpResult = addExperienceWithInfo(state.player, rewards.experience)
-    let updatedPlayer = updatePlayerGold(playerXpResult.player, rewards.gold)
-    updatedPlayer = updatePlayerStardust(updatedPlayer, rewards.stardust)
-    state = updatePlayer(state, updatedPlayer)
+    const updatedPlayer = updatePlayerStardust(playerXpResult.player, rewards.stardust)
+    state = earnGold(updatePlayer(state, updatedPlayer), rewards.gold)
 
     // Track monster level-ups (separate from player)
     const monsterLevelUps: Array<{ name: string; previousLevel: number; newLevel: number }> = []
@@ -2490,16 +2488,8 @@ export class WorldScene extends Phaser.Scene {
     const updatedStats = incrementStat(state.achievementStats, 'battlesWon', 1)
     state = updateAchievementStats(state, updatedStats)
 
-    // Check for newly unlocked achievements
-    const { newlyUnlocked, achievements: updatedProgress } = checkAndUnlockAchievements(
-      state.achievements,
-      updatedStats,
-    )
-    if (newlyUnlocked.length > 0) {
-      state = updateAchievements(state, updatedProgress)
-    }
-
     setGameState(this, state)
+    this.earnBadges()
 
     // Before the message, which waits for a level up only if it is already on its way
     if (playerXpResult.didLevelUp) {
@@ -2632,6 +2622,9 @@ export class WorldScene extends Phaser.Scene {
 
     this.events.once('resume', () => {
       this.inputSystem.setEnabled(true)
+
+      // A quest handed in or a sale in the shop can have earned one
+      this.earnBadges()
 
       // Update quest-related state after dialog
       this.updateQuestTracker()

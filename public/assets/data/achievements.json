@@ -39,7 +39,7 @@
     ],
     "rewardGold": 500,
     "rewardItems": [
-      { "itemId": "potion", "quantity": 5 }
+      { "itemId": "potion-medium", "quantity": 5 }
     ],
     "isSecret": false
   },
@@ -69,7 +69,7 @@
     ],
     "rewardGold": 50,
     "rewardItems": [
-      { "itemId": "capture-sphere", "quantity": 3 }
+      { "itemId": "capture-capsule", "quantity": 3 }
     ],
     "isSecret": false
   },
@@ -85,7 +85,7 @@
     ],
     "rewardGold": 300,
     "rewardItems": [
-      { "itemId": "super-sphere", "quantity": 5 }
+      { "itemId": "super-capsule", "quantity": 5 }
     ],
     "isSecret": false
   },

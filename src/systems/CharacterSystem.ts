@@ -5,6 +5,8 @@ import { EventBus } from '../events/EventBus'
 import { GAME_EVENTS } from '../events/GameEvents'
 import { applyEquipmentStats } from './EquipmentSystem'
 
+export const STARTING_GOLD = 100
+
 const BASE_PLAYER_STATS: CharacterStats = {
   maxHp: 120,
   currentHp: 120,
@@ -77,7 +79,7 @@ export function createNewPlayer(name: string): PlayerCharacter {
     },
     position: { x: 0, y: 0 },
     currentAreaId: 'sunlit-village',
-    gold: 100,
+    gold: STARTING_GOLD,
     stardust: 0,
   }
 }
