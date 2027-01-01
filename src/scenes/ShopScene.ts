@@ -12,7 +12,8 @@ import {
 } from '../systems/ShopSystem'
 import { getGameState, setGameState, updatePlayer, updateInventory } from '../systems/GameStateManager'
 import { earnGold } from '../systems/AchievementRewardSystem'
-import { updatePlayerGold } from '../systems/CharacterSystem'
+import { updatePlayerGold, PLAYER_ABILITY_PROGRESSION } from '../systems/CharacterSystem'
+import { getAbility } from '../systems/MonsterSystem'
 import { addItem, removeItem, getItem } from '../systems/InventorySystem'
 import { getEquipment, compareEquipment } from '../systems/EquipmentSystem'
 import type { Inventory, Equipment, EquipmentSlot } from '../models/types'
@@ -52,7 +53,9 @@ const STAT_NAMES: Readonly<Record<string, string>> = {
 }
 
 /** A staff adds only to magic attacks, and the hero has none before this level. */
-const FIRST_MAGIC_ATTACK_LEVEL = 15
+const firstMagicAttackLevel = (): number =>
+  PLAYER_ABILITY_PROGRESSION.find(({ abilityId }) => getAbility(abilityId)?.type === 'magical')!
+    .level
 const isStaff = ({ slot, statModifiers }: Equipment): boolean =>
   slot === 'weapon' && (statModifiers.magicAttack ?? 0) > 0
 
@@ -188,7 +191,7 @@ export class ShopScene extends Phaser.Scene {
   }
 
   private createDetailPanel(): void {
-    // The gear list's rows are wider than the others
+    // The gear list as a whole is wider than the others
     this.detailContainer = this.add.container(this.mode === 'gear' ? 800 : 700, 100)
     this.detailContainer.setDepth(DEPTH.OVERLAY + 1)
   }
@@ -312,7 +315,7 @@ export class ShopScene extends Phaser.Scene {
     const parts = [
       SLOT_NAMES[gear.slot],
       `${tooHigh ? 'Needs ' : ''}Lv ${gear.levelRequirement}`,
-      ...(isStaff(gear) ? [`Magic attacks, first at Lv ${FIRST_MAGIC_ATTACK_LEVEL}`] : []),
+      ...(isStaff(gear) ? [`Magic attacks, first at Lv ${firstMagicAttackLevel()}`] : []),
     ]
     return this.add.text(x, y, parts.join(' · '), {
       ...TEXT_STYLES.BODY,
@@ -460,7 +463,7 @@ export class ShopScene extends Phaser.Scene {
     y += Math.max(adds.length, changes.length, 1) * 20 + 8
 
     if (isStaff(gear)) {
-      const note = `Helps magic attacks. You learn your first one at level ${FIRST_MAGIC_ATTACK_LEVEL}.`
+      const note = `Helps magic attacks. You learn your first one at level ${firstMagicAttackLevel()}.`
       y += addText(15, y, note, 13, '#ffcc80').height + 6
     }
     if (gear.specialEffect) {

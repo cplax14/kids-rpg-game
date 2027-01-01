@@ -21,7 +21,7 @@ import {
  * where the Inventory page's Sell Value was twice what the shop pays. A third where the shop's first
  * row stayed lit beside the one pointed at, and the next row was lit after an item's last sale.
  *
- * Intent: the words on the shop's two tabs are easy to read, lit or not, at 4.5 to 1 or more.
+ * Intent: the words on the shop's three tabs are easy to read, lit or not, at 4.5 to 1 or more.
  * Source: a bug where the lit tab's word was white on blue, at 2.5 to 1.
  */
 
@@ -203,16 +203,20 @@ test('the Equipment page titles each list and shows (empty) as clearly on the se
 
 test("the words on the shop's tabs are easy to read, whichever is lit", async ({ page }) => {
   await openShop(page, 'buy')
-  // Buy and Sell are also the word on each row's button, below the tabs.
+  // Sell is also the word on each Sell row's button, below the tabs.
+  const titles = { Items: 'Buy Items', Gear: 'Buy Gear', Sell: 'Sell Items' }
   const tabs = async () => {
     const texts = (await sceneBoxes(page, 'ShopScene')).sort((a, b) => a.top - b.top)
-    return ['Items', 'Sell'].map((label) => texts.find(({ text }) => text === label)!)
+    return Object.keys(titles).map((label) => texts.find(({ text }) => text === label)!)
   }
   await expectReadableTabs(page, await tabs(), 'Items')
 
-  await clickMiddle(page, (await tabs())[1])
-  await expect
-    .poll(async () => (await sceneBoxes(page, 'ShopScene')).map(({ text }) => text))
-    .toContain('Sell Items')
-  await expectReadableTabs(page, await tabs(), 'Sell')
+  for (const [index, [label, title]] of Object.entries(titles).entries()) {
+    if (index === 0) continue
+    await clickMiddle(page, (await tabs())[index])
+    await expect
+      .poll(async () => (await sceneBoxes(page, 'ShopScene')).map(({ text }) => text))
+      .toContain(title)
+    await expectReadableTabs(page, await tabs(), label)
+  }
 })

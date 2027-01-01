@@ -49,8 +49,8 @@ const SHOP_INVENTORIES: Readonly<Record<string, ShopInventory>> = {
       { id: 'leather-vest', type: 'equipment', buyPrice: 100, sellPrice: 50 },
       { id: 'cloth-cap', type: 'equipment', buyPrice: 80, sellPrice: 40 },
       { id: 'copper-ring', type: 'equipment', buyPrice: 200, sellPrice: 100 },
-      // Gear the shop gets in as the player reaches new areas, at the prices in equipment.json
       { id: 'leather-headband', type: 'equipment', buyPrice: 100, sellPrice: 50 },
+      // Gear the shop gets in as the player reaches new areas, at the prices in equipment.json
       {
         id: 'iron-sword',
         type: 'equipment',
