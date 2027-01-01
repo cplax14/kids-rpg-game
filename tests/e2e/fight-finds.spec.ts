@@ -40,6 +40,7 @@ async function startFight(page: Page, bag: Record<string, number>, bossId?: stri
         window.__TEST_EXPORTS__!
       type State = ReturnType<typeof GameStateManager.getGameState>
       const items: State['inventory']['items'][number]['item'][] = game.cache.json.get('items-data')
+      const badges: { achievementId: string }[] = game.cache.json.get('achievements-data')
       const taken = (questId: string, objectiveId: string, count: number) => ({
         questId,
         status: 'active' as const,
@@ -52,6 +53,13 @@ async function startFight(page: Page, bag: Record<string, number>, bossId?: stri
         ...state,
         // Before a save's first catch no enemy can be beaten.
         achievementStats: { ...state.achievementStats, monstersCaptured: 1 },
+        // A badge pays gold and items too, so none is left to earn here.
+        achievements: badges.map(({ achievementId }) => ({
+          achievementId,
+          isUnlocked: true,
+          unlockedAt: '2026-12-01T00:00:00.000Z',
+          currentProgress: {},
+        })),
         activeQuests: [
           taken('supply-run', 'collect-bones', 1),
           taken('herbal-helper', 'collect-fur', 2),
@@ -152,13 +160,16 @@ test('what a fight gives counts toward the quests that ask for it, on the map an
   expect(counts.map(({ text }) => text)).toEqual(['2/5', '3/3'])
 
   const saved = await page.evaluate(() => {
-    const { activeQuests, inventory } = window.__TEST_EXPORTS__!.SaveSystem.loadSaveGame(0, null)!
+    const { activeQuests, inventory, achievementStats } =
+      window.__TEST_EXPORTS__!.SaveSystem.loadSaveGame(0, null)!
     return {
+      beaten: achievementStats!.monstersDefeated,
       quests: activeQuests!.map(({ questId, status }) => `${questId} ${status}`),
       bag: inventory.items.map(({ item, quantity }) => `${item.itemId} ${quantity}`),
     }
   })
   expect(saved).toEqual({
+    beaten: 2,
     quests: ['supply-run active', 'herbal-helper completed'],
     bag: ['monster-bone 2', 'soft-fur 3', 'earth-shard 1'],
   })

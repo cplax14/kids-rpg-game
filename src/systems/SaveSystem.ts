@@ -1,4 +1,4 @@
-import type { SaveGame, GameSettings } from '../models/types'
+import type { SaveGame, GameSettings, MonsterInstance } from '../models/types'
 import { SaveGameSchema } from '../models/schemas'
 import { saveToStorage, loadFromStorage, removeFromStorage } from '../utils/storage'
 import { generateSaveId } from '../utils/id'
@@ -212,6 +212,11 @@ function migrateInventory(inventory: SaveGame['inventory']): SaveGame['inventory
   return { ...inventory, items: migratedItems }
 }
 
+/** Gives a monster from a save made before monsters could evolve the list of forms it lacks. */
+function migrateMonster(monster: MonsterInstance): MonsterInstance {
+  return { ...monster, previousForms: monster.previousForms ?? [] }
+}
+
 export function gameStateFromSave(save: SaveGame): GameState {
   return {
     player: {
@@ -219,8 +224,8 @@ export function gameStateFromSave(save: SaveGame): GameState {
       stardust: save.player.stardust ?? 0,
     },
     inventory: migrateInventory(save.inventory),
-    squad: [...save.squad],
-    monsterStorage: [...save.monsterStorage],
+    squad: save.squad.map(migrateMonster),
+    monsterStorage: save.monsterStorage.map(migrateMonster),
     discoveredSpecies: [...save.discoveredSpecies],
     visitedAreas: [...(save.visitedAreas ?? ['sunlit-village'])],
     currentAreaId: save.currentAreaId,
@@ -229,7 +234,8 @@ export function gameStateFromSave(save: SaveGame): GameState {
     activeQuests: [...(save.activeQuests ?? [])],
     completedQuestIds: [...(save.completedQuestIds ?? [])],
     achievements: [...(save.achievements ?? [])],
-    achievementStats: save.achievementStats ?? createInitialAchievementStats(),
+    // A save lacks each count that came after it, and adding to a missing one gives no number
+    achievementStats: { ...createInitialAchievementStats(), ...save.achievementStats },
     completedGuidanceMilestones: [...(save.completedGuidanceMilestones ?? [])],
   }
 }

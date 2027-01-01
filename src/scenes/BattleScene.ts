@@ -2051,6 +2051,12 @@ export class BattleScene extends Phaser.Scene {
         }
       }
 
+      // A caught monster has left the enemy squad, so those left are the beaten ones
+      const wonState = getGameState(this)
+      const beaten = this.battle.enemySquad.length
+      const wonStats = incrementStat(wonState.achievementStats, 'monstersDefeated', beaten)
+      setGameState(this, updateAchievementStats(wonState, wonStats))
+
       // Mark boss as defeated
       if (isBoss) {
         const updatedState = getGameState(this)

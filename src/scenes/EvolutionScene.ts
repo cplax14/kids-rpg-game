@@ -1,6 +1,14 @@
 import Phaser from 'phaser'
 import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, COLORS, DEPTH, TEXT_STYLES } from '../config'
-import { getGameState, setGameState, updatePlayer, updateSquad, updateMonsterStorage } from '../systems/GameStateManager'
+import {
+  getGameState,
+  setGameState,
+  updateAchievementStats,
+  updatePlayer,
+  updateSquad,
+  updateMonsterStorage,
+} from '../systems/GameStateManager'
+import { incrementStat } from '../systems/AchievementSystem'
 import { updatePlayerStardust } from '../systems/CharacterSystem'
 import { getSpecies, transformMonster } from '../systems/MonsterSystem'
 import { canEvolve, executeEvolution, getEvolutionPreview, getChainForSpecies } from '../systems/EvolutionSystem'
@@ -573,7 +581,10 @@ export class EvolutionScene extends Phaser.Scene {
 
     // Update the correct list (squad or storage) with evolved monster
     const isInSquad = state.squad.some((m) => m.instanceId === monster.instanceId)
-    let newState = updatePlayer(state, updatedPlayer)
+    let newState = updateAchievementStats(
+      updatePlayer(state, updatedPlayer),
+      incrementStat(state.achievementStats, 'monstersEvolved', 1),
+    )
 
     if (isInSquad) {
       const updatedSquad = state.squad.map((m) =>

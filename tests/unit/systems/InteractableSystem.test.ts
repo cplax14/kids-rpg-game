@@ -22,6 +22,7 @@ interface GameState {
   readonly currentAreaId: string
   readonly defeatedBosses: ReadonlyArray<string>
   readonly openedChests: ReadonlyArray<string>
+  readonly achievementStats: { readonly goldEarned: number }
 }
 
 // Mock WorldSystem to avoid Phaser dependency chain
@@ -50,15 +51,7 @@ vi.mock('../../../src/systems/InventorySystem', () => ({
   loadItemData: vi.fn(),
 }))
 
-// Mock GameStateManager
-vi.mock('../../../src/systems/GameStateManager', () => ({
-  updatePlayer: vi.fn((state: GameState, player: PlayerCharacter) => ({ ...state, player })),
-  updateInventory: vi.fn((state: GameState, inventory: Inventory) => ({ ...state, inventory })),
-  addOpenedChest: vi.fn((state: GameState, chestId: string) => ({
-    ...state,
-    openedChests: [...state.openedChests, chestId],
-  })),
-}))
+vi.mock('../../../src/events/EventBus', () => ({ EventBus: { emit: vi.fn() } }))
 
 import {
   openChest,
@@ -194,6 +187,7 @@ const createMockGameState = (overrides: Partial<GameState> = {}): GameState => (
   currentAreaId: 'test-area',
   defeatedBosses: [],
   openedChests: [],
+  achievementStats: { goldEarned: 30 },
   ...overrides,
 })
 
@@ -211,6 +205,7 @@ describe('InteractableSystem', () => {
       expect(result.goldGained).toBe(100)
       expect(result.itemsGained.length).toBe(1)
       expect(result.newState.player.gold).toBe(200) // 100 + 100
+      expect(result.newState.achievementStats.goldEarned).toBe(130)
       expect(result.newState.openedChests).toContain('chest-1')
     })
 

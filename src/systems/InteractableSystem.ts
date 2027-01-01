@@ -8,6 +8,7 @@ import type {
   InteractableObject,
 } from '../models/types'
 import type { GameState } from './GameStateManager'
+import { earnGold } from './AchievementRewardSystem'
 import { addItem } from './InventorySystem'
 import { updatePlayer, updateInventory, addOpenedChest } from './GameStateManager'
 import { getBoss, getArea } from './WorldSystem'
@@ -36,11 +37,7 @@ export function openChest(chest: ChestObject, gameState: GameState): ChestResult
 
   // Add gold
   if (chest.contents.gold > 0) {
-    const updatedPlayer = {
-      ...newState.player,
-      gold: newState.player.gold + chest.contents.gold,
-    }
-    newState = updatePlayer(newState, updatedPlayer)
+    newState = earnGold(newState, chest.contents.gold)
   }
 
   // Add items

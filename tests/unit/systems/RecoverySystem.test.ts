@@ -134,7 +134,7 @@ const createTestState = (options?: {
       bossesDefeated: 0,
       areasVisited: 2,
       speciesDiscovered: 5,
-      monstersBreed: 0,
+      monstersEvolved: 0,
       highestPlayerLevel: 5,
     },
   }

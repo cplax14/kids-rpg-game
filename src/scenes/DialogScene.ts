@@ -14,11 +14,14 @@ import {
   getGameState,
   setGameState,
   updatePlayer,
+  updateAchievementStats,
   updateActiveQuests,
   updateCompletedQuests,
   updateInventory,
 } from '../systems/GameStateManager'
-import { fullHeal, updatePlayerGold, addExperience } from '../systems/CharacterSystem'
+import { earnGold } from '../systems/AchievementRewardSystem'
+import { incrementStat } from '../systems/AchievementSystem'
+import { fullHeal, addExperience } from '../systems/CharacterSystem'
 import {
   getQuest,
   getAllQuests,
@@ -516,8 +519,7 @@ export class DialogScene extends Phaser.Scene {
       const result = completeQuest(state.activeQuests, state.completedQuestIds, questId)
 
       // Apply rewards
-      let updatedPlayer = addExperience(state.player, quest.rewards.experience)
-      updatedPlayer = updatePlayerGold(updatedPlayer, quest.rewards.gold)
+      const updatedPlayer = addExperience(state.player, quest.rewards.experience)
 
       // Add item rewards
       let inventory = state.inventory
@@ -535,7 +537,12 @@ export class DialogScene extends Phaser.Scene {
       let newState = updateActiveQuests(state, result.activeQuests)
       newState = updateCompletedQuests(newState, result.completedIds)
       newState = updatePlayer(newState, updatedPlayer)
+      newState = earnGold(newState, quest.rewards.gold)
       newState = updateInventory(newState, inventory)
+      newState = updateAchievementStats(
+        newState,
+        incrementStat(newState.achievementStats, 'questsCompleted', 1),
+      )
 
       setGameState(this, newState)
 
