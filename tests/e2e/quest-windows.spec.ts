@@ -373,14 +373,18 @@ async function standAt(page: Page, [x, y]: readonly [number, number]): Promise<v
   await waitForRest(page)
 }
 
-/** Waits until ten frames in a row show the same part of the map and no window is fading. */
+/**
+ * Waits until ten frames in a row show the same part of the map, no window is fading and no praise
+ * for a finished step is left, as each line of it flashes Your Quest.
+ */
 async function waitForRest(page: Page): Promise<void> {
   await page.evaluate(
     () =>
       new Promise<void>((resolve) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { game } = window as any
-        const { cameras, tweens, questTrackerHUD, guidanceHUD } = game.scene.getScene('WorldScene')
+        const { cameras, tweens, news, questTrackerHUD, guidanceHUD } =
+          game.scene.getScene('WorldScene')
         let last = ''
         let still = 0
         const read = (): void => {
@@ -389,7 +393,8 @@ async function waitForRest(page: Page): Promise<void> {
           const isFading = [questTrackerHUD, guidanceHUD].some(({ container }) =>
             tweens.isTweening(container),
           )
-          still = at === last && !isFading ? still + 1 : 0
+          const isPraising = news.waiting.length > 0
+          still = at === last && !isFading && !isPraising ? still + 1 : 0
           last = at
           if (still < 10) return
           game.events.off('postrender', read)
