@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import type { WorldScene } from './WorldScene'
 import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, DEPTH } from '../config'
 import { InventoryPanel, newBagPicks, type BagPicks } from '../ui/menus/InventoryPanel'
 import { EquipmentPanel } from '../ui/menus/EquipmentPanel'
@@ -89,9 +90,16 @@ export class MenuScene extends Phaser.Scene {
     const upright = parentSize.height > parentSize.width
     const width = upright ? UPRIGHT_WIDTH : GAME_WIDTH
     if (this.scale.gameSize.width !== width) {
-      this.scale.setGameSize(width, upright ? UPRIGHT_HEIGHT : GAME_HEIGHT)
+      this.resizeGame(width, upright ? UPRIGHT_HEIGHT : GAME_HEIGHT)
     }
     this.layout = menuLayout(upright, TABS.length)
+  }
+
+  /** The map's camera takes the new size too, and has to stay on the hero. */
+  private resizeGame(width: number, height: number): void {
+    this.scale.setGameSize(width, height)
+    const world = this.scene.get(SCENE_KEYS.WORLD) as WorldScene | null
+    world?.centerCameraOnHero()
   }
 
   private onScreenResize(): void {
@@ -309,6 +317,6 @@ export class MenuScene extends Phaser.Scene {
     this.header = null
     this.frame = []
     this.tabButtons = []
-    if (this.scale.gameSize.width !== GAME_WIDTH) this.scale.setGameSize(GAME_WIDTH, GAME_HEIGHT)
+    if (this.scale.gameSize.width !== GAME_WIDTH) this.resizeGame(GAME_WIDTH, GAME_HEIGHT)
   }
 }

@@ -9,6 +9,7 @@ import {
   openMenuFromMap,
   readBag,
   readButtons,
+  tapAt,
   type Bag,
   type Button,
 } from './menu-helpers'
@@ -29,16 +30,6 @@ async function tap(page: Page, label: string): Promise<void> {
   const button = buttons.find((b) => b.label.replace('\n', ' ').replace(/ \d+$/, '') === label)
   if (!button) throw new Error(`No button ${label} among ${buttons.map((b) => b.label).join(', ')}`)
   await tapAt(page, button.left + button.width / 2, button.top + button.height / 2)
-}
-
-async function tapAt(page: Page, x: number, y: number): Promise<void> {
-  const { left, top, scale } = await page.evaluate(() => {
-    const { game } = window as unknown as { game: Phaser.Game }
-    const { left, top, width } = game.canvas.getBoundingClientRect()
-    return { left, top, scale: width / game.scale.gameSize.width }
-  })
-  await page.touchscreen.tap(left + x * scale, top + y * scale)
-  await nextStep(page)
 }
 
 for (const [name, device] of [
@@ -165,3 +156,10 @@ for (const [name, device] of [
     })
   })
 }
+
+test('says nothing about using an item that has no use of its own', async ({ page }) => {
+  await openMenuFromMap(page, { items: [['monster-treat', 1]] })
+  expect((await shown(page)).join(' ')).toContain('bond')
+  expect((await shown(page)).join(' ')).not.toContain('no effect')
+  expect((await readButtons(page)).buttons.map(({ label }) => label)).not.toContain('Use')
+})

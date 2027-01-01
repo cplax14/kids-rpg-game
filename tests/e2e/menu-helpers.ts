@@ -116,3 +116,51 @@ export const readButtons = (page: Page): Promise<{ buttons: Button[]; focus: But
     }
     return { buttons: keys.targets().map(read), focus: keys.focus ? read(keys.focus) : null }
   })
+
+/**
+ * Every button on the menu that a press at its middle lands on, as the game's own input finds it. It
+ * asks nothing of the keyboard's list, so a test can hold that list against it.
+ */
+export const hitButtons = (page: Page): Promise<Button[]> =>
+  page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scene = (window as any).game.scene.getScene('MenuScene')
+    const { input } = scene
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const leaves = (list: any[]): any[] =>
+      list.filter((o) => o.visible).flatMap((o) => (o.list ? leaves(o.list) : [o]))
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const words = (object: any): string[] =>
+      object.list ? object.list.flatMap(words) : object.type === 'Text' ? [object.text] : []
+    const pointer = input.activePointer
+    const { x: wasX, y: wasY } = pointer
+    scene.children.depthSort()
+    const found = leaves(scene.children.list)
+      .filter((object) => object.input?.enabled && object.listenerCount('pointerdown') > 0)
+      .filter((object) => {
+        const { centerX, centerY } = object.getBounds()
+        pointer.x = centerX
+        pointer.y = centerY
+        return input.sortGameObjects(input.hitTestPointer(pointer), pointer)[0] === object
+      })
+    pointer.x = wasX
+    pointer.y = wasY
+    return found.map((object) => {
+      const { x, y, width, height } = object.getBounds()
+      // Named as `readButtons` names them
+      const own = object.parentContainer?.list.filter((o: { input?: unknown }) => o.input).length === 1
+      const label = object.type === 'Text' ? object.text : own ? words(object.parentContainer).join(' ') : ''
+      return { label, left: x, top: y, width, height }
+    })
+  })
+
+/** Taps a place given in game units with a finger. */
+export async function tapAt(page: Page, x: number, y: number): Promise<void> {
+  const { left, top, scale } = await page.evaluate(() => {
+    const { game } = window as unknown as { game: Phaser.Game }
+    const { left, top, width } = game.canvas.getBoundingClientRect()
+    return { left, top, scale: width / game.scale.gameSize.width }
+  })
+  await page.touchscreen.tap(left + x * scale, top + y * scale)
+  await nextStep(page)
+}

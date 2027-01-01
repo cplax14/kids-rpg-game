@@ -719,6 +719,8 @@ export class SaveLoadPanel {
 
   /** Closes an open question without changing a save. False when none is open. */
   back(): boolean {
+    // A key is never the second click of a double click
+    this.lastPressTime = -Infinity
     if (this.conflictPanel) {
       this.conflictPanel.cancel()
     } else if (this.confirmDialog) {

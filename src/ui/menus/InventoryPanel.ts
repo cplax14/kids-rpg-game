@@ -288,13 +288,14 @@ export class InventoryPanel {
 
   /** Why pressing Use would do nothing, for an item that is there to be used. */
   private whyNot({ item }: InventorySlot): string | null {
-    if (item.category !== 'consumable') return null
+    if (item.category !== 'consumable' || !item.useEffect) return null
     const { result } = useItemOnPlayer(item, getGameState(this.scene).player)
     return result.success ? null : result.message
   }
 
   private canUse(slot: InventorySlot): boolean {
-    return slot.item.category === 'consumable' && this.whyNot(slot) === null
+    const { category, useEffect } = slot.item
+    return category === 'consumable' && useEffect !== null && this.whyNot(slot) === null
   }
 
   private sellWords({ item }: InventorySlot): string | null {

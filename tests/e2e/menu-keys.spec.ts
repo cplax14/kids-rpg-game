@@ -5,6 +5,7 @@ import {
   TABS,
   UPRIGHT,
   allItemIds,
+  hitButtons,
   nextStep,
   openMenuFromMap,
   readBag,
@@ -109,7 +110,7 @@ for (const [name, device] of [
       for (const tab of TABS) {
         await clickText(page, tab)
         await nextStep(page)
-        const buttons = (await readButtons(page)).buttons.map(place)
+        const buttons = (await hitButtons(page)).map(place)
         expect(buttons.length, tab).toBeGreaterThan(TABS.length)
         const reached = await walk(page, 'place')
         expect(buttons.filter((button) => !reached.includes(button)), `not reached on ${tab}`).toEqual([])
@@ -187,4 +188,6 @@ test('Escape answers no to the Save page question, and only then closes the menu
   await arrow(page, 'Escape')
   expect(await labels()).toContain('Close')
   expect(await slots()).toEqual(saved)
+  await page.keyboard.press('Escape')
+  await waitForScene(page, 'WorldScene')
 })

@@ -33,3 +33,19 @@ test('keeps the words of the top box inside it, and closes from beside the word 
     )
   await expect.poll(isMenuOpen, 'a press beside the word closes the menu').toBe(false)
 })
+
+// Source: a level 25 hero, the top level, was told "To level 26".
+test('tells a hero at the top level that there is none above', async ({ page }) => {
+  await openMenuWith(page, 'toughchunkice', 5)
+  await page.evaluate(() => {
+    const { game, __TEST_EXPORTS__ } = window as any // eslint-disable-line @typescript-eslint/no-explicit-any
+    const { GameStateManager } = __TEST_EXPORTS__
+    const state = GameStateManager.getGameState(game)
+    const player = { ...state.player, level: 25, experience: 0, experienceToNextLevel: 0 }
+    GameStateManager.setGameState(game, { ...state, player })
+    game.scene.getScene('MenuScene').scene.restart()
+  })
+  const words = async () => (await menuBoxes(page)).map(({ text }) => text)
+  await expect.poll(words).toContain('Top level')
+  expect(await words()).not.toContain('To level 26')
+})

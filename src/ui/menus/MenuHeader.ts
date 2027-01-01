@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { COLORS } from '../../config'
+import { MAX_LEVEL } from '../../models/constants'
 import { getGameState } from '../../systems/GameStateManager'
 import { addButton, addIcon, addWords, drawBox, MENU_COLORS, type Area } from './menuParts'
 import { AROUND_DATA } from './MenuKeys'
@@ -48,8 +49,9 @@ export function createMenuHeader(
     header.add(addWords(scene, x + 62 + width, y + 13, `${value}/${max}`, 24).setOrigin(0, 0.5))
   }
   const xp = (x: number, y: number, width: number): void => {
-    header.add(addWords(scene, x, y, `To level ${player.level + 1}`, 24))
-    bar(x, y + 34, width, player.experience, player.experienceToNextLevel, XP_COLOR)
+    const top = player.level >= MAX_LEVEL
+    header.add(addWords(scene, x, y, top ? 'Top level' : `To level ${player.level + 1}`, 24))
+    bar(x, y + 34, width, top ? 1 : player.experience, top ? 1 : player.experienceToNextLevel, XP_COLOR)
   }
   const amount = (x: number, y: number, icon: 'coin' | 'stardust', value: number, color: string): void => {
     header.add([
