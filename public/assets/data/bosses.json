@@ -229,6 +229,7 @@
       "Dark Dragon spreads his wings and flies away."
     ],
     "rewards": {
+      "equipmentId": "dragonscale-armor",
       "experience": 4000,
       "gold": 2400,
       "stardust": 160,
@@ -266,6 +267,7 @@
       "But remember... a true monster tamer's adventure never truly ends..."
     ],
     "rewards": {
+      "equipmentId": "crown-of-stars",
       "experience": 5000,
       "gold": 3000,
       "stardust": 200,

@@ -10,10 +10,11 @@ import type {
 import { loadEquipmentData } from '../../../src/systems/EquipmentSystem'
 import { giveEarnedGear } from '../../../src/systems/GearRewardSystem'
 import { createInitialGameState } from '../../../src/systems/GameStateManager'
+import { getShopInventory } from '../../../src/systems/ShopSystem'
 import { loadQuestData } from '../../../src/systems/QuestSystem'
 import { loadAreaData, loadBossData } from '../../../src/systems/WorldSystem'
 
-// Intent: these twenty quests, bosses and chests each give their own piece of gear, once.
+// Intent: these twenty-six quests, bosses and chests each give their own piece of gear, once.
 
 vi.mock('../../../src/events/EventBus', () => ({ EventBus: { emit: vi.fn() } }))
 
@@ -36,6 +37,8 @@ const BOSSES = {
   crystallix: 'steel-brigandine',
   emberlord: 'mythril-fortress-plate',
   pearlqueen: 'mythril-tiara',
+  'dark-dragon': 'dragonscale-armor',
+  umbralsovereign: 'crown-of-stars',
 }
 const CHESTS = {
   'forest-chest-1': 'wizards-hat',
@@ -45,6 +48,10 @@ const CHESTS = {
   'volcano-chest-2': 'mythril-crown',
   'grotto-chest-1': 'mythril-arcane-vestments',
   'grotto-chest-2': 'ring-of-fortitude',
+  'marsh-chest-1': 'champions-helm',
+  'marsh-chest-2': 'guardian-plate',
+  'marsh-chest-3': 'celestial-robe',
+  'marsh-chest-4': 'amulet-of-the-cosmos',
 }
 
 describe('gear from quests, bosses and chests', () => {
@@ -83,6 +90,15 @@ describe('gear from quests, bosses and chests', () => {
       const { pieces } = giveEarnedGear({ ...createInitialGameState('Hero'), [done]: [id] })
       expect(pieces.map(({ equipmentId }) => equipmentId)).toEqual([piece])
     }
+  })
+
+  it('leaves no piece of gear that neither the shop sells nor the game gives', () => {
+    const sold = getShopInventory('village-shop')!
+      .items.filter(({ type }) => type === 'equipment')
+      .map(({ id }) => id)
+    const given = giveEarnedGear(everything()).pieces.map(({ equipmentId }) => equipmentId)
+    const all = read<Equipment>('equipment.json').map(({ equipmentId }) => equipmentId)
+    expect([...sold, ...given].sort()).toEqual(all.sort())
   })
 
   it('gives no second copy of a piece the hero wears', () => {

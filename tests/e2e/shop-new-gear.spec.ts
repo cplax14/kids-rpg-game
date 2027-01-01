@@ -23,15 +23,19 @@ import {
 /**
  * Intent: the village shop sells more gear as the player reaches new areas, says so once on the map,
  * and tells what a piece is, what it changes and whether the hero can wear it before the player pays.
- * Source: the plan for the gear no player could get: the shop takes 18 of the pieces.
+ * Source: the plan for the gear no player could get: the shop takes 23 of the pieces.
  */
 
 const NEWS = 'The village shop has new gear!'
-const AREAS = ['whispering-forest', 'crystal-caves', 'volcanic-peak']
+const AREAS = ['whispering-forest', 'crystal-caves', 'volcanic-peak', 'shadow-marsh']
 
-const equipment: { name: string; levelRequirement: number }[] = JSON.parse(
-  readFileSync('public/assets/data/equipment.json', 'utf8'),
-)
+const equipment: {
+  name: string
+  slot: string
+  levelRequirement: number
+  statModifiers: { magicAttack?: number }
+  specialEffect?: string
+}[] = JSON.parse(readFileSync('public/assets/data/equipment.json', 'utf8'))
 
 async function openGearList(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -130,7 +134,7 @@ test('the full gear list can be read, and says what a piece does before the play
 
   const list = await shopTexts(page)
   const names = await gearNames(page)
-  expect(names).toHaveLength(24)
+  expect(names).toHaveLength(29)
   expectAllReadable(list)
   const noteUnder = (name: string): string => {
     const row = list.find(({ text }) => text === name)!
@@ -153,13 +157,18 @@ test('the full gear list can be read, and says what a piece does before the play
     await page.mouse.move(row.left + 1, row.top + 1)
     const texts = await shopTexts(page)
     expectAllReadable(texts)
-    const { levelRequirement } = equipment.find((piece) => piece.name === name)!
+    const { slot, levelRequirement, statModifiers, specialEffect } = equipment.find(
+      (piece) => piece.name === name,
+    )!
     const shown = texts.map(({ text }) => text.replace(/\n/g, ' '))
     expect(shown).toContain(`Level: ${levelRequirement}`)
-    const isWeapon = /Sword|Staff|Bow/.test(name)
+    const isWeapon = slot === 'weapon'
     expect(shown).toContain(isWeapon ? 'Next to your Wooden Sword:' : 'Next to wearing nothing:')
     expect(shown.some((text) => text.startsWith('You are level 3.'))).toBe(levelRequirement > 3)
-    expect(shown.some((text) => text.startsWith('Helps magic attacks.'))).toBe(/Staff/.test(name))
+    expect(shown.some((text) => text.startsWith('Helps magic attacks.'))).toBe(
+      isWeapon && !!statModifiers.magicAttack,
+    )
+    if (specialEffect) expect(shown).toContain(`Special: ${specialEffect}`)
   }
 
   const row = list.find(({ text }) => text === 'Iron Sword')!
