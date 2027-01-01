@@ -140,6 +140,8 @@ test('the first fight earns its badges once, and the Badges tab marks them', asy
   const before = await readState(page)
 
   await meetMonster(page)
+  // Another could catch the idle hero on the map after it, and that fight would hide the pop-ups
+  await clearMonsters(page)
   await setFightSpeed(page, QUICK_FIGHT)
   await throwCapsule(page, 0)
   await waitForScene(page, 'WorldScene')
