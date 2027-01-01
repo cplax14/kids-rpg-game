@@ -177,6 +177,7 @@ test('Escape answers no to the Save page question, and only then closes the menu
   await clickText(page, 'Slot 2')
   await nextStep(page)
   const saved = await slots()
+  // A second press on the slot within half a second counts as a double click and asks nothing
   await page.waitForTimeout(600)
   await clickText(page, 'Slot 2')
   await nextStep(page)
