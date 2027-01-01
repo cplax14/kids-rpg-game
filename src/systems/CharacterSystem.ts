@@ -328,6 +328,16 @@ export function isPlayerAlive(player: PlayerCharacter): boolean {
   return player.stats.currentHp > 0
 }
 
+/**
+ * The hero's stats in a fight, with the gear they wear. The HP and MP that gear adds start full, so
+ * a hurt hero is missing as much in the fight as on the map. Fights never write HP or MP back to the
+ * hero, so the bonuses cannot pile up.
+ */
 export function getEffectiveStats(player: PlayerCharacter): CharacterStats {
-  return applyEquipmentStats(player.stats, player.equipment)
+  const stats = applyEquipmentStats(player.stats, player.equipment)
+  return {
+    ...stats,
+    currentHp: stats.currentHp + stats.maxHp - player.stats.maxHp,
+    currentMp: stats.currentMp + stats.maxMp - player.stats.maxMp,
+  }
 }

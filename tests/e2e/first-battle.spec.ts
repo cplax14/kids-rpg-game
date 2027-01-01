@@ -16,6 +16,7 @@ import {
   isCaptureButtonHighlighted,
   isTutorialComplete,
   markTutorialComplete,
+  meetMonster,
   resetTutorials,
 } from './game-helpers'
 
@@ -114,27 +115,7 @@ async function letGameRun(page: Page, ms: number): Promise<void> {
 }
 
 // A low roll as a fight starts brings a second enemy, unless the game allows only one
-const ALONE = [0.9, 1] as const
 const WITH_COMPANY = [0, 0.1] as const
-
-/**
- * Puts the player on a roaming monster, which starts a fight the way walking into
- * it does. Whatever the village spawned, the monster met is the same each time.
- */
-async function meetMonster(page: Page, rolls: readonly [number, number] = ALONE): Promise<void> {
-  await withRolls(page, rolls, async () => {
-    await page.evaluate(() => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const world = (window as any).game.scene.getScene('WorldScene')
-      for (const monster of world.roamingMonsters) {
-        Object.assign(monster, { speciesId: 'madcheeks', level: 1 })
-      }
-      const { x, y } = world.roamingMonsters[0].sprite
-      world.player.sprite.body.reset(x, y)
-    })
-    await waitForScene(page, 'BattleScene')
-  })
-}
 
 async function startFirstBattle(page: Page): Promise<void> {
   await meetMonster(page)

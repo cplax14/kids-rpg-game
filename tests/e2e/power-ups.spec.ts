@@ -9,6 +9,7 @@ import {
   enterArea,
   expectAllReadable,
   markTutorialComplete,
+  meetBoss,
   outside,
   overlaps,
   press,
@@ -612,26 +613,14 @@ test('chests, the village shop and a boss put power-ups in the bag', async ({ pa
       slot.item.itemId === 'power-up-plant' ? { ...slot, quantity: slot.item.maxStack } : slot,
     )
     GameStateManager.setGameState(game, { ...state, inventory: { ...state.inventory, items } })
-    const boss = game.cache.json
-      .get('bosses-data')
-      .find((b: { bossId: string }) => b.bossId === 'thornwarden')
-    game.scene.getScene('WorldScene').triggerBossEncounter(boss)
   })
+  await meetBoss(page, 'thornwarden')
   const active = (scene: string) =>
     page.evaluate(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (scene) => (window as any).game.scene.isActive(scene),
       scene,
     )
-  await expect
-    .poll(
-      async () => {
-        await pressKey(page, 'Space')
-        return active('BattleScene')
-      },
-      { timeout: 30000 },
-    )
-    .toBe(true)
   await setFightSpeed(page, QUICK_FIGHT)
   await waitForPlayerTurn(page)
   await page.evaluate(() => {

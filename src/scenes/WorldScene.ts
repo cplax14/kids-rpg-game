@@ -34,6 +34,7 @@ import { XP_BENCH_PERCENTAGE } from '../models/constants'
 import { createCombatantFromPlayer, createCombatantFromEnemy } from '../systems/CombatSystem'
 import {
   addExperienceWithInfo,
+  getEffectiveStats,
   updatePlayerGold,
   updatePlayerStardust,
   getPlayerAbilitiesAtLevel,
@@ -1837,7 +1838,7 @@ export class WorldScene extends Phaser.Scene {
         const playerAbilities = this.getPlayerAbilities()
         const playerCombatant = createCombatantFromPlayer(
           gameState.player.name,
-          gameState.player.stats,
+          getEffectiveStats(gameState.player),
           playerAbilities,
         )
 
@@ -2433,7 +2434,7 @@ export class WorldScene extends Phaser.Scene {
       const playerAbilities = this.getPlayerAbilities()
       const playerCombatant = createCombatantFromPlayer(
         gameState.player.name,
-        gameState.player.stats,
+        getEffectiveStats(gameState.player),
         playerAbilities,
       )
 
