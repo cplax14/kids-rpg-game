@@ -218,22 +218,17 @@ export class WorldScene extends Phaser.Scene {
     if (data.savePlace) setSavePlace(data.savePlace)
     if (data.newGame || data.savedState) setPlayTime(this, data.playTime ?? 0)
 
+    // Load game data into systems
+    this.loadGameData()
+
     const isNewGame = !hasGameState(this)
 
     // Initialize game state - either from save or new
     if (data.savedState) {
-      setGameState(this, data.savedState)
+      // Older saves list only the area they were made in
+      setGameState(this, getProvenAreas(data.savedState).reduce(addVisitedArea, data.savedState))
     } else if (isNewGame) {
       setGameState(this, createInitialGameState('Hero'))
-    }
-
-    // Load game data into systems
-    this.loadGameData()
-
-    // Older saves list only the area they were made in. Adding the rest takes the area data, which the
-    // title screen does not have
-    if (data.savedState) {
-      setGameState(this, getProvenAreas(data.savedState).reduce(addVisitedArea, data.savedState))
     }
 
     // Give starter content only when explicitly starting a new game
