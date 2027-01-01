@@ -189,6 +189,54 @@ export async function withRolls<T>(
   }
 }
 
+// Too high a roll as a fight starts to bring a second enemy
+const ALONE = [0.9, 1] as const
+
+/**
+ * Puts the player on a roaming monster, which starts a fight the way walking into
+ * it does. Whatever the village spawned, the monster met is the same each time.
+ */
+export async function meetMonster(
+  page: Page,
+  rolls: readonly [number, number] = ALONE,
+): Promise<void> {
+  await withRolls(page, rolls, async () => {
+    await page.evaluate(() => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const world = (window as any).game.scene.getScene('WorldScene')
+      for (const monster of world.roamingMonsters) {
+        Object.assign(monster, { speciesId: 'madcheeks', level: 1 })
+      }
+      const { x, y } = world.roamingMonsters[0].sprite
+      world.player.sprite.body.reset(x, y)
+    })
+    await waitForScene(page, 'BattleScene')
+  })
+}
+
+/** Starts a boss's fight the way walking into the boss does, and clicks through what the boss says. */
+export async function meetBoss(page: Page, bossId: string): Promise<void> {
+  await page.evaluate((bossId) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const world = (window as any).game.scene.getScene('WorldScene')
+    // A monster wandering into the player would start its own fight first
+    world.roamingEncounterInProgress = true
+    world.triggerBossEncounter(window.__TEST_EXPORTS__!.WorldSystem.getBoss(bossId))
+  }, bossId)
+  await expect
+    .poll(
+      async () => {
+        await clickCanvas(page, 640, 360)
+        return page.evaluate(() =>
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (window as any).game.scene.isActive('BattleScene'),
+        )
+      },
+      { timeout: 0 },
+    )
+    .toBe(true)
+}
+
 /**
  * Waits for a teammate's turn, a still camera and still pictures, since a click can miss while either
  * moves. The camera keeps its own pace, so in a quick fight the turn starts while it still fades in or

@@ -3,6 +3,7 @@ import {
   clickCanvas,
   enterArea,
   markTutorialComplete,
+  meetBoss,
   setFightSpeed,
   startNewGame,
   waitForPlayerTurn,
@@ -48,25 +49,7 @@ async function enterMarsh(page: Page): Promise<void> {
 
 async function startFight(page: Page): Promise<void> {
   await enterMarsh(page)
-  await page.evaluate(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const world = (window as any).game.scene.getScene('WorldScene')
-    // A monster wandering into the player would start its own fight first
-    world.roamingEncounterInProgress = true
-    world.triggerBossEncounter(window.__TEST_EXPORTS__!.WorldSystem.getBoss('dark-dragon'))
-  })
-  await expect
-    .poll(
-      async () => {
-        await clickCanvas(page, 640, 360) // through what he says first
-        return page.evaluate(() =>
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (window as any).game.scene.isActive('BattleScene'),
-        )
-      },
-      { timeout: 60000 },
-    )
-    .toBe(true)
+  await meetBoss(page, 'dark-dragon')
   await waitForPlayerTurn(page)
   await setFightSpeed(page, 8)
   await page.evaluate(() => {

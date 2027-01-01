@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   createNewPlayer,
@@ -11,8 +12,10 @@ import {
   updatePlayerPosition,
   updatePlayerGold,
   isPlayerAlive,
+  getEffectiveStats,
 } from '../../../src/systems/CharacterSystem'
 import { MAX_LEVEL, XP_TABLE } from '../../../src/models/constants'
+import type { Equipment } from '../../../src/models/types'
 
 // Mock EventBus to prevent Phaser dependency
 vi.mock('../../../src/events/EventBus', () => ({
@@ -300,5 +303,24 @@ describe('isPlayerAlive', () => {
   it('returns false when HP is 0', () => {
     const player = damagePlayer(createNewPlayer('Hero'), 999)
     expect(isPlayerAlive(player)).toBe(false)
+  })
+})
+
+// Intent: in a fight the hero has the HP and MP bonuses of the gear they wear, and a hurt hero has them
+// too.
+describe('getEffectiveStats', () => {
+  it('leaves a hurt hero missing the same HP and MP as without the gear', () => {
+    const gear: Equipment[] = JSON.parse(readFileSync('public/assets/data/equipment.json', 'utf8'))
+    const hero = createNewPlayer('Hero')
+    const stats = getEffectiveStats({
+      ...hero,
+      stats: { ...hero.stats, currentHp: 50, currentMp: 10 },
+      equipment: {
+        ...hero.equipment,
+        accessory: gear.find(({ equipmentId }) => equipmentId === 'mythril-charm')!,
+      },
+    })
+    // Of 120 HP and 40 MP, 70 and 30 are missing. The charm adds 20 HP and 15 MP.
+    expect(stats).toMatchObject({ maxHp: 140, currentHp: 70, maxMp: 55, currentMp: 25 })
   })
 })
