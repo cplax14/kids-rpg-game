@@ -59,6 +59,32 @@ export interface Equipment {
   readonly specialEffect: string | null
 }
 
+/** What worn gear does in a fight beyond its stats. Chances and shares run from 0 to 1. */
+export interface GearEffects {
+  /** Chance that an attack burns each enemy it hits. */
+  readonly burnChance?: number
+  /** Chance that an attack strikes a second time. */
+  readonly secondStrikeChance?: number
+  /** Added to the chance of a critical hit. */
+  readonly criticalChance?: number
+  /** How much less MP everything costs, in percent. */
+  readonly mpDiscountPercent?: number
+  /** Share of fire damage that the wearer is spared. */
+  readonly fireDamageCut?: number
+  /** Share of all damage that the others on the wearer's side are spared. */
+  readonly allyDamageCut?: number
+  /** Share of full HP the wearer recovers as each of their turns starts. */
+  readonly hpPerTurn?: number
+  /** Share of full MP the wearer recovers as each of their turns starts. */
+  readonly mpPerTurn?: number
+  /** Share of full HP the wearer stands up again with, the first time they are knocked out. */
+  readonly reviveHp?: number
+  /** Share by which everyone on the wearer's side attacks harder, the wearer too. */
+  readonly partyAttack?: number
+  /** Share of a won fight's experience that is paid on top of it. */
+  readonly bonusExperience?: number
+}
+
 // ── Monster Gear ──
 
 export type MonsterGearSlot = 'collar' | 'saddle' | 'charm' | 'claws'
@@ -156,6 +182,7 @@ export type StatusEffectType =
   | 'strong'
   | 'big'
   | 'small'
+  | 'burn'
 
 export interface StatusEffect {
   readonly id: string
@@ -289,6 +316,9 @@ export interface BattleCombatant {
   readonly cooldowns: ReadonlyArray<AbilityCooldown>
   /** The last attack made, which Copy repeats. A null ability is the normal attack. */
   readonly lastMove?: Move
+  readonly gearEffects?: GearEffects
+  /** Set once worn gear has brought this fighter back, which it does once a fight. */
+  readonly wasRevived?: boolean
 }
 
 export type BattleActionType = 'attack' | 'ability' | 'item' | 'capture' | 'flee' | 'defend' | 'power_up'

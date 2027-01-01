@@ -67,6 +67,7 @@ import { createSquadCombatants } from '../systems/SquadSystem'
 import { discoverMultipleSpecies } from '../systems/BestiarySystem'
 import { addItem, getItem, loadItemData, getItemQuantity } from '../systems/InventorySystem'
 import { loadEquipmentData } from '../systems/EquipmentSystem'
+import { wearGear } from '../systems/GearEffectSystem'
 import { loadDialogData } from '../systems/DialogSystem'
 import { loadTraitData } from '../systems/TraitSystem'
 import { loadEvolutionChains } from '../systems/EvolutionSystem'
@@ -1822,10 +1823,13 @@ export class WorldScene extends Phaser.Scene {
 
       this.time.delayedCall(400, () => {
         const playerAbilities = this.getPlayerAbilities()
-        const playerCombatant = createCombatantFromPlayer(
-          gameState.player.name,
-          getEffectiveStats(gameState.player),
-          playerAbilities,
+        const playerCombatant = wearGear(
+          createCombatantFromPlayer(
+            gameState.player.name,
+            getEffectiveStats(gameState.player),
+            playerAbilities,
+          ),
+          gameState.player.equipment,
         )
 
         const squadCombatants = createSquadCombatants(gameState.squad)
@@ -2383,10 +2387,13 @@ export class WorldScene extends Phaser.Scene {
 
       // Create player combatant
       const playerAbilities = this.getPlayerAbilities()
-      const playerCombatant = createCombatantFromPlayer(
-        gameState.player.name,
-        getEffectiveStats(gameState.player),
-        playerAbilities,
+      const playerCombatant = wearGear(
+        createCombatantFromPlayer(
+          gameState.player.name,
+          getEffectiveStats(gameState.player),
+          playerAbilities,
+        ),
+        gameState.player.equipment,
       )
 
       // Create squad combatants

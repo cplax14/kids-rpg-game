@@ -10,6 +10,9 @@ import {
   createBattle,
   executeAction,
   processStatusEffects,
+  recoverFromGear,
+  describeRevival,
+  addGearExperience,
   getEnemyAction,
   isSleeping,
   calculateBattleRewards,
@@ -902,7 +905,9 @@ export class BattleScene extends Phaser.Scene {
     if (!current) return
 
     // Process status effects at start of turn
-    this.battle = processStatusEffects(this.battle, current.combatantId)
+    const before = this.battle
+    this.battle = processStatusEffects(before, current.combatantId, this.getActionOptions())
+    this.battle = recoverFromGear(this.battle, current.combatantId)
 
     // Tick cooldowns for this combatant (reduce by 1 turn)
     this.battle = tickCombatantCooldowns(this.battle, current.combatantId)
@@ -910,13 +915,22 @@ export class BattleScene extends Phaser.Scene {
 
     const updatedCurrent = this.findCurrentCombatant(current.combatantId)
     if (updatedCurrent && updatedCurrent.stats.currentHp <= 0) {
-      this.knockOutByPoison(updatedCurrent.combatantId)
+      this.knockOutAtTurnStart(updatedCurrent.combatantId)
       return
     }
 
     this.hud.updatePlayerStats(this.battle.playerSquad)
     this.hud.updateEnemyStats(this.battle.enemySquad, this.enemyPositions)
 
+    const revival = describeRevival(before, this.battle)
+    if (revival) {
+      this.hud.showMessage(revival).then(() => this.takeTurn(current))
+      return
+    }
+    this.takeTurn(current)
+  }
+
+  private takeTurn(current: BattleCombatant): void {
     if (this.dragonFight) {
       // A turn slept through still counts, or he would hold his attack for as long as they sleep.
       if (current.isPlayer) this.dragonFight = noteTurn(this.dragonFight, current.combatantId)
@@ -925,6 +939,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     // Check if sleeping
+    const updatedCurrent = this.findCurrentCombatant(current.combatantId)
     if (updatedCurrent && isSleeping(updatedCurrent)) {
       this.hud.showMessage(`${updatedCurrent.name} is asleep!`).then(() => {
         this.advanceToNextTurn()
@@ -960,7 +975,7 @@ export class BattleScene extends Phaser.Scene {
    * The name and health bar wait for the picture to go, as after a hit. The next turn's start finds
    * out whether this ended the fight.
    */
-  private knockOutByPoison(combatantId: string): void {
+  private knockOutAtTurnStart(combatantId: string): void {
     const sprite = this.findSprite(combatantId)
     const knockout = sprite ? playKnockout(this, sprite) : Promise.resolve()
     knockout.then(() => {
@@ -1746,6 +1761,15 @@ export class BattleScene extends Phaser.Scene {
     })
   }
 
+  /**
+   * Until the save's first capture, protect enemies from being killed so the
+   * player can capture their first monster (never applies to bosses)
+   */
+  private getActionOptions(): ActionOptions | undefined {
+    const enemyMinHp = getFirstCaptureEnemyMinHp(getGameState(this), this.isBossBattle)
+    return enemyMinHp ? { enemyMinHp } : undefined
+  }
+
   private executeActionAndAnimate(action: BattleAction): void {
     // Before the spikes and claw branch off, so that a power-up used on them leaves the bag too
     if (action.type === 'power_up' && action.itemId) {
@@ -1759,12 +1783,7 @@ export class BattleScene extends Phaser.Scene {
       return
     }
 
-    // Until the save's first capture, protect enemies from being killed so the
-    // player can capture their first monster (never applies to bosses)
-    const enemyMinHp = getFirstCaptureEnemyMinHp(getGameState(this), this.isBossBattle)
-    const options: ActionOptions | undefined = enemyMinHp ? { enemyMinHp } : undefined
-
-    const result = executeAction(this.battle, action, options)
+    const result = executeAction(this.battle, action, this.getActionOptions())
     this.battle = result.battle
 
     // Track last targeted enemy for default target selection
@@ -1784,7 +1803,7 @@ export class BattleScene extends Phaser.Scene {
       attackAnimation =
         action.type === 'power_up'
           ? this.animatePowerUp(action, result)
-          : this.animateAttack(action, result)
+          : this.animateStrikes(action, result)
     }
     // Check if we should show capture hint (first battle only)
     if (result.damage > 0 && action.targetId) this.checkAndShowCaptureHint(action.targetId)
@@ -1870,6 +1889,10 @@ export class BattleScene extends Phaser.Scene {
     )
   }
 
+  private async animateStrikes(action: BattleAction, result: ActionResult): Promise<void> {
+    for (const strike of result.strikes ?? [result]) await this.animateAttack(action, strike)
+  }
+
   /** @param copied the move Copy repeated, which is not among the attacker's own */
   private animateAttack(
     action: BattleAction,
@@ -1887,7 +1910,10 @@ export class BattleScene extends Phaser.Scene {
 
     const hits = result.targetResults.flatMap((hit) => {
       const sprite = this.findSprite(hit.targetId)
-      const target = this.findCurrentCombatant(hit.targetId)
+      // As this strike left it: a second one may have knocked it out since
+      const target = result.battle.enemySquad
+        .concat(result.battle.playerSquad)
+        .find((c) => c.combatantId === hit.targetId)
       if (!sprite || !target) return []
       const plan = selectBattleEffect(ability, hit, target.stats.currentHp)
       return plan ? [{ target: sprite, damage: hit.damage, plan }] : []
@@ -1989,9 +2015,10 @@ export class BattleScene extends Phaser.Scene {
     const bossRewards = isBoss ? this.bossData!.rewards : null
     const normalRewards = calculateBattleRewards(this.battle)
 
-    const rewards = bossRewards
+    const earned = bossRewards
       ? { experience: bossRewards.experience, gold: bossRewards.gold, stardust: bossRewards.stardust ?? 0 }
       : normalRewards
+    const rewards = { ...earned, experience: addGearExperience(this.battle, earned.experience) }
 
     // Generate loot (for non-boss battles)
     const speciesIds = this.sceneData.enemySpeciesIds ?? []

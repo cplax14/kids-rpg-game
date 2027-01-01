@@ -164,6 +164,8 @@ export const BATTLE_SPIRIT_ACCURACY_BONUS = 3
 // ── Status Effect Constants ──
 
 export const POISON_DAMAGE_PERCENT = 0.1
+export const BURN_DAMAGE_PERCENT = 0.05
+export const BURN_TURNS = 3
 export const REGEN_HEAL_PERCENT = 0.08
 export const SLOW_SPEED_MULTIPLIER = 0.5
 export const HASTE_SPEED_MULTIPLIER = 1.5

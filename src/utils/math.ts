@@ -67,12 +67,13 @@ export function calculateDamage(
   attackerElement: MonsterElement,
   defenderElement: MonsterElement,
   attackerLuck: number,
+  criticalBonus: number = 0,
 ): { readonly damage: number; readonly isCritical: boolean } {
   const baseDamage = (attackerAttack * abilityPower) / Math.max(defenderDefense, 1)
   const elementMultiplier = getElementMultiplier(attackerElement, defenderElement)
   const variance = randomFloat(DAMAGE_VARIANCE_MIN, DAMAGE_VARIANCE_MAX)
 
-  const critRate = BASE_CRITICAL_RATE + attackerLuck * LUCK_CRITICAL_BONUS
+  const critRate = BASE_CRITICAL_RATE + attackerLuck * LUCK_CRITICAL_BONUS + criticalBonus
   const isCritical = randomChance(critRate)
   const critMultiplier = isCritical ? CRITICAL_HIT_MULTIPLIER : 1.0
 
