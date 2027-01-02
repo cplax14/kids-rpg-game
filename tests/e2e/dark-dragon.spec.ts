@@ -25,7 +25,7 @@ const POWER_UPS_BUTTON = { x: 165, y: 690 }
 const FIRE_IN_TRAY = { x: 376, y: 505 }
 
 /** A fifth of the health Dark Dragon has. */
-const SPIKES_CRASH = 220
+const SPIKES_CRASH = 341
 
 async function enterMarsh(page: Page): Promise<void> {
   await startNewGame(page)

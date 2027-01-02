@@ -142,6 +142,7 @@
     "name": "Emberlord",
     "title": "Lord of the Volcanic Peak",
     "level": 15,
+    "healthScale": 1.6,
     "areaId": "volcanic-peak",
     "position": { "x": 640, "y": 640 },
     "introDialog": [
@@ -180,6 +181,7 @@
     "name": "Pearl Queen",
     "title": "Sovereign of the Tides",
     "level": 18,
+    "healthScale": 1.45,
     "areaId": "seaside-grotto",
     "position": { "x": 544, "y": 544 },
     "introDialog": [
@@ -218,7 +220,7 @@
     "name": "Dark Dragon",
     "title": "Seen near here",
     "level": 20,
-    "healthScale": 1.15,
+    "healthScale": 1.78,
     "areaId": "shadow-marsh",
     "position": { "x": 320, "y": 800 },
     "introDialog": [
@@ -246,6 +248,7 @@
     "name": "Umbral Sovereign",
     "title": "Master of Shadows",
     "level": 22,
+    "healthScale": 1.25,
     "areaId": "shadow-marsh",
     "position": { "x": 576, "y": 576 },
     "introDialog": [
