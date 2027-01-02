@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { FONTS } from '../../config'
 import { itemPicture, MENU_ICON_SHEET, MENU_ICONS, type MenuIcon } from './menuIcons'
+import { AROUND_DATA } from './MenuKeys'
 
 export const MENU_COLORS = {
   DIM: 0x0a0a14,
@@ -137,4 +138,36 @@ export function drawBar(graphics: Phaser.GameObjects.Graphics, { x, y, width, he
   })
   graphics.fillStyle(color, 1)
   graphics.fillPoints(points, true)
+}
+
+/** The tall ▲ and ▼ beside a list of boxes, faded where the list ends. */
+export function addArrows(
+  scene: Phaser.Scene,
+  { x, y, height }: Pick<Area, 'x' | 'y' | 'height'>,
+  canMove: { readonly up: boolean; readonly down: boolean },
+  onPress: (way: -1 | 1) => void,
+): Phaser.GameObjects.Container[] {
+  const each = (height - 12) / 2
+  const arrows = [
+    ['▲', -1, y, canMove.up],
+    ['▼', 1, y + each + 12, canMove.down],
+  ] as const
+  return arrows.map(([label, way, top, can]) => {
+    const { button, press } = addButton(
+      scene,
+      { x, y: top, width: MIN_BUTTON, height: each },
+      { fill: MENU_COLORS.PANEL, edge: MENU_COLORS.QUIET },
+      () => onPress(way),
+      [addWords(scene, MIN_BUTTON / 2, each / 2, label, 40).setOrigin(0.5)],
+    )
+    press.setData(AROUND_DATA, true)
+    return button.setAlpha(can ? 1 : 0.35)
+  })
+}
+
+/** How many rows a finger drawn over the boxes moves them. */
+export function draggedRows(pointer: Phaser.Input.Pointer, grid: Area, rowHeight: number): number {
+  const { downX, downY, upY } = pointer
+  const inside = downX >= grid.x && downX <= grid.x + grid.width && downY >= grid.y && downY <= grid.y + grid.height
+  return inside ? Math.round((downY - upY) / rowHeight) : 0
 }

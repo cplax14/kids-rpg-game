@@ -63,7 +63,7 @@ const QUESTION_X = PANEL_WIDTH / 2 - 150
 const QUESTION_Y = 285
 
 // The longest time between the two presses of a double click, as Windows has it unless changed
-const DOUBLE_CLICK_MS = 500
+export const DOUBLE_CLICK_MS = 500
 
 // Two saves that differ are not a failure: loading or saving the slot asks the player which one to use
 const markAfterSync = ({ success, action }: SyncResult): SyncStatus =>

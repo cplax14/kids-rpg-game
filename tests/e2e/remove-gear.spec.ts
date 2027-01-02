@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
-import { clickMiddle, clickText, menuBoxes, waitForScene, waitForTestExports } from './game-helpers'
+import { clickText, menuBoxes, waitForScene, waitForTestExports } from './game-helpers'
 
 /**
- * Intent: pressing Remove under a worn piece of gear on the menu's Equipment page takes it off and
- * puts it back in the list.
+ * Intent: pressing Take off for a worn piece of gear on the menu's Equipment page takes it off, and
+ * opens its slot's list with the piece in it.
  * Source: a bug where the click area of the whole card lay over Remove and took the press.
  */
 
@@ -70,27 +70,20 @@ const ownedGear = (page: Page) =>
     }
   })
 
-async function clickRemoveUnder(page: Page, title: string) {
-  const texts = await menuBoxes(page)
-  const card = texts.find(({ text }) => text === title)!
-  const middle = (card.left + card.right) / 2
-  const [remove] = texts
-    .filter(
-      ({ text, left, right, top }) =>
-        text === 'Remove' && left < middle && right > middle && top > card.bottom,
-    )
-    .sort((a, b) => a.top - b.top)
-  await clickMiddle(page, remove)
+/** Picks the slot, which shows what is worn there, and takes it off. */
+async function takeOff(page: Page, title: string) {
+  await clickText(page, title)
+  await clickText(page, 'Take off')
 }
 
-test('Remove takes off that piece of gear and shows it in its list', async ({ page }) => {
+test('Take off takes off that piece of gear and shows it in its list', async ({ page }) => {
   const worn: Record<Slot, string | null> = await openMenuWearingGear(page)
   const { bag } = await ownedGear(page)
   await clickText(page, 'Equipment')
 
   for (const { slot, title } of SLOTS) {
     const piece = worn[slot]!
-    await clickRemoveUnder(page, title)
+    await takeOff(page, title)
     worn[slot] = null
     bag.push(piece)
     await expect

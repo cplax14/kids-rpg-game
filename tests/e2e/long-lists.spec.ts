@@ -117,36 +117,38 @@ test('the Equipment page shows and equips every weapon, however many there are',
   expect(weapons.length).toBeGreaterThan(7)
   await clickText(page, 'Equipment')
 
-  const listed = async () =>
-    (await shownTexts(page, 'MenuScene')).filter(({ text }) => weapons.includes(text))
-  const seen: string[] = []
-  for (;;) {
-    const rows = await listed()
-    expectAllReadable(rows)
-    seen.push(...rows.map(({ text }) => text))
-    const lowest = rows[rows.length - 1]
-    await page.mouse.move(lowest.left + 1, lowest.top + 1)
-    await expect
-      .poll(async () => (await shownTexts(page, 'MenuScene')).map(({ text }) => text))
-      .toContain('Stat Bonus:')
-    const texts = await shownTexts(page, 'MenuScene')
-    expectAllReadable(texts)
-    const next = texts.find(({ text }) => text === '▼')
-    if (!next) break
-    await clickMiddle(page, next)
-    await expect.poll(async () => (await listed())[0].text).not.toBe(rows[0].text)
+  // A long name is on two lines in its box, and shows again beside the slot that wears it and below
+  const texts = async () =>
+    (await shownTexts(page, 'MenuScene')).map((box) => ({ ...box, text: box.text.replaceAll('\n', ' ') }))
+  /** The names in the list's boxes, right of the hero. */
+  const listed = async () => {
+    const all = await texts()
+    const heading = all.find(({ text }) => text === 'Weapons to try')!
+    const below = all.find(({ text }) => text === 'Wear it' || text === 'Take off' || text.startsWith('You can wear'))
+    return all.filter(
+      (box) => weapons.includes(box.text) && box.left >= heading.left && (!below || box.bottom < below.top - 20),
+    )
   }
-  expect(seen).toEqual(weapons)
+  const press = async (label: string) => clickMiddle(page, (await texts()).find(({ text }) => text === label)!)
 
-  // From the last piece back, since the last page then loses its only piece.
+  const seen = new Set<string>()
+  for (let presses = 0; presses <= weapons.length; presses++) {
+    const boxes = await listed()
+    expectAllReadable(boxes)
+    for (const { text } of boxes) seen.add(text)
+    if (seen.size === weapons.length) break
+    await press('▼')
+    await expect.poll(async () => (await listed()).map(({ text }) => text)).not.toEqual(boxes.map(({ text }) => text))
+  }
+  expect([...seen].sort()).toEqual([...weapons].sort())
+
+  // From the last piece back, since the last rows then lose their only piece.
   for (const name of [...weapons].reverse()) {
-    let texts = await shownTexts(page, 'MenuScene')
-    if (!texts.some(({ text }) => text === name)) {
-      await clickMiddle(page, texts.find(({ text }) => text === '▲')!)
-      await expect.poll(async () => (await listed()).map(({ text }) => text)).toContain(name)
-      texts = await shownTexts(page, 'MenuScene')
+    for (let presses = 0; presses < 8 && !(await listed()).some(({ text }) => text === name); presses++) {
+      await press('▲')
     }
-    await clickMiddle(page, buttonOf(texts, name, 'Equip'))
+    await clickMiddle(page, (await listed()).find(({ text }) => text === name)!)
+    await press('Wear it')
     await expect.poll(async () => (await bagAndWeapon(page)).weapon).toBe(name)
     expect(await listed(), `the list after equipping ${name}`).not.toEqual([])
   }

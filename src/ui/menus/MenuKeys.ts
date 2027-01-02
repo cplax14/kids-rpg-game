@@ -71,6 +71,11 @@ export class MenuKeys {
     this.question = null
   }
 
+  /** Takes the ring, if it shows, to the page's picked button. */
+  moveToPicked(): void {
+    if (this.spot) this.setFocus(this.startOf(this.targets()))
+  }
+
   private hide(): void {
     this.setFocus(null)
     this.spot = null

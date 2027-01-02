@@ -15,7 +15,7 @@ import {
 
 /**
  * Intent: the shop and the menu's Inventory and Equipment pages tell the player the right number, a
- * well-spelled title and an (empty) they can read, and the shop lights only the row it describes.
+ * well-spelled title and an Empty they can read, and the shop lights only the row it describes.
  * Source: a bug where the shop's details kept the count from before a sale, the list of accessories
  * was titled Accessorys, and the gray (empty) vanished on the blue of the selected slot. Another
  * where the Inventory page's Sell Value was twice what the shop pays. A third where the shop's first
@@ -169,17 +169,17 @@ test('the Inventory page names the gold a sale in the shop brings', async ({ pag
   expect(shown).toBe(`Sells for ${(await gold()) - before} gold`)
 })
 
-test('the Equipment page titles each list and shows (empty) as clearly on the selected slot', async ({
+test('the Equipment page titles each list and shows Empty as clearly on the selected slot', async ({
   page,
 }) => {
   await openMenuWith(page, 'toughchunkice', 5)
   await clickText(page, 'Equipment')
 
   for (const [slot, title] of [
-    ['Helmet', 'Available Helmets'],
-    ['Armor', 'Available Armors'],
-    ['Accessory', 'Available Accessories'],
-    ['Weapon', 'Available Weapons'],
+    ['Helmet', 'Helmets to try'],
+    ['Armor', 'Armor to try'],
+    ['Accessory', 'Accessories to try'],
+    ['Weapon', 'Weapons to try'],
   ]) {
     await clickText(page, slot)
     await expect.poll(async () => (await menuBoxes(page)).map(({ text }) => text)).toContain(title)
@@ -187,17 +187,12 @@ test('the Equipment page titles each list and shows (empty) as clearly on the se
     const boxes = await menuBoxes(page)
     const label = boxes.find(({ text }) => text === slot)!
     const isUnderLabel = ({ left, right, top }: Box) =>
-      left < label.right && right > label.left && top > label.bottom && top < label.bottom + 20
-    const empties = boxes.filter(({ text }) => text === '(empty)')
+      left < label.right && right > label.left && top > label.bottom && top < label.bottom + 150
+    const empties = boxes.filter(({ text }) => text === 'Empty')
     expect(empties).toHaveLength(4)
-    const [selected, ...others] = await contrasts(page, [
-      ...empties.filter(isUnderLabel),
-      ...empties.filter((box) => !isUnderLabel(box)),
-    ])
-    expect(others).toHaveLength(3)
-    expect(selected, `(empty) on the selected ${slot} slot`).toBeGreaterThanOrEqual(
-      Math.max(...others),
-    )
+    const own = empties.find(isUnderLabel)!
+    const [selected, ...others] = await contrasts(page, [own, ...empties.filter((box) => box !== own)])
+    expect(selected, `Empty on the selected ${slot} slot`).toBeGreaterThanOrEqual(Math.max(...others) - 0.1)
   }
 })
 

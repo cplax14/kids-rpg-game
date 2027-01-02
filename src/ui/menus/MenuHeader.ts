@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { COLORS } from '../../config'
 import { MAX_LEVEL } from '../../models/constants'
+import { getEffectiveStats } from '../../systems/CharacterSystem'
 import { getGameState } from '../../systems/GameStateManager'
 import { addButton, addIcon, addWords, drawBox, MENU_COLORS, type Area } from './menuParts'
 import { AROUND_DATA } from './MenuKeys'
@@ -18,7 +19,8 @@ export function createMenuHeader(
   onClose: () => void,
 ): Phaser.GameObjects.Container {
   const { player } = getGameState(scene)
-  const { stats } = player
+  // What a fight gives the hero, worn gear and all
+  const stats = getEffectiveStats(player)
   const header = scene.add.container(area.x, area.y)
 
   const back = scene.add.graphics()

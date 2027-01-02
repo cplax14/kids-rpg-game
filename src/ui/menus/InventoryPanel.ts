@@ -6,7 +6,7 @@ import { useItem, sortInventory, removeItem } from '../../systems/InventorySyste
 import { calculateItemSellPrice, getShopInventory } from '../../systems/ShopSystem'
 import { useItemOnPlayer, type ItemUseResult } from '../../systems/ItemEffectSystem'
 import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
-import { addButton, addItemPicture, addWords, toWholeUnits, drawBox, FRAME_DATA, MENU_COLORS, MIN_BUTTON, MIN_WORD, type Area } from './menuParts'
+import { addArrows, addButton, addItemPicture, addWords, draggedRows, toWholeUnits, drawBox, FRAME_DATA, MENU_COLORS, MIN_BUTTON, MIN_WORD, type Area } from './menuParts'
 import { ARROW_DATA, FIRST_DATA, PICKED_DATA, AROUND_DATA } from './MenuKeys'
 import type { Direction } from './nearestInDirection'
 
@@ -199,24 +199,14 @@ export class InventoryPanel {
       })
     })
 
-    const arrowHeight = (area.height - GAP) / 2
-    const arrows: ReadonlyArray<readonly ['▲' | '▼', -1 | 1, number]> = [
-      ['▲', -1, area.y],
-      ['▼', 1, area.y + arrowHeight + GAP],
-    ]
-    for (const [label, way, arrowY] of arrows) {
-      const canMove = way < 0 ? this.picks.firstRow > 0 : this.picks.firstRow + rows < this.rowCount
-      const { button, press } = addButton(
+    this.container.add(
+      addArrows(
         this.scene,
-        { x: area.x + gridWidth + GAP, y: arrowY, width: MIN_BUTTON, height: arrowHeight },
-        { fill: MENU_COLORS.PANEL, edge: MENU_COLORS.QUIET },
-        () => this.scroll(way * (this.visibleRows - 1)),
-        [addWords(this.scene, MIN_BUTTON / 2, arrowHeight / 2, label, 40).setOrigin(0.5)],
-      )
-      button.setAlpha(canMove ? 1 : 0.35)
-      press.setData(AROUND_DATA, true)
-      this.container.add(button)
-    }
+        { x: area.x + gridWidth + GAP, y: area.y, height: area.height },
+        { up: this.picks.firstRow > 0, down: this.picks.firstRow + rows < this.rowCount },
+        (way) => this.scroll(way * (this.visibleRows - 1)),
+      ),
+    )
   }
 
   private drawTile(slot: InventorySlot, row: number, area: Area): void {
@@ -280,10 +270,8 @@ export class InventoryPanel {
   private onDragEnd(pointer: Phaser.Input.Pointer): void {
     const { grid, question } = this
     if (!grid || question) return
-    const { downX, downY } = pointer
-    const inside = downX >= grid.x && downX <= grid.x + grid.width && downY >= grid.y && downY <= grid.y + grid.height
-    const rows = Math.round((downY - pointer.upY) / this.rowHeight)
-    if (inside && rows !== 0) this.scroll(rows)
+    const rows = draggedRows(pointer, grid, this.rowHeight)
+    if (rows !== 0) this.scroll(rows)
   }
 
   /** Why pressing Use would do nothing, for an item that is there to be used. */

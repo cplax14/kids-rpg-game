@@ -155,6 +155,29 @@ for (const [name, device] of [
       const reached = await walk(page, 'words')
       expect(kinds.map((kind) => kind.name).filter((kind) => !reached.includes(kind))).toEqual([])
     })
+
+    test('arrow keys alone reach every piece of gear in each slot’s list', async ({ page }) => {
+      await openMenuFromMap(page, { items: [] })
+      const gear = await page.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { game, __TEST_EXPORTS__ } = window as any
+        const { GameStateManager } = __TEST_EXPORTS__
+        const all: { name: string; slot: string }[] = game.cache.json.get('equipment-data')
+        const state = GameStateManager.getGameState(game)
+        GameStateManager.setGameState(game, { ...state, inventory: { ...state.inventory, equipment: all } })
+        return all.map(({ name, slot }) => ({ name, slot }))
+      })
+      await clickText(page, 'Equipment')
+      await nextStep(page)
+      for (const [slot, title] of [['helmet', 'Helmet'], ['armor', 'Armor'], ['weapon', 'Weapon'], ['accessory', 'Accessory']]) {
+        await clickText(page, title)
+        await nextStep(page)
+        // A level 1 hero's boxes say the level they need after the name
+        const reached = (await walk(page, 'words')).map((label) => label.replace(/ Lv \d+$/, ''))
+        const names = gear.filter((piece) => piece.slot === slot).map((piece) => piece.name)
+        expect(names.filter((name) => !reached.includes(name)), `${title} not reached`).toEqual([])
+      }
+    })
   })
 }
 
