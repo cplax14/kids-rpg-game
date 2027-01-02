@@ -91,17 +91,17 @@ test.describe('with a mouse and a touch screen', () => {
     await enterWorld(page)
     await resize(page, 900, 720)
     await resize(page, 1280, 720)
-    // The quest panel's button, 60 in from the window's right edge and as far down
-    await page.mouse.click(1220, 60)
-    await eventually
-      .poll(() =>
-        page.evaluate(
-          () =>
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (window as any).game.scene.getScene('WorldScene').guidanceHUD.collapseButton.text,
-        ),
+    // The quest panel's button, 60 in from the window's right edge and as far down. A badge pop-up can
+    // lie over it and take a press to close itself, so this presses again until the panel folds.
+    await expect(async () => {
+      await page.mouse.click(1220, 60)
+      const sign = await page.evaluate(
+        () =>
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (window as any).game.scene.getScene('WorldScene').guidanceHUD.collapseButton.text,
       )
-      .toBe('+')
+      expect(sign).toBe('+')
+    }).toPass()
     // The ☰ button, at the right edge above the A button
     await page.touchscreen.tap(1202, 470)
     await waitForScene(page, 'MenuScene')
