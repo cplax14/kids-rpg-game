@@ -234,7 +234,8 @@ describe("Dark Dragon's fight", () => {
   })
 
   it('gives the four late bosses more health than their kinds have, and not the first four', () => {
-    // At their levels the kinds have 672, 820, 958 and 1104
+    // The first four have their kind's health; at their levels the late four's kinds have only
+    // 672, 820, 958 and 1104
     const healths = [
       'thornwarden',
       'elderwood',
@@ -245,18 +246,9 @@ describe("Dark Dragon's fight", () => {
       'dark-dragon',
       'umbralsovereign',
     ].map((id) => createBossEncounter(id)!.combatant.stats)
-    const late = healths.slice(4)
+    const expected = [228, 392, 385, 570, 1075, 1189, 1705, 1380]
 
-    expect(late.map((stats) => stats.maxHp)).toEqual([1075, 1189, 1705, 1380])
-    expect(late.map((stats) => stats.currentHp)).toEqual([1075, 1189, 1705, 1380])
-    const scaled = (read('bosses.json') as Array<{ bossId: string; healthScale?: number }>).filter(
-      (boss) => boss.healthScale !== undefined,
-    )
-    expect(scaled.map((boss) => boss.bossId)).toEqual([
-      'emberlord',
-      'pearlqueen',
-      'dark-dragon',
-      'umbralsovereign',
-    ])
+    expect(healths.map((stats) => stats.maxHp)).toEqual(expected)
+    expect(healths.map((stats) => stats.currentHp)).toEqual(expected)
   })
 })
