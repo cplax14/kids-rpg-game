@@ -78,7 +78,14 @@ describe('filterEvent', () => {
         stacktrace: {
           type: 'raw',
           frames: [
-            { platform: 'web:javascript', filename: 'index-abc.js', lineno: 12, in_app: true },
+            {
+              platform: 'web:javascript',
+              function: '?',
+              filename: 'index-abc.js',
+              lineno: 12,
+              colno: 1,
+              in_app: true,
+            },
           ],
         },
       },

@@ -113,9 +113,8 @@
       function show() {
         var off = localStorage.getItem(KEY) === '1'
         box.checked = off
-        state.textContent = off
-          ? 'Counting is off on this device.'
-          : 'Counting is on. Tick the box to stop it.'
+        // Nothing is said while unticked: a browser sending Do Not Track is not counted either
+        state.textContent = off ? 'Counting is off on this device.' : ''
       }
 
       try {

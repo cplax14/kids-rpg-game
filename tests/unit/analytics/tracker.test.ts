@@ -64,7 +64,11 @@ describe('tracker', () => {
       acceptedAt: '',
       completedAt: null,
     }
-    const done = { ...quest, objectiveProgress: { 'defeat-slimes': 5 } }
+    const done = {
+      ...quest,
+      status: 'completed' as const,
+      objectiveProgress: { 'defeat-slimes': 5 },
+    }
 
     tracker.gameStarted('continued', { ...empty, activeQuests: [quest] })
     tracker.gameStateChanged({ ...empty, activeQuests: [quest] })
@@ -75,10 +79,16 @@ describe('tracker', () => {
     tracker.gameStateChanged({ ...empty, activeQuests: [done] })
     tracker.gameStateChanged({ ...empty, completedQuestIds: ['slime-slayer'] })
 
+    // A repeat of the finished quest, given up before it is done
+    const completedQuestIds = ['slime-slayer']
+    tracker.gameStateChanged({ ...empty, completedQuestIds, activeQuests: [quest] })
+    tracker.gameStateChanged({ ...empty, completedQuestIds })
+
     expect(named(sent, 'quest_step').map(([, properties]) => properties)).toEqual([
       { quest: 'slime-slayer', step: 'start', state: 'accepted' },
       { quest: 'slime-slayer', step: 'defeat-slimes', state: 'done' },
       { quest: 'slime-slayer', step: 'turn-in', state: 'turned_in' },
+      { quest: 'slime-slayer', step: 'start', state: 'accepted' },
     ])
   })
 
@@ -96,6 +106,30 @@ describe('tracker', () => {
     expect(named(sent, 'fight_ended').map(([, properties]) => properties.try_number)).toEqual([
       1, 2,
     ])
+  })
+
+  it('counts only played seconds as time without progress', async () => {
+    const { tracker, sent } = await visit()
+    tracker.gameStarted('new', createInitialGameState('Hero'))
+    tracker.noteInput()
+    tracker.tick(true)
+    tracker.tick(false)
+    vi.advanceTimersByTime(60 * 60 * 1000)
+    tracker.noteInput()
+    tracker.tick(true)
+    tracker.pause()
+
+    expect(named(sent, 'play_paused')[0][1].seconds_since_progress).toBe(2)
+  })
+
+  it('never lets a failure in counting reach the game', async () => {
+    const { tracker } = await visit()
+    tracker.sendEventsTo(() => {
+      throw new Error('send failed')
+    })
+
+    expect(() => tracker.fightEnded({ areaId: 'cave', outcome: 'won', level: 3 })).not.toThrow()
+    expect(() => tracker.errorLogged('SaveSystem: Failed to save game', 'abc1234')).not.toThrow()
   })
 
   it('names the script and line of an error and never its message', async () => {

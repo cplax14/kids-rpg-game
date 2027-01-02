@@ -19,6 +19,7 @@ test('the title screen opens the For parents page, whose switch is remembered', 
   const stored = () => parents.evaluate((key) => localStorage.getItem(key), COUNTING_OFF_KEY)
 
   await expect(box).not.toBeChecked()
+  await expect(parents.getByRole('status')).toHaveText('')
   await box.check()
   expect(await stored()).toBe('1')
   await parents.reload()

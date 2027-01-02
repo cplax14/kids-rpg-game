@@ -121,12 +121,28 @@ export interface OutgoingEvent {
   readonly timestamp?: Date
 }
 
-/** The one stack frame an error is sent with, in the shape PostHog's error pages read. */
+/** Object.hasOwn is missing on Safari before 15.4. */
+export const has = (of: object, name: string): boolean =>
+  Object.prototype.hasOwnProperty.call(of, name)
+
+/**
+ * The one stack frame an error is sent with. PostHog rejects a frame without a function name, and
+ * drops the line of one without a column, so both are sent as fixed values.
+ */
 function exceptionList(properties: Record<string, unknown>) {
   const { type, kind, file, line } = properties
   const frames =
     typeof file === 'string'
-      ? [{ platform: 'web:javascript', filename: file, lineno: line, in_app: true }]
+      ? [
+          {
+            platform: 'web:javascript',
+            function: '?',
+            filename: file,
+            lineno: line,
+            colno: 1,
+            in_app: true,
+          },
+        ]
       : []
   return [
     {
@@ -139,12 +155,12 @@ function exceptionList(properties: Record<string, unknown>) {
 
 /** The event with only its listed fields, or null when the event itself is not listed. */
 export function filterEvent(outgoing: OutgoingEvent | null): OutgoingEvent | null {
-  if (!outgoing || !Object.hasOwn(EVENT_FIELDS, outgoing.event)) return null
+  if (!outgoing || !has(EVENT_FIELDS, outgoing.event)) return null
 
   const fields = { ...EVENT_FIELDS[outgoing.event], ...COMMON_FIELDS, ...DELIVERY_FIELDS }
   const properties = Object.fromEntries(
     Object.entries(outgoing.properties).filter(
-      ([name, value]) => Object.hasOwn(fields, name) && fields[name](value),
+      ([name, value]) => has(fields, name) && fields[name](value),
     ),
   )
   if (outgoing.event === '$exception') properties.$exception_list = exceptionList(properties)

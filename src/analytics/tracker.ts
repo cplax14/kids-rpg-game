@@ -2,7 +2,7 @@
  * What happens in one visit, as the listed events. Nothing here knows who plays or talks to
  * PostHog: events go to whatever send was given, and nowhere until one is.
  */
-import { ERROR_KINDS, OTHER_ERROR_KIND } from './allowList'
+import { ERROR_KINDS, has, OTHER_ERROR_KIND } from './allowList'
 import type { GameState } from '../systems/GameStateManager'
 import { getQuest } from '../systems/QuestSystem'
 
@@ -25,7 +25,8 @@ let waiting: Array<[string, Record<string, unknown>]> | null = []
 
 let lastInput = -Infinity
 let activeSeconds = 0
-let lastProgress = Date.now()
+/** Seconds actively played since the player last got further. */
+let sinceProgress = 0
 let area: string | undefined
 let state: GameState | null = null
 let newGameArea = false
@@ -55,6 +56,17 @@ function place(): Place {
   return { scene, area: scene === 'TitleScene' ? undefined : area }
 }
 
+/** The game calls in from a fight's rewards and from saving: a failure in counting stays here. */
+function safely<A extends unknown[]>(count: (...args: A) => void): (...args: A) => void {
+  return (...args) => {
+    try {
+      count(...args)
+    } catch {
+      // Only this one count is lost
+    }
+  }
+}
+
 // ── Play time ──
 
 export function noteInput(): void {
@@ -65,6 +77,7 @@ export function noteInput(): void {
 export function tick(visible: boolean): void {
   if (!visible || Date.now() - lastInput >= ACTIVE_FOR_MS) return
   activeSeconds++
+  sinceProgress++
   if (activeSeconds >= PLAY_TIME_EVERY_SECONDS) sendPlayTime()
 }
 
@@ -75,74 +88,76 @@ function sendPlayTime(): void {
 }
 
 /** The tab is hidden or closing. The last of these in a visit is where the player left. */
-export function pause(): void {
+export const pause = safely(() => {
   sendPlayTime()
   const open = openQuestStep()
   emit('play_paused', {
     ...place(),
     ...open,
-    seconds_since_progress: Math.round((Date.now() - lastProgress) / 1000),
+    seconds_since_progress: sinceProgress,
   })
-}
+})
 
 // ── The game ──
 
 /** A save or a new game is about to be set up: what it sets is not something the player just did. */
-export function gameLoading(): void {
+export const gameLoading = safely(() => {
   state = null
-}
+})
 
-export function gameStarted(kind: 'new' | 'continued', started: GameState): void {
+export const gameStarted = safely((kind: 'new' | 'continued', started: GameState) => {
   state = started
   area = undefined
   newGameArea = kind === 'new'
-  lastProgress = Date.now()
+  sinceProgress = 0
   emit('game_started', { kind, level: started.player.level })
-}
+})
 
 /** Told each time a map is built, which is also after every fight. Only a new area is sent. */
-export function areaEntered(areaId: string, firstTime: boolean, level: number): void {
+export const areaEntered = safely((areaId: string, firstTime: boolean, level: number) => {
   if (areaId === area) return
   area = areaId
   const first = firstTime || newGameArea
   newGameArea = false
-  if (first) lastProgress = Date.now()
+  if (first) sinceProgress = 0
   emit('area_entered', { area: areaId, first_time: first, level })
-}
+})
 
-export function fightEnded(fight: {
-  readonly bossId?: string
-  readonly areaId: string
-  readonly outcome: 'won' | 'lost' | 'fled'
-  readonly level: number
-}): void {
-  const { bossId, areaId, outcome, level } = fight
-  let boss: Record<string, unknown> = { fight: 'ordinary' }
-  if (bossId) {
-    const tries = (bossTries.get(bossId) ?? 0) + 1
-    bossTries.set(bossId, tries)
-    boss = { fight: 'boss', boss_id: bossId, try_number: tries }
-    if (outcome === 'won') lastProgress = Date.now()
-  }
-  emit('fight_ended', { ...boss, area: areaId, outcome, level })
-}
+export const fightEnded = safely(
+  (fight: {
+    readonly bossId?: string
+    readonly areaId: string
+    readonly outcome: 'won' | 'lost' | 'fled'
+    readonly level: number
+  }) => {
+    const { bossId, areaId, outcome, level } = fight
+    let boss: Record<string, unknown> = { fight: 'ordinary' }
+    if (bossId) {
+      const tries = (bossTries.get(bossId) ?? 0) + 1
+      bossTries.set(bossId, tries)
+      boss = { fight: 'boss', boss_id: bossId, try_number: tries }
+      if (outcome === 'won') sinceProgress = 0
+    }
+    emit('fight_ended', { ...boss, area: areaId, outcome, level })
+  },
+)
 
 function questStep(
   quest: string,
   step: string,
   stepState: 'accepted' | 'done' | 'turned_in',
 ): void {
-  lastProgress = Date.now()
+  sinceProgress = 0
   emit('quest_step', { quest, step, state: stepState })
 }
 
 /** Finds the quest steps and level ups between the game as it was and as it is now. */
-export function gameStateChanged(next: GameState): void {
+export const gameStateChanged = safely((next: GameState) => {
   const previous = state
   if (!previous) return
   state = next
 
-  if (next.player.level > previous.player.level) lastProgress = Date.now()
+  if (next.player.level > previous.player.level) sinceProgress = 0
 
   for (const progress of next.activeQuests) {
     const before = previous.activeQuests.find((quest) => quest.questId === progress.questId)
@@ -158,12 +173,14 @@ export function gameStateChanged(next: GameState): void {
   }
 
   for (const quest of previous.activeQuests) {
+    // Giving up a quest finished once before leaves its id among the completed ones
+    const finished = quest.status === 'completed'
     const stillActive = next.activeQuests.some((other) => other.questId === quest.questId)
-    if (!stillActive && next.completedQuestIds.includes(quest.questId)) {
+    if (!stillActive && finished && next.completedQuestIds.includes(quest.questId)) {
       questStep(quest.questId, 'turn-in', 'turned_in')
     }
   }
-}
+})
 
 function openQuestStep(): { quest?: string; step?: string } {
   const progress = state?.activeQuests[0]
@@ -196,16 +213,16 @@ function thrownAt(error: Error): { file?: string; line?: number } {
   return {}
 }
 
-export function errorThrown(error: unknown, version: string): void {
+export const errorThrown = safely((error: unknown, version: string) => {
   if (error instanceof Error) {
     errorEvent({ type: error.name, ...thrownAt(error) }, version)
   } else {
     errorEvent({ type: 'UnhandledRejection' }, version)
   }
-}
+})
 
 /** For logger.error: only which known failure it was. */
-export function errorLogged(message: string, version: string): void {
-  const kind = Object.hasOwn(ERROR_KINDS, message) ? ERROR_KINDS[message] : OTHER_ERROR_KIND
+export const errorLogged = safely((message: string, version: string) => {
+  const kind = has(ERROR_KINDS, message) ? ERROR_KINDS[message] : OTHER_ERROR_KIND
   errorEvent({ type: 'Error', kind }, version)
-}
+})

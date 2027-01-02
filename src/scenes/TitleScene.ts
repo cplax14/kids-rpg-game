@@ -323,8 +323,17 @@ export class TitleScene extends Phaser.Scene {
     link.setPadding(24, 12)
     link.setInteractive({ useHandCursor: true })
     link.on('pointerover', () => link.setColor('#ffffff'))
-    link.on('pointerout', () => link.setColor('#b0bec5'))
-    link.on('pointerdown', () => {
+    // Opens on the finger lifting: a phone refuses a new tab to a finger that has only touched down.
+    // The press must have begun here, not on a panel that closed over the link.
+    let pressed = false
+    link.on('pointerout', () => {
+      pressed = false
+      link.setColor('#b0bec5')
+    })
+    link.on('pointerdown', () => (pressed = true))
+    link.on('pointerup', () => {
+      if (!pressed) return
+      pressed = false
       playSfx(SFX_KEYS.MENU_SELECT)
       // In its own tab, so the game stays as it is. A browser that will not open one goes there.
       const page = window.open('/for-parents.html', '_blank')

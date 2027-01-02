@@ -6,6 +6,8 @@ export default defineConfig({
     // Vercel names the commit it builds, so an error can be told apart by version
     __GAME_VERSION__: JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local'),
   },
+  // Short lines, so that the line an error names says where in the built game it was thrown
+  esbuild: { lineLimit: 1000 },
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),
