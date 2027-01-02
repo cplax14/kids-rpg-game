@@ -127,7 +127,11 @@ export function fightEnded(fight: {
   emit('fight_ended', { ...boss, area: areaId, outcome, level })
 }
 
-function questStep(quest: string, step: string, stepState: 'accepted' | 'done' | 'turned_in'): void {
+function questStep(
+  quest: string,
+  step: string,
+  stepState: 'accepted' | 'done' | 'turned_in',
+): void {
   lastProgress = Date.now()
   emit('quest_step', { quest, step, state: stepState })
 }

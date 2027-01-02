@@ -93,7 +93,9 @@ describe('tracker', () => {
     expect(named(sent, 'area_entered')).toEqual([
       ['area_entered', { area: 'sunlit-village', first_time: true, level: 1 }],
     ])
-    expect(named(sent, 'fight_ended').map(([, properties]) => properties.try_number)).toEqual([1, 2])
+    expect(named(sent, 'fight_ended').map(([, properties]) => properties.try_number)).toEqual([
+      1, 2,
+    ])
   })
 
   it('names the script and line of an error and never its message', async () => {

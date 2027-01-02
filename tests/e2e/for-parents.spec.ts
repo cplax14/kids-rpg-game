@@ -6,7 +6,9 @@ import { test, expect } from '@playwright/test'
 import { waitForScene, clickCanvas } from './game-helpers'
 import { COUNTING_OFF_KEY } from '../../src/analytics/countingChoice'
 
-test('the title screen opens the For parents page, whose switch is remembered', async ({ page }) => {
+test('the title screen opens the For parents page, whose switch is remembered', async ({
+  page,
+}) => {
   await page.goto('/')
   await waitForScene(page, 'TitleScene')
 
