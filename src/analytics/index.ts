@@ -11,7 +11,7 @@ import { getSupabaseClient } from '../lib/supabase'
 
 const LIVE_HOST = 'kids-rpg-game.vercel.app'
 /** The project's public key: it can only send events. */
-const PROJECT_TOKEN = 'phc_yh5PcAkFYSteFxv3fcEtnb6ge8mhjuzUo9FxPVydiZc3'
+const PROJECT_TOKEN: string = 'phc_yh5PcAkFYSteFxv3fcEtnb6ge8mhjuzUo9FxPVydiZc3'
 const API_HOST = 'https://us.i.posthog.com'
 /** A first sign-in, which is a new account, has both times together. */
 const NEW_ACCOUNT_MS = 60_000
