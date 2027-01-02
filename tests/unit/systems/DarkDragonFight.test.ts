@@ -32,7 +32,8 @@ import type { Battle, BattleAction } from '../../../src/models/types'
 // "Dodge his POWER BALL": the one aimed at takes nothing. "Make his SPIKES crash early!": hitting
 // either group takes 20% of his full health. "Hit his GIANT CLAW before it lands": one hit cancels
 // it. An answered attack still uses up its cooldown and magic; an ignored one lands. He has more
-// health, so that following the tips is not too easy, and other bosses do not change.
+// health, as do the other three late bosses, so that a hero in good gear is still challenged; the
+// first four bosses keep their kind's health.
 
 vi.mock('phaser', () => ({
   default: {
@@ -185,8 +186,8 @@ describe("Dark Dragon's fight", () => {
         dragonId,
       )
 
-      // A fifth of 1102
-      expect(dragonOf(strike.battle).stats.currentHp).toBe(dragonOf(battle).stats.currentHp - 220)
+      // A fifth of 1705
+      expect(dragonOf(strike.battle).stats.currentHp).toBe(dragonOf(battle).stats.currentHp - 341)
       expect(hazardsOf(strike.fight)).toEqual([])
       const turn = takeDragonTurn(strike.fight, strike.battle, dragonId)
       expect(turn.outcome).toBe('stopped')
@@ -232,13 +233,22 @@ describe("Dark Dragon's fight", () => {
     expect(canStrikeHazards(getAbility('heal')!)).toBe(false)
   })
 
-  it('gives him more health than his kind has, and no other boss', () => {
-    // 958 at level 20, raised by 1.15
-    expect(DRAGON().stats.maxHp).toBe(1102)
-    expect(DRAGON().stats.currentHp).toBe(1102)
-    const scaled = (read('bosses.json') as Array<{ bossId: string; healthScale?: number }>).filter(
-      (boss) => boss.healthScale !== undefined,
-    )
-    expect(scaled.map((boss) => boss.bossId)).toEqual(['dark-dragon'])
+  it('gives the four late bosses more health than their kinds have, and not the first four', () => {
+    // The first four have their kind's health; at their levels the late four's kinds have only
+    // 672, 820, 958 and 1104
+    const healths = [
+      'thornwarden',
+      'elderwood',
+      'dragonrockking',
+      'crystallix',
+      'emberlord',
+      'pearlqueen',
+      'dark-dragon',
+      'umbralsovereign',
+    ].map((id) => createBossEncounter(id)!.combatant.stats)
+    const expected = [228, 392, 385, 570, 1075, 1189, 1705, 1380]
+
+    expect(healths.map((stats) => stats.maxHp)).toEqual(expected)
+    expect(healths.map((stats) => stats.currentHp)).toEqual(expected)
   })
 })
