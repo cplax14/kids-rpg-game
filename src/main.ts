@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { GAME_WIDTH, GAME_HEIGHT, SCENE_KEYS } from './config'
 import { drawWholeLetters } from './utils/wholeLetters'
+import { startAnalytics } from './analytics'
 
 // Import test exports for E2E testing (only in dev mode)
 import './test-exports'
@@ -37,6 +38,7 @@ const config: Phaser.Types.Core.GameConfig = {
 }
 
 const game = new Phaser.Game(config)
+startAnalytics(game)
 
 // When a phone turns, Phaser fits the game to the screen's old size and only then measures the new
 // one. If no frame came in between, it finds nothing left to fit, so the game stays the wrong size.

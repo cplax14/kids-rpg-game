@@ -173,10 +173,10 @@ Deploy the kids RPG game for browser access so it can be played from any device 
    - Prevent save data tampering (checksums)
    - Rate limit any future API calls
 
-4. **Analytics (Optional)**
-   - Track play sessions
-   - Monitor error rates
-   - Measure engagement
+4. **Analytics** (done)
+   - Play sessions, errors and where players stop are counted with PostHog, without cookies
+   - The counting is in `src/analytics`; what it collects is on the For parents page
+     (`public/for-parents.html`)
 
 ### Files to Modify
 - `vercel.json` - Security headers
