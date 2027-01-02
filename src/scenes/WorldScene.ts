@@ -62,6 +62,7 @@ import {
   addCompletedGuidanceMilestone,
   type GameState,
 } from '../systems/GameStateManager'
+import { areaEntered, gameLoading, gameStarted } from '../analytics/tracker'
 import { createSquadCombatants } from '../systems/SquadSystem'
 import { discoverMultipleSpecies } from '../systems/BestiarySystem'
 import { addItem, getItem, loadItemData, getItemQuantity } from '../systems/InventorySystem'
@@ -219,7 +220,10 @@ export class WorldScene extends Phaser.Scene {
     initAudioSystem(this)
 
     if (data.savePlace) setSavePlace(data.savePlace)
-    if (data.newGame || data.savedState) setPlayTime(this, data.playTime ?? 0)
+    if (data.newGame || data.savedState) {
+      setPlayTime(this, data.playTime ?? 0)
+      gameLoading()
+    }
 
     // Load game data into systems
     this.loadGameData()
@@ -242,6 +246,10 @@ export class WorldScene extends Phaser.Scene {
       resetAllTutorials()
       // Your Quest teaches the first steps, so a new player sees both windows open
       openQuestWindows()
+    }
+
+    if (data.newGame || data.savedState) {
+      gameStarted(data.newGame ? 'new' : 'continued', getGameState(this))
     }
 
     // Determine which area to load
@@ -448,6 +456,7 @@ export class WorldScene extends Phaser.Scene {
     try {
       const state = getGameState(this)
       const newState = addVisitedArea(state, areaId)
+      areaEntered(areaId, newState !== state, state.player.level)
       if (newState !== state) {
         setGameState(this, newState)
         this.tellOfNewGear(areaId)

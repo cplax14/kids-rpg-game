@@ -40,7 +40,9 @@ import {
   addDefeatedBoss,
   updateActiveQuests,
   updateAchievementStats,
+  hasGameState,
 } from '../systems/GameStateManager'
+import { fightEnded } from '../analytics/tracker'
 import { incrementStat } from '../systems/AchievementSystem'
 import { trackDefeat, trackBossDefeat } from '../systems/QuestSystem'
 import { useItem, getConsumableItems, getCaptureDevices, getItem, getItemQuantity } from '../systems/InventorySystem'
@@ -2004,8 +2006,20 @@ export class BattleScene extends Phaser.Scene {
     })
   }
 
+  private countFightEnd(outcome: 'won' | 'lost' | 'fled'): void {
+    // The Monster Lab's practice fights have no game behind them
+    if (!hasGameState(this)) return
+    fightEnded({
+      bossId: this.isBossBattle ? this.bossData?.bossId : undefined,
+      areaId: this.areaId,
+      outcome,
+      level: getGameState(this).player.level,
+    })
+  }
+
   private handleVictory(): void {
     this.phase = 'victory'
+    this.countFightEnd('won')
     this.dragonArt?.clear()
 
     // Play victory music
@@ -2178,6 +2192,7 @@ export class BattleScene extends Phaser.Scene {
   private handleDefeat(): void {
     this.dragonArt?.clear()
     this.phase = 'defeat'
+    this.countFightEnd('lost')
 
     this.cameras.main.shake(500, 0.02)
 
@@ -2217,6 +2232,7 @@ export class BattleScene extends Phaser.Scene {
   private handleFlee(): void {
     this.dragonArt?.clear()
     this.phase = 'fled'
+    this.countFightEnd('fled')
 
     this.hud.hideCommandMenu()
     // The message is already up: the action that got the player away showed its own.

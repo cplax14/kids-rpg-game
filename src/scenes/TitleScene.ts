@@ -243,6 +243,8 @@ export class TitleScene extends Phaser.Scene {
       playSfx(SFX_KEYS.MENU_SELECT)
       this.showSettingsPanel()
     })
+
+    this.createParentsLink(centerX, startY + 215)
   }
 
   private rebuildMainMenu(): void {
@@ -308,6 +310,28 @@ export class TitleScene extends Phaser.Scene {
     })
 
     return [bg, text]
+  }
+
+  private createParentsLink(x: number, y: number): void {
+    const link = this.add.text(x, y, 'For parents', {
+      ...TEXT_STYLES.BODY,
+      fontSize: '20px',
+      color: '#b0bec5',
+    })
+    link.setOrigin(0.5)
+    // Room around the words for a finger on a phone
+    link.setPadding(24, 12)
+    link.setInteractive({ useHandCursor: true })
+    link.on('pointerover', () => link.setColor('#ffffff'))
+    link.on('pointerout', () => link.setColor('#b0bec5'))
+    link.on('pointerdown', () => {
+      playSfx(SFX_KEYS.MENU_SELECT)
+      // In its own tab, so the game stays as it is. A browser that will not open one goes there.
+      const page = window.open('/for-parents.html', '_blank')
+      if (page) page.opener = null
+      else window.location.assign('/for-parents.html')
+    })
+    this.mainMenuContainer?.add(link)
   }
 
   private createFooter(): void {

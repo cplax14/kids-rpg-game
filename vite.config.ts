@@ -2,6 +2,10 @@ import { defineConfig } from 'vite'
 import { resolve } from 'path'
 
 export default defineConfig({
+  define: {
+    // Vercel names the commit it builds, so an error can be told apart by version
+    __GAME_VERSION__: JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local'),
+  },
   resolve: {
     alias: {
       '@': resolve(__dirname, 'src'),

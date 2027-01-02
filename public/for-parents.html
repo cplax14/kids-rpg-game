@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>For parents - Monster Quest</title>
+    <style>
+      body {
+        margin: 0;
+        background: #1a1a2e;
+        color: #f0f0f0;
+        font: 17px/1.6 Arial, sans-serif;
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 24px 20px 48px;
+      }
+      h1 {
+        color: #ffd54f;
+        line-height: 1.2;
+      }
+      h2 {
+        margin-top: 2em;
+        color: #4fc3f7;
+        font-size: 1.25rem;
+        line-height: 1.3;
+      }
+      a {
+        color: #4fc3f7;
+      }
+      .switch {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin: 1.5em 0 0.5em;
+        padding: 14px 16px;
+        border: 2px solid #4fc3f7;
+        border-radius: 10px;
+        background: #16213e;
+        cursor: pointer;
+      }
+      .switch input {
+        width: 24px;
+        height: 24px;
+        flex: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p><a href="/">Go to the game</a></p>
+      <h1>For parents</h1>
+      <p>Monster Quest is a free game. This page says what it collects about playing.</p>
+
+      <!-- Each subject is one section, so more can be added beside this one -->
+      <section id="counting">
+        <h2>Counting visits and play</h2>
+        <p>
+          We count visits and play to see whether people find the game, what breaks and where players
+          get stuck. The counting is not used to learn who a player is, and it shows no ads.
+        </p>
+
+        <h3>What the counting collects</h3>
+        <ul>
+          <li>That the game was opened, and which website or ad link led there</li>
+          <li>That a game was started or continued, and that a new account was made</li>
+          <li>How long the game was actively played, and on which screen and map</li>
+          <li>Maps reached, quest steps, fights won, lost or fled, and the hero's level</li>
+          <li>Where the game was when it was put away or closed</li>
+          <li>Errors: what kind, where in the game and in which version</li>
+          <li>The browser, the operating system, the kind of device and its time zone</li>
+        </ul>
+        <p>
+          The counting does not send names, email addresses, account numbers, saved games, page
+          addresses, the words of error messages, or recordings of the screen. It sets no cookie and
+          stores no number on this device.
+        </p>
+
+        <h3>Who receives it</h3>
+        <p>
+          <a href="https://posthog.com/privacy">PostHog</a>, a company that counts website use, keeps
+          it for us on its servers in the United States. Each message also reaches PostHog with the
+          internet (IP) address it came from and the browser's description. PostHog mixes these with
+          a secret that changes every day into a code that links one day's visit, then deletes both
+          before storing the message.
+        </p>
+
+        <h3>How long it is kept</h3>
+        <p>PostHog keeps the counts for one year, then deletes them.</p>
+
+        <h3>Stop counting on this device</h3>
+        <label class="switch">
+          <input type="checkbox" id="counting-off" />
+          <span>Do not count play on this device</span>
+        </label>
+        <p id="counting-state" role="status"></p>
+        <p>
+          The choice is kept in this browser only, so set it again on another device or after
+          clearing the browser's data. A browser that sends "Do Not Track" is not counted either.
+        </p>
+        <noscript><p>The switch needs JavaScript. Without it the game does not run.</p></noscript>
+      </section>
+    </main>
+    <script>
+      // The same key the game reads in src/analytics/countingChoice.ts
+      var KEY = 'monster-quest-counting-off'
+      var box = document.getElementById('counting-off')
+      var state = document.getElementById('counting-state')
+
+      function show() {
+        var off = localStorage.getItem(KEY) === '1'
+        box.checked = off
+        state.textContent = off
+          ? 'Counting is off on this device.'
+          : 'Counting is on. Tick the box to stop it.'
+      }
+
+      try {
+        box.addEventListener('change', function () {
+          if (box.checked) localStorage.setItem(KEY, '1')
+          else localStorage.removeItem(KEY)
+          show()
+        })
+        window.addEventListener('pageshow', show)
+        window.addEventListener('storage', show)
+        show()
+      } catch (error) {
+        box.disabled = true
+        state.textContent =
+          'This browser does not let the page keep your choice. Turn on "Do Not Track" to stop counting.'
+      }
+    </script>
+  </body>
+</html>

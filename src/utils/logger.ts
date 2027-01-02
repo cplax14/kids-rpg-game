@@ -87,7 +87,15 @@ function warn(message: string, data?: unknown): void {
   }
 }
 
+let errorListener: ((message: string) => void) | null = null
+
+/** Told the message of every error logged, and never its data. */
+function onError(listener: (message: string) => void): void {
+  errorListener = listener
+}
+
 function error(message: string, data?: unknown): void {
+  errorListener?.(message)
   if (shouldLog('error')) {
     write(createEntry('error', message, data))
   }
@@ -99,4 +107,5 @@ export const logger = {
   warn,
   error,
   setLevel: setLogLevel,
+  onError,
 } as const
