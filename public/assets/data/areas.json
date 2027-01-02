@@ -538,6 +538,7 @@
         "position": { "x": 416, "y": 256 },
         "isOneTime": true,
         "contents": {
+          "equipmentId": "champions-helm",
           "items": [
             { "itemId": "potion-large", "quantity": 5 },
             { "itemId": "ultra-capsule", "quantity": 4 },
@@ -552,6 +553,7 @@
         "position": { "x": 896, "y": 640 },
         "isOneTime": true,
         "contents": {
+          "equipmentId": "guardian-plate",
           "items": [
             { "itemId": "ether-large", "quantity": 3 },
             { "itemId": "potion-full", "quantity": 3 },
@@ -567,6 +569,7 @@
         "position": { "x": 256, "y": 1024 },
         "isOneTime": true,
         "contents": {
+          "equipmentId": "celestial-robe",
           "items": [
             { "itemId": "ultra-capsule", "quantity": 3 },
             { "itemId": "potion-large", "quantity": 4 },
@@ -582,6 +585,7 @@
         "position": { "x": 1024, "y": 288 },
         "isOneTime": true,
         "contents": {
+          "equipmentId": "amulet-of-the-cosmos",
           "items": [
             { "itemId": "master-capsule", "quantity": 1 },
             { "itemId": "ether-large", "quantity": 2 },

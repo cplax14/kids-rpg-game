@@ -32,7 +32,7 @@ describe('shop stock', () => {
     expect(stock.filter((entry) => !getShopItemDetails(entry)).map(({ id }) => id)).toEqual([])
   })
 
-  it("adds each area's gear, priced as in the equipment data, and none of level 20", () => {
+  it("adds each area's gear, priced as in the equipment data, with five of level 20 from Shadow Marsh", () => {
     const shop = getShopInventory('village-shop')!
     const gear = read<Equipment>('equipment.json')
     // The gear sold before areas brought more, at the shop's own prices
@@ -43,6 +43,7 @@ describe('shop stock', () => {
       'crystal-caves':
         'steel-sword steel-staff steel-bow steel-plate-armor steel-helm amulet-of-vitality',
       'volcanic-peak': 'mythril-sword mythril-staff mythril-bow mythril-mail mythril-helm',
+      'shadow-marsh': 'blazeblade arcane-rod windcaller-bow helm-of-the-phoenix ring-of-eternity',
     }
 
     const areas: string[] = []
@@ -60,7 +61,8 @@ describe('shop stock', () => {
         id,
         piece.buyPrice,
       ])
-      expect(piece.levelRequirement, id).toBeLessThan(20)
+      const isLast = added['shadow-marsh'].split(' ').includes(id)
+      expect(piece.levelRequirement === 20, id).toBe(isLast)
     }
   })
 })

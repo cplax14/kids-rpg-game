@@ -235,7 +235,9 @@ export class ShopScene extends Phaser.Scene {
     const columnCount = items.length > 12 ? 2 : 1
     const rowCount = Math.ceil(items.length / columnCount)
     const rowSpacing = Math.min(42, Math.floor(540 / rowCount))
-    const rowHeight = rowSpacing - 4
+    // With every area's gear the rows are close, so a gear row's two lines move together.
+    const isTight = isGear && rowSpacing < 40
+    const rowHeight = rowSpacing - (isTight ? 2 : 4)
     // A gear row has a second line, so its price and button sit on the first.
     const rowWidth = isGear ? 335 : columnCount === 2 ? 275 : 560
     const priceX = isGear ? 225 : columnCount === 2 ? 178 : 400
@@ -245,7 +247,7 @@ export class ShopScene extends Phaser.Scene {
     items.forEach((entry, index) => {
       const x = Math.floor(index / rowCount) * (rowWidth + 10)
       const y = (index % rowCount) * rowSpacing
-      const textY = isGear ? y + 3 : y + rowHeight / 2 - 10
+      const textY = isGear ? y + (isTight ? 1 : 3) : y + rowHeight / 2 - 10
 
       const bg = this.add.graphics()
       const drawBackground = () => {
@@ -278,7 +280,7 @@ export class ShopScene extends Phaser.Scene {
       this.itemListContainer.add(priceText)
 
       if (entry.type === 'equipment' && entry.equipment) {
-        this.itemListContainer.add(this.createGearNote(x + 12, y + 21, entry.equipment))
+        this.itemListContainer.add(this.createGearNote(x + 12, textY + (isTight ? 17 : 18), entry.equipment))
       }
 
       // Row hover hit area (added BEFORE button so button is on top)
