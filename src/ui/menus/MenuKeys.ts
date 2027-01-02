@@ -71,11 +71,9 @@ export class MenuKeys {
     this.question = null
   }
 
-  /** Takes the ring, if it shows, to the button nearest this place. */
-  moveTo(x: number, y: number): void {
-    if (!this.spot) return
-    this.setFocus(null)
-    this.spot = { x, y }
+  /** Takes the ring, if it shows, to the page's picked button. */
+  moveToPicked(): void {
+    if (this.spot) this.setFocus(this.startOf(this.targets()))
   }
 
   private hide(): void {

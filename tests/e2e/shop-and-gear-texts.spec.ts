@@ -15,7 +15,7 @@ import {
 
 /**
  * Intent: the shop and the menu's Inventory and Equipment pages tell the player the right number, a
- * well-spelled title and an (empty) they can read, and the shop lights only the row it describes.
+ * well-spelled title and an Empty they can read, and the shop lights only the row it describes.
  * Source: a bug where the shop's details kept the count from before a sale, the list of accessories
  * was titled Accessorys, and the gray (empty) vanished on the blue of the selected slot. Another
  * where the Inventory page's Sell Value was twice what the shop pays. A third where the shop's first
@@ -190,9 +190,8 @@ test('the Equipment page titles each list and shows Empty as clearly on the sele
       left < label.right && right > label.left && top > label.bottom && top < label.bottom + 150
     const empties = boxes.filter(({ text }) => text === 'Empty')
     expect(empties).toHaveLength(4)
-    // The slot above or below has its Empty farther down than this slot's own
-    const own = empties.filter(isUnderLabel).sort((a, b) => a.top - b.top)[0]
-    const [selected, ...others] = await contrasts(page, [own, ...empties.filter((box) => box !== own && box.top !== own.top)])
+    const own = empties.find(isUnderLabel)!
+    const [selected, ...others] = await contrasts(page, [own, ...empties.filter((box) => box !== own)])
     expect(selected, `Empty on the selected ${slot} slot`).toBeGreaterThanOrEqual(Math.max(...others) - 0.1)
   }
 })

@@ -6,6 +6,7 @@ import { applyEquipmentStats, compareEquipment, equipItem, unequipItem } from '.
 import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
 import { addArrows, addButton, addItemPicture, addWords, draggedRows, toWholeUnits, FRAME_DATA, MENU_COLORS, MIN_BUTTON, type Area } from './menuParts'
 import { ARROW_DATA, PICKED_DATA } from './MenuKeys'
+import { DOUBLE_CLICK_MS } from './SaveLoadPanel'
 import type { Direction } from './nearestInDirection'
 
 /** What the player has picked on the page, kept while it is drawn again. */
@@ -43,7 +44,7 @@ const STAT_WORDS: ReadonlyArray<readonly [keyof CharacterStats, string]> = [
 
 const PAD = 15
 const GAP = 12
-const DOLL_WIDTH = 470
+const DOLL_WIDTH = 462
 const HEADING_HEIGHT = 36
 const COMPARE_HEIGHT = 196
 const WEAR_WIDTH = 200
@@ -58,8 +59,10 @@ export class EquipmentPanel {
   private upright: boolean
   private picks: GearPicks
   private onPlayerChanged: () => void
-  /** Takes the keyboard's ring to a place on the screen. */
-  private moveRing: (x: number, y: number) => void
+  /** Takes the keyboard's ring to the picked button. */
+  private moveRing: () => void
+  /** When Wear it was last pressed, to tell a double press. */
+  private wornAt = -Infinity
   private container: Phaser.GameObjects.Container
   /** The list's boxes on the screen, for a finger dragged over them. */
   private grid: Area | null = null
@@ -73,7 +76,7 @@ export class EquipmentPanel {
     upright: boolean,
     picks: GearPicks,
     onPlayerChanged: () => void,
-    moveRing: (x: number, y: number) => void,
+    moveRing: () => void,
   ) {
     this.scene = scene
     this.area = area
@@ -235,7 +238,7 @@ export class EquipmentPanel {
         this.scene,
         { x: area.x + gridWidth + GAP, y: area.y, height: shownHeight },
         { up: this.picks.firstRow > 0, down: this.picks.firstRow + rows < this.rowCount },
-        (way) => this.scroll(way * Math.max(1, rows - 1)),
+        (way) => this.scroll(way),
       ),
     )
   }
@@ -404,7 +407,7 @@ export class EquipmentPanel {
     const look = change > 0 ? BETTER : WORSE
     const numbers = `${change > 0 ? '▲' : '▼'} ${now} to ${now + change}`
     this.container.add([
-      addWords(this.scene, x, y, word, size),
+      addWords(this.scene, x, y, word, size, { fontStyle: 'normal' }),
       addWords(this.scene, x + width, y, numbers, size, { color: look.words }).setOrigin(1, 0),
     ])
 
@@ -448,6 +451,7 @@ export class EquipmentPanel {
     if (!result) return
 
     playSfx(SFX_KEYS.MENU_CONFIRM)
+    this.wornAt = this.scene.input.activePointer.downTime
     const owned = state.inventory.equipment
     const index = owned.findIndex((e) => e.equipmentId === piece.equipmentId)
     const rest = owned.filter((_, i) => i !== index)
@@ -459,6 +463,8 @@ export class EquipmentPanel {
   }
 
   private takeOff(): void {
+    // Take off comes up where Wear it was, so a double press would take the piece straight off
+    if (this.scene.input.activePointer.downTime - this.wornAt < DOUBLE_CLICK_MS) return
     const state = getGameState(this.scene)
     const { player, unequipped } = unequipItem(state.player, this.picks.slot)
     if (!unequipped) return
@@ -476,13 +482,7 @@ export class EquipmentPanel {
   private afterChange(): void {
     this.draw()
     this.onPlayerChanged()
-    const index = SLOTS.indexOf(this.picks.slot)
-    const across = this.upright ? this.area.width - 2 * PAD : DOLL_WIDTH
-    const down = this.upright ? 330 : this.area.height - 2 * PAD
-    this.moveRing(
-      this.container.x + (index % 2 === 0 ? across * 0.15 : across * 0.85),
-      this.container.y + (index < 2 ? down * 0.25 : down * 0.75),
-    )
+    this.moveRing()
   }
 
   destroy(): void {

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { clickText, overlaps, sceneBoxes } from './game-helpers'
+import { clickText, overlaps, pressAtTime, sceneBoxes } from './game-helpers'
 import { COMPUTER, SIDEWAYS, UPRIGHT, gameSize, nextStep, openMenuFromMap, readButtons, tapAt, type Button } from './menu-helpers'
 
 /**
@@ -141,6 +141,8 @@ test.describe('on a phone held sideways', () => {
     await tap(page, (label) => label === 'Wear it')
     expect(await shown(page)).toEqual(expect.arrayContaining(['263/363', '111/111', 'You are wearing the Mythril Charm.']))
 
+    // Longer than a double press
+    await page.waitForTimeout(600)
     await tap(page, (label) => label === 'Take off')
     expect(await shown(page)).toEqual(
       expect.arrayContaining(['243/343', '96/96', 'Mythril Charm is back in your bag.']),
@@ -148,10 +150,35 @@ test.describe('on a phone held sideways', () => {
     // Its list is open, with the piece back in it
     expect((await readButtons(page)).buttons.map(named)).toContain('Mythril Charm')
   })
+
+  test('keeps a piece on when Wear it is pressed twice quickly', async ({ page }) => {
+    await openGear(page, { bag: ['wooden-sword'] })
+    await tap(page, tileOf('Wooden Sword'))
+    const wearIt = (await sceneBoxes(page, 'MenuScene')).find(({ text }) => text === 'Wear it')!
+    // Take off comes up where Wear it was
+    const time = await page.evaluate(() => performance.now() + 1000)
+    await pressAtTime(page, wearIt, time)
+    await pressAtTime(page, wearIt, time + 200)
+    expect(await shown(page)).toContain('You are wearing the Wooden Sword.')
+    // A later press there is a new one
+    await pressAtTime(page, wearIt, time + 900)
+    expect(await shown(page)).toContain('Wooden Sword is back in your bag.')
+  })
 })
 
 test.describe('on a computer', () => {
-  test.use(COMPUTER)
+  test.use({ ...COMPUTER, hasTouch: true })
+
+  // "Magic defense" is the longest word, and both its numbers can pass 100
+  test('keeps a word apart from its numbers when three digits stand on both sides', async ({ page }) => {
+    await openGear(page, { level: 20, worn: ['celestial-robe', 'ring-of-fortitude'], bag: ['crown-of-stars'] })
+    await tap(page, (label) => label.startsWith('Helmet '))
+    await tap(page, tileOf('Crown of Stars'))
+    const words = await sceneBoxes(page, 'MenuScene')
+    const word = words.find(({ text }) => text === 'Magic defense')!
+    const numbers = words.find(({ text, top }) => /^[▲▼] \d{3} to \d{3}$/.test(text) && Math.abs(top - word.top) < 8)!
+    expect(numbers.left - word.right).toBeGreaterThanOrEqual(6)
+  })
 
   test('tries, wears and takes off by keys, with the ring going to the slot', async ({ page }) => {
     await openGear(page, { bag: ['wooden-sword'] })

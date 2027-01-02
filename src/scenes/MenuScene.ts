@@ -222,7 +222,7 @@ export class MenuScene extends Phaser.Scene {
       this.layout.upright,
       this.gearPicks,
       () => this.drawHeader(),
-      (x, y) => this.keys.moveTo(x, y),
+      () => this.keys.moveToPicked(),
     )
   }
 
