@@ -305,9 +305,17 @@ test('the second press of a double click does nothing to what the first one brou
     expect(await opened()).toBe(0)
   }
 
-  // The fifth shelf tile, whose second press would fall on Never mind
+  // The swap bar takes the shelf's place, and its Never mind comes up over the fifth tile's picture
   await page.waitForTimeout(600)
-  await doubleClick(page, await wordsAt(page, 'Dee'))
+  const fifth = await wordsAt(page, 'Dee')
+  await clickMiddle(page, fifth)
+  await nextStep(page)
+  const neverMind = await wordsAt(page, 'Never mind')
+  await page.waitForTimeout(600)
+  await clickMiddle(page, neverMind)
+  await nextStep(page)
+  await page.waitForTimeout(600)
+  await doubleClick(page, { ...fifth, top: neverMind.top, bottom: neverMind.bottom })
   expect((await readButtons(page)).buttons.map(({ label }) => label)).toContain('Never mind')
   expect(await readSquad(page)).toEqual(unchanged)
 })
