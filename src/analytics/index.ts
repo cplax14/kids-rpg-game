@@ -135,7 +135,8 @@ async function load(token: string, arrival: Arrival, version: string): Promise<v
     countEvent('game_opened', { ...arrival.source, version })
   }
   tracker.sendEventsTo(countEvent)
-  if (arrival.fromSignIn) await noteNewAccount()
+  // A failed look at the session must not end the counting
+  if (arrival.fromSignIn) await noteNewAccount().catch(() => {})
 }
 
 export function startAnalytics(game: Phaser.Game): void {
