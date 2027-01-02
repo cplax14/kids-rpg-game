@@ -1,568 +1,492 @@
 import Phaser from 'phaser'
-import type { Equipment, EquipmentSlot, CharacterStats } from '../../models/types'
-import { COLORS, TEXT_STYLES, DEPTH } from '../../config'
-import { getGameState, setGameState, updatePlayer, updateInventory } from '../../systems/GameStateManager'
-import {
-  equipItem,
-  unequipItem,
-  compareEquipment,
-} from '../../systems/EquipmentSystem'
+import type { CharacterStats, Equipment, EquipmentSlot } from '../../models/types'
+import { DEPTH, FONTS } from '../../config'
+import { getGameState, setGameState } from '../../systems/GameStateManager'
+import { applyEquipmentStats, compareEquipment, equipItem, unequipItem } from '../../systems/EquipmentSystem'
+import { playSfx, SFX_KEYS } from '../../systems/AudioSystem'
+import { addArrows, addButton, addItemPicture, addWords, draggedRows, toWholeUnits, FRAME_DATA, MENU_COLORS, MIN_BUTTON, type Area } from './menuParts'
+import { ARROW_DATA, PICKED_DATA } from './MenuKeys'
+import type { Direction } from './nearestInDirection'
 
-const SLOT_LABELS: Readonly<Record<EquipmentSlot, string>> = {
-  weapon: 'Weapon',
-  armor: 'Armor',
-  helmet: 'Helmet',
-  accessory: 'Accessory',
+/** What the player has picked on the page, kept while it is drawn again. */
+export interface GearPicks {
+  slot: EquipmentSlot
+  /** Which piece of the slot's list is being tried, counted from its start. */
+  tried: number | null
+  firstRow: number
+  /** What the last press of Wear it or Take off did. */
+  message: string | null
 }
 
-const LIST_TITLES: Readonly<Record<EquipmentSlot, string>> = {
-  weapon: 'Available Weapons',
-  armor: 'Available Armors',
-  helmet: 'Available Helmets',
-  accessory: 'Available Accessories',
+export const newGearPicks = (): GearPicks => ({ slot: 'weapon', tried: null, firstRow: 0, message: null })
+
+const SLOT_WORDS: Readonly<Record<EquipmentSlot, { one: string; many: string }>> = {
+  helmet: { one: 'Helmet', many: 'Helmets' },
+  armor: { one: 'Armor', many: 'Armor' },
+  weapon: { one: 'Weapon', many: 'Weapons' },
+  accessory: { one: 'Accessory', many: 'Accessories' },
 }
 
-const SLOT_ORDER: ReadonlyArray<EquipmentSlot> = ['helmet', 'weapon', 'armor', 'accessory']
+/** The slots as they stand around the hero, row by row. */
+const SLOTS: readonly EquipmentSlot[] = ['helmet', 'armor', 'weapon', 'accessory']
 
-const SLOT_POSITIONS: Record<EquipmentSlot, { x: number; y: number }> = {
-  helmet: { x: 85, y: 0 },
-  weapon: { x: 0, y: 90 },
-  armor: { x: 85, y: 180 },
-  accessory: { x: 170, y: 90 },
-}
+const STAT_WORDS: ReadonlyArray<readonly [keyof CharacterStats, string]> = [
+  ['attack', 'Attack'],
+  ['defense', 'Defense'],
+  ['magicAttack', 'Magic attack'],
+  ['magicDefense', 'Magic defense'],
+  ['speed', 'Speed'],
+  ['luck', 'Luck'],
+  ['maxHp', 'Health'],
+  ['maxMp', 'Magic points'],
+]
 
-// The most rows that leave room for the comparison box above the bottom of the menu.
-const GEAR_PER_PAGE = 7
+const PAD = 15
+const GAP = 12
+const DOLL_WIDTH = 470
+const HEADING_HEIGHT = 36
+const COMPARE_HEIGHT = 196
+const WEAR_WIDTH = 200
+const WEAR_HEIGHT = 88
+const SOFT = '#c5cfe6'
+const BETTER = { words: '#9df0ac', bar: 0x66bb6a, stripe: 0xb9f6c6 }
+const WORSE = { words: '#ffaaa8', bar: 0xef5350, stripe: 0xffb9b7 }
 
 export class EquipmentPanel {
   private scene: Phaser.Scene
+  private area: Area
+  private upright: boolean
+  private picks: GearPicks
+  private onPlayerChanged: () => void
+  /** Takes the keyboard's ring to a place on the screen. */
+  private moveRing: (x: number, y: number) => void
   private container: Phaser.GameObjects.Container
-  private slotsContainer: Phaser.GameObjects.Container
-  private listContainer: Phaser.GameObjects.Container
-  private comparisonContainer: Phaser.GameObjects.Container
-  private statsContainer: Phaser.GameObjects.Container
-  private selectedSlot: EquipmentSlot = 'weapon'
-  private gearPage: number = 0
+  /** The list's boxes on the screen, for a finger dragged over them. */
+  private grid: Area | null = null
+  private rowHeight = 0
+  private visibleRows = 0
+  private rowCount = 0
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
+  constructor(
+    scene: Phaser.Scene,
+    area: Area,
+    upright: boolean,
+    picks: GearPicks,
+    onPlayerChanged: () => void,
+    moveRing: (x: number, y: number) => void,
+  ) {
     this.scene = scene
-    this.container = scene.add.container(x, y)
-    this.container.setDepth(DEPTH.OVERLAY + 2)
-
-    // Equipment slots on the left
-    this.slotsContainer = scene.add.container(0, 0)
-    this.container.add(this.slotsContainer)
-
-    // Stats summary below slots
-    this.statsContainer = scene.add.container(0, 290)
-    this.container.add(this.statsContainer)
-
-    // Available equipment list on the right
-    this.listContainer = scene.add.container(300, 0)
-    this.container.add(this.listContainer)
-
-    // Comparison panel
-    this.comparisonContainer = scene.add.container(300, 320)
-    this.container.add(this.comparisonContainer)
-
-    this.createTitle()
-    this.refreshSlots()
-    this.refreshStats()
-    this.refreshAvailableList()
+    this.area = area
+    this.upright = upright
+    this.picks = picks
+    this.onPlayerChanged = onPlayerChanged
+    this.moveRing = moveRing
+    this.container = scene.add.container(area.x + PAD, area.y + PAD).setDepth(DEPTH.OVERLAY + 2)
+    this.container.setData(FRAME_DATA, true)
+    scene.input.on('pointerup', this.onDragEnd, this)
+    this.draw()
   }
 
-  private createTitle(): void {
-    const title = this.scene.add.text(0, -5, 'Equipment', {
-      ...TEXT_STYLES.BODY,
-      fontSize: '18px',
-      color: '#ffd54f',
-    })
-    this.slotsContainer.add(title)
+  private inBag(slot: EquipmentSlot): Equipment[] {
+    return getGameState(this.scene).inventory.equipment.filter((piece) => piece.slot === slot)
   }
 
-  refresh(): void {
-    this.refreshSlots()
-    this.refreshStats()
-    this.refreshAvailableList()
+  private draw(): void {
+    this.container.removeAll(true)
+    this.grid = null
+
+    const width = this.area.width - 2 * PAD
+    const height = this.area.height - 2 * PAD
+    const dollWidth = this.upright ? width : DOLL_WIDTH
+    const dollHeight = this.upright ? 330 : height
+    this.drawDoll(dollWidth, dollHeight)
+
+    const x = this.upright ? 0 : DOLL_WIDTH + 18
+    const y = this.upright ? dollHeight + GAP : 0
+    const right = width - x
+    const heading = addWords(this.scene, x, y + HEADING_HEIGHT / 2, `${SLOT_WORDS[this.picks.slot].many} to try`, 31, {
+      fontFamily: FONTS.HEADING,
+    }).setOrigin(0, 0.5)
+    this.container.add(heading)
+
+    const list = this.inBag(this.picks.slot)
+    if (this.picks.tried !== null && this.picks.tried >= list.length) this.picks.tried = null
+    const worn = getGameState(this.scene).player.equipment[this.picks.slot]
+    // As tall as the piece in this list that changes the most needs, so the boxes keep still
+    const most = Math.max(0, ...list.map((piece) => Object.keys(compareEquipment(worn, piece)).length))
+    const compareHeight = most > 4 ? 96 + Math.ceil(most / 2) * 44 : COMPARE_HEIGHT
+
+    const top = y + HEADING_HEIGHT + GAP
+    const gridHeight = height - top - GAP - compareHeight
+    this.drawGrid(list, { x, y: top, width: right, height: gridHeight })
+    this.drawCompare(list, { x, y: height - compareHeight, width: right, height: compareHeight })
+    toWholeUnits(this.container)
   }
 
-  private refreshSlots(): void {
-    // Clear existing slot elements (keep title at index 0)
-    const children = this.slotsContainer.getAll()
-    for (let i = children.length - 1; i >= 1; i--) {
-      (children[i] as Phaser.GameObjects.GameObject).destroy()
+  /** The hero with what they wear around them. */
+  private drawDoll(width: number, height: number): void {
+    const back = this.scene.add.graphics()
+    back.fillStyle(MENU_COLORS.TILE, 1)
+    back.fillRoundedRect(0, 0, width, height, 16)
+    for (let share = 1; share > 0.3; share -= 0.14) {
+      back.fillStyle(0x35538f, 0.16)
+      back.fillCircle(width / 2, height / 2, (Math.min(width, height) / 2) * share)
     }
+    const size = this.upright ? 300 : 236
+    this.container.add([back, this.scene.add.image(width / 2, height / 2, 'hero-battle').setDisplaySize(size, size)])
 
-    const state = getGameState(this.scene)
-    const equipment = state.player.equipment
-
-    // Draw connecting lines first (visual decoration)
-    const lines = this.scene.add.graphics()
-    lines.lineStyle(2, COLORS.PANEL_BG, 0.5)
-    // Helmet to Armor
-    lines.lineBetween(125, 70, 125, 180)
-    // Weapon to center
-    lines.lineBetween(70, 120, 85, 120)
-    // Accessory to center
-    lines.lineBetween(165, 120, 180, 120)
-    this.slotsContainer.add(lines)
-
-    // Draw each slot
-    for (const slot of SLOT_ORDER) {
-      const pos = SLOT_POSITIONS[slot]
-      const equipped = equipment[slot]
-      const isSelected = slot === this.selectedSlot
-
-      this.createSlotCard(pos.x, pos.y + 20, slot, equipped, isSelected)
-    }
-  }
-
-  private createSlotCard(
-    x: number,
-    y: number,
-    slot: EquipmentSlot,
-    equipped: Equipment | null,
-    isSelected: boolean,
-  ): void {
-    const cardWidth = 80
-    const cardHeight = 70
-
-    const cardContainer = this.scene.add.container(x, y)
-    this.slotsContainer.add(cardContainer)
-
-    // Background
-    const bg = this.scene.add.graphics()
-    bg.fillStyle(isSelected ? COLORS.PRIMARY : COLORS.PANEL_BG, isSelected ? 0.5 : 0.4)
-    bg.fillRoundedRect(0, 0, cardWidth, cardHeight, 8)
-    bg.lineStyle(2, isSelected ? COLORS.PRIMARY : (equipped ? COLORS.SUCCESS : 0x555555), isSelected ? 1 : 0.6)
-    bg.strokeRoundedRect(0, 0, cardWidth, cardHeight, 8)
-    cardContainer.add(bg)
-
-    // Slot label
-    const label = this.scene.add.text(cardWidth / 2, 8, SLOT_LABELS[slot], {
-      ...TEXT_STYLES.SMALL,
-      fontSize: '10px',
-      color: '#b0bec5',
-    })
-    label.setOrigin(0.5, 0)
-    cardContainer.add(label)
-
-    // Item name or empty
-    const itemName = equipped ? this.truncateText(equipped.name, 10) : '(empty)'
-    // The selected card's blue is as light as #666666, so letters in that gray vanish on it.
-    const emptyColor = isSelected ? '#cccccc' : '#666666'
-    const name = this.scene.add.text(cardWidth / 2, 28, itemName, {
-      ...TEXT_STYLES.BODY,
-      fontSize: '11px',
-      color: equipped ? '#ffffff' : emptyColor,
-    })
-    name.setOrigin(0.5, 0)
-    cardContainer.add(name)
-
-    // Click to select
-    const hitArea = this.scene.add.rectangle(cardWidth / 2, cardHeight / 2, cardWidth, cardHeight)
-    hitArea.setInteractive({ useHandCursor: true })
-    hitArea.on('pointerdown', () => {
-      this.selectedSlot = slot
-      this.gearPage = 0
-      this.refresh()
-    })
-    hitArea.on('pointerover', () => {
-      if (!isSelected) {
-        bg.clear()
-        bg.fillStyle(COLORS.PANEL_BG, 0.6)
-        bg.fillRoundedRect(0, 0, cardWidth, cardHeight, 8)
-        bg.lineStyle(2, COLORS.PRIMARY, 0.5)
-        bg.strokeRoundedRect(0, 0, cardWidth, cardHeight, 8)
-      }
-    })
-    hitArea.on('pointerout', () => {
-      if (!isSelected) {
-        bg.clear()
-        bg.fillStyle(COLORS.PANEL_BG, 0.4)
-        bg.fillRoundedRect(0, 0, cardWidth, cardHeight, 8)
-        bg.lineStyle(2, equipped ? COLORS.SUCCESS : 0x555555, 0.6)
-        bg.strokeRoundedRect(0, 0, cardWidth, cardHeight, 8)
-      }
-    })
-    cardContainer.add(hitArea)
-
-    // Above the card's click area, since only the topmost object under the pointer gets a press.
-    if (equipped) {
-      const unequipBtn = this.scene.add.text(cardWidth / 2, 52, 'Remove', {
-        ...TEXT_STYLES.SMALL,
-        fontSize: '9px',
-        color: '#ef5350',
+    // Wide enough for the longest word in any piece's name, "Dragonscale"
+    const slotWidth = this.upright ? 170 : 146
+    const rowHeight = (height - 20 - GAP) / 2
+    const slotHeight = Math.min(rowHeight, 210)
+    SLOTS.forEach((slot, index) => {
+      this.drawSlot(slot, {
+        x: index % 2 === 0 ? 10 : width - 10 - slotWidth,
+        y: 10 + Math.floor(index / 2) * (rowHeight + GAP) + (rowHeight - slotHeight) / 2,
+        width: slotWidth,
+        height: slotHeight,
       })
-      unequipBtn.setOrigin(0.5, 0)
-      unequipBtn.setInteractive({ useHandCursor: true })
-      unequipBtn.on('pointerdown', () => this.handleUnequip(slot))
-      unequipBtn.on('pointerover', () => unequipBtn.setColor('#ff6b6b'))
-      unequipBtn.on('pointerout', () => unequipBtn.setColor('#ef5350'))
-      cardContainer.add(unequipBtn)
-    }
+    })
   }
 
-  private refreshStats(): void {
-    this.statsContainer.removeAll(true)
+  private drawSlot(slot: EquipmentSlot, area: Area): void {
+    const worn = getGameState(this.scene).player.equipment[slot]
+    const selected = slot === this.picks.slot
+    const middle = area.width / 2
+    const label = addWords(this.scene, middle, 0, SLOT_WORDS[slot].one, 22, { color: '#9fd8ff' }).setOrigin(0.5, 0)
+    const name = addWords(this.scene, middle, 0, worn ? worn.name : 'Empty', 22, {
+      align: 'center',
+      color: worn ? '#ffffff' : SOFT,
+      wordWrap: { width: area.width - 8 },
+    }).setOrigin(0.5, 0)
+    const size = this.pictureSize(area.height - label.height - name.height - 14)
+    const top = (area.height - label.height - size - name.height - 6) / 2
+    label.setY(top)
+    name.setY(top + label.height + size + 6)
+    const content: Phaser.GameObjects.GameObject[] = [label, name]
+    if (worn) content.push(addItemPicture(this.scene, middle, top + label.height + 3 + size / 2, worn.equipmentId, size))
 
-    const state = getGameState(this.scene)
-
-    // Background
-    const bg = this.scene.add.graphics()
-    bg.fillStyle(COLORS.PANEL_BG, 0.4)
-    bg.fillRoundedRect(0, 0, 260, 100, 8)
-    this.statsContainer.add(bg)
-
-    // Title
-    const title = this.scene.add.text(10, 8, 'Total Equipment Bonuses', {
-      ...TEXT_STYLES.SMALL,
-      fontSize: '12px',
-      color: '#ffd54f',
-    })
-    this.statsContainer.add(title)
-
-    // Calculate total bonuses using mutable accumulator
-    const totals: Record<string, number> = {}
-    for (const slot of SLOT_ORDER) {
-      const equipped = state.player.equipment[slot]
-      if (equipped?.statModifiers) {
-        for (const [stat, value] of Object.entries(equipped.statModifiers)) {
-          totals[stat] = (totals[stat] ?? 0) + (value as number)
-        }
-      }
-    }
-
-    // Display bonuses in 2 columns
-    const statEntries = Object.entries(totals)
-    if (statEntries.length === 0) {
-      const noBonus = this.scene.add.text(130, 55, 'No equipment bonuses', {
-        ...TEXT_STYLES.SMALL,
-        fontSize: '12px',
-        color: '#666666',
-      })
-      noBonus.setOrigin(0.5)
-      this.statsContainer.add(noBonus)
-    } else {
-      statEntries.forEach(([stat, value], index) => {
-        const col = index % 2
-        const row = Math.floor(index / 2)
-        const x = 15 + col * 125
-        const y = 32 + row * 20
-
-        const statText = this.scene.add.text(x, y, `${this.formatStatName(stat)}: +${value}`, {
-          ...TEXT_STYLES.SMALL,
-          fontSize: '12px',
-          color: '#66bb6a',
-        })
-        this.statsContainer.add(statText)
-      })
-    }
+    const { button, press } = addButton(
+      this.scene,
+      area,
+      {
+        fill: MENU_COLORS.PANEL,
+        edge: selected ? MENU_COLORS.GOLD : MENU_COLORS.TILE_BORDER,
+        edgeWidth: selected ? 5 : 3,
+      },
+      () => {
+        playSfx(SFX_KEYS.MENU_SELECT)
+        Object.assign(this.picks, { slot, tried: null, firstRow: 0, message: null })
+        this.draw()
+      },
+      content,
+    )
+    press.setData(PICKED_DATA, selected && this.picks.tried === null)
+    this.container.add(button)
   }
 
-  private refreshAvailableList(): void {
-    this.listContainer.removeAll(true)
-    this.comparisonContainer.removeAll(true)
+  /** The largest picture that fits the room, in steps that keep its pixels even. */
+  private pictureSize(room: number): number {
+    return Phaser.Math.Clamp(Math.floor(room / 16) * 16, 48, 80)
+  }
 
-    const state = getGameState(this.scene)
-    const available = state.inventory.equipment.filter((e) => e.slot === this.selectedSlot)
-
-    // Title
-    const title = this.scene.add.text(0, 0, LIST_TITLES[this.selectedSlot], {
-      ...TEXT_STYLES.BODY,
-      fontSize: '16px',
-      color: '#ffd54f',
-    })
-    this.listContainer.add(title)
-
-    if (available.length === 0) {
-      const empty = this.scene.add.text(200, 120, 'No equipment available\nfor this slot.\n\nFind gear by completing\nquests and exploring!', {
-        ...TEXT_STYLES.BODY,
-        fontSize: '14px',
-        color: '#666666',
+  private drawGrid(list: Equipment[], area: Area): void {
+    if (list.length === 0) {
+      const words = 'Nothing else in your bag for this place.'
+      const empty = addWords(this.scene, area.x + area.width / 2, area.y + area.height / 2, words, 24, {
         align: 'center',
+        color: SOFT,
+        wordWrap: { width: area.width - 40 },
       })
-      empty.setOrigin(0.5)
-      this.listContainer.add(empty)
+      this.container.add(empty.setOrigin(0.5))
       return
     }
 
-    // Equipping the last page's only piece empties that page.
-    const pageCount = Math.ceil(available.length / GEAR_PER_PAGE)
-    this.gearPage = Math.min(this.gearPage, pageCount - 1)
-    if (pageCount > 1) this.createPageControls(pageCount)
+    // Four stand across an upright screen, unless a word in one of the names needs a wider box
+    const across = (area.width - MIN_BUTTON - GAP - 3 * GAP) / 4
+    const columns = this.upright && this.widestName(list, across) <= across ? 4 : 3
+    const rows = this.upright ? 1 : 2
+    const tileHeight = Math.min(180, Math.floor((area.height - (rows - 1) * GAP) / rows))
+    this.visibleRows = rows
+    this.rowCount = Math.ceil(list.length / columns)
+    this.rowHeight = tileHeight + GAP
+    this.picks.firstRow = Phaser.Math.Clamp(this.picks.firstRow, 0, Math.max(0, this.rowCount - rows))
+    const more = this.rowCount > rows
+    const gridWidth = area.width - (more ? MIN_BUTTON + GAP : 0)
+    const tileWidth = (gridWidth - (columns - 1) * GAP) / columns
+    const shownHeight = rows * this.rowHeight - GAP
+    const { x, y } = this.container
+    this.grid = { x: x + area.x, y: y + area.y, width: gridWidth, height: shownHeight }
 
-    // The sixth row starts where the comparison box sits below a shorter list.
-    this.comparisonContainer.setY(available.length > 5 ? 425 : 320)
-
-    const firstShown = this.gearPage * GEAR_PER_PAGE
-    available.slice(firstShown, firstShown + GEAR_PER_PAGE).forEach((equip, index) => {
-      const y = 35 + index * 55
-
-      const meetsLevel = state.player.level >= equip.levelRequirement
-      const alpha = meetsLevel ? 1.0 : 0.5
-
-      // Card background
-      const bg = this.scene.add.graphics()
-      bg.fillStyle(COLORS.PANEL_BG, 0.4)
-      bg.fillRoundedRect(0, y, 550, 48, 8)
-      this.listContainer.add(bg)
-
-      // Hover hit area (add early so buttons stay on top)
-      const hitArea = this.scene.add.rectangle(275, y + 24, 550, 48)
-      hitArea.setInteractive()
-      hitArea.on('pointerover', () => {
-        bg.clear()
-        bg.fillStyle(COLORS.PRIMARY, 0.2)
-        bg.fillRoundedRect(0, y, 550, 48, 8)
-        bg.lineStyle(1, COLORS.PRIMARY, 0.5)
-        bg.strokeRoundedRect(0, y, 550, 48, 8)
-        this.showComparison(equip)
+    const first = this.picks.firstRow * columns
+    list.slice(first, first + rows * columns).forEach((piece, index) => {
+      const row = Math.floor(index / columns)
+      this.drawTile(piece, first + index, row, {
+        x: area.x + (index % columns) * (tileWidth + GAP),
+        y: area.y + row * this.rowHeight,
+        width: tileWidth,
+        height: tileHeight,
       })
-      hitArea.on('pointerout', () => {
-        bg.clear()
-        bg.fillStyle(COLORS.PANEL_BG, 0.4)
-        bg.fillRoundedRect(0, y, 550, 48, 8)
-        this.comparisonContainer.removeAll(true)
-      })
-      this.listContainer.add(hitArea)
-
-      // Equipment name
-      const name = this.scene.add.text(12, y + 8, equip.name, {
-        ...TEXT_STYLES.BODY,
-        fontSize: '14px',
-      })
-      name.setAlpha(alpha)
-      this.listContainer.add(name)
-
-      // Level requirement badge
-      const lvlColor = meetsLevel ? COLORS.SUCCESS : COLORS.DANGER
-      const lvlBg = this.scene.add.graphics()
-      lvlBg.fillStyle(lvlColor, 0.3)
-      lvlBg.fillRoundedRect(200, y + 6, 55, 20, 4)
-      this.listContainer.add(lvlBg)
-
-      const lvl = this.scene.add.text(227, y + 10, `Lv.${equip.levelRequirement}`, {
-        ...TEXT_STYLES.SMALL,
-        fontSize: '11px',
-        color: meetsLevel ? '#66bb6a' : '#ef5350',
-      })
-      lvl.setOrigin(0.5, 0)
-      this.listContainer.add(lvl)
-
-      // Stat summary
-      const statSummary = this.formatStatModifiers(equip.statModifiers)
-      const stats = this.scene.add.text(270, y + 10, statSummary, {
-        ...TEXT_STYLES.SMALL,
-        fontSize: '11px',
-        color: '#42a5f5',
-      })
-      this.listContainer.add(stats)
-
-      // Equip button
-      if (meetsLevel) {
-        const equipBtnBg = this.scene.add.graphics()
-        equipBtnBg.fillStyle(COLORS.SUCCESS, 0.3)
-        equipBtnBg.fillRoundedRect(480, y + 6, 60, 26, 6)
-        this.listContainer.add(equipBtnBg)
-
-        const equipBtn = this.scene.add.text(510, y + 13, 'Equip', {
-          ...TEXT_STYLES.BODY,
-          fontSize: '12px',
-          color: '#66bb6a',
-        })
-        equipBtn.setOrigin(0.5, 0)
-        equipBtn.setInteractive({ useHandCursor: true })
-        equipBtn.on('pointerdown', () => this.handleEquip(equip))
-        equipBtn.on('pointerover', () => {
-          equipBtnBg.clear()
-          equipBtnBg.fillStyle(COLORS.SUCCESS, 0.6)
-          equipBtnBg.fillRoundedRect(480, y + 6, 60, 26, 6)
-        })
-        equipBtn.on('pointerout', () => {
-          equipBtnBg.clear()
-          equipBtnBg.fillStyle(COLORS.SUCCESS, 0.3)
-          equipBtnBg.fillRoundedRect(480, y + 6, 60, 26, 6)
-        })
-        this.listContainer.add(equipBtn)
-      } else {
-        const lockText = this.scene.add.text(510, y + 15, 'Locked', {
-          ...TEXT_STYLES.SMALL,
-          fontSize: '11px',
-          color: '#666666',
-        })
-        lockText.setOrigin(0.5, 0)
-        this.listContainer.add(lockText)
-      }
     })
+
+    if (!more) return
+    this.container.add(
+      addArrows(
+        this.scene,
+        { x: area.x + gridWidth + GAP, y: area.y, height: shownHeight },
+        { up: this.picks.firstRow > 0, down: this.picks.firstRow + rows < this.rowCount },
+        (way) => this.scroll(way * Math.max(1, rows - 1)),
+      ),
+    )
   }
 
-  private createPageControls(pageCount: number): void {
-    const label = this.scene.add.text(448, 9, `Page ${this.gearPage + 1} of ${pageCount}`, {
-      ...TEXT_STYLES.SMALL,
-      color: '#b0bec5',
-    })
-    label.setOrigin(0.5)
-    this.listContainer.add(label)
-
-    if (this.gearPage > 0) this.createPageButton(346, '▲', -1)
-    if (this.gearPage < pageCount - 1) this.createPageButton(498, '▼', 1)
+  /** How wide the names are once wrapped to boxes of this width. Only a long word stays wider. */
+  private widestName(list: Equipment[], width: number): number {
+    const probe = addWords(this.scene, 0, 0, '', 22, { wordWrap: { width: width - 8 } })
+    const widest = Math.max(...list.map((piece) => probe.setText(piece.name).width))
+    probe.destroy()
+    return widest
   }
 
-  private createPageButton(x: number, arrow: string, step: number): void {
-    const width = 52
-    const height = 30
-    const y = -6
-
-    const bg = this.scene.add.graphics()
-    const draw = (alpha: number) => {
-      bg.clear()
-      bg.fillStyle(COLORS.PRIMARY, alpha)
-      bg.fillRoundedRect(x, y, width, height, 6)
+  private drawTile(piece: Equipment, index: number, row: number, area: Area): void {
+    const tried = index === this.picks.tried
+    const tooHigh = piece.levelRequirement > getGameState(this.scene).player.level
+    const name = addWords(this.scene, area.width / 2, 0, piece.name, 22, {
+      align: 'center',
+      wordWrap: { width: area.width - 8 },
+    }).setOrigin(0.5, 0)
+    const size = this.pictureSize(area.height - name.height - 12)
+    const space = (area.height - size - name.height) / 3
+    name.setY(size + 2 * space)
+    const picture = addItemPicture(this.scene, area.width / 2, space + size / 2, piece.equipmentId, size)
+    const content: Phaser.GameObjects.GameObject[] = [picture, name]
+    if (tooHigh) {
+      picture.setAlpha(0.4)
+      const level = addWords(this.scene, 13, 8, `Lv ${piece.levelRequirement}`, 22, { color: '#ffcf8a' })
+      const back = this.scene.add.graphics()
+      back.fillStyle(MENU_COLORS.TRACK, 1)
+      back.fillRoundedRect(6, 6, level.width + 14, 30, 8)
+      content.push(back, level)
     }
-    draw(0.3)
-    this.listContainer.add(bg)
 
-    const text = this.scene.add.text(x + width / 2, y + height / 2, arrow, {
-      ...TEXT_STYLES.BODY,
-      fontSize: '16px',
+    const { button, press } = addButton(
+      this.scene,
+      area,
+      {
+        fill: MENU_COLORS.TILE,
+        edge: tried ? MENU_COLORS.GOLD : MENU_COLORS.TILE_BORDER,
+        edgeWidth: tried ? 5 : 3,
+      },
+      () => {
+        playSfx(SFX_KEYS.MENU_SELECT)
+        Object.assign(this.picks, { tried: index, message: null })
+        this.draw()
+      },
+      content,
+    )
+    press.setData(PICKED_DATA, tried)
+    // Past the rows on show, up and down bring the next row to the ring
+    press.setData(ARROW_DATA, (direction: Direction): boolean => {
+      if (direction === 'down' && row === this.visibleRows - 1) return this.scroll(1)
+      if (direction === 'up' && row === 0) return this.scroll(-1)
+      return false
     })
-    text.setOrigin(0.5)
-    this.listContainer.add(text)
-
-    const hitArea = this.scene.add.rectangle(x + width / 2, y + height / 2, width, height)
-    hitArea.setInteractive({ useHandCursor: true })
-    hitArea.on('pointerdown', () => {
-      this.gearPage += step
-      this.refreshAvailableList()
-    })
-    hitArea.on('pointerover', () => draw(0.6))
-    hitArea.on('pointerout', () => draw(0.3))
-    this.listContainer.add(hitArea)
+    this.container.add(button)
   }
 
-  private showComparison(candidate: Equipment): void {
-    this.comparisonContainer.removeAll(true)
+  private scroll(rows: number): boolean {
+    const last = Math.max(0, this.rowCount - this.visibleRows)
+    const firstRow = Phaser.Math.Clamp(this.picks.firstRow + rows, 0, last)
+    if (firstRow === this.picks.firstRow) return false
+    this.picks.firstRow = firstRow
+    this.draw()
+    return true
+  }
 
-    const state = getGameState(this.scene)
-    const current = state.player.equipment[candidate.slot]
-    const diff = compareEquipment(current, candidate)
+  private onDragEnd(pointer: Phaser.Input.Pointer): void {
+    if (!this.grid) return
+    const rows = draggedRows(pointer, this.grid, this.rowHeight)
+    if (rows !== 0) this.scroll(rows)
+  }
 
-    // Background
-    const bg = this.scene.add.graphics()
-    bg.fillStyle(COLORS.PANEL_BG, 0.6)
-    bg.fillRoundedRect(0, 0, 550, 80, 8)
-    bg.lineStyle(1, COLORS.PRIMARY, 0.4)
-    bg.strokeRoundedRect(0, 0, 550, 80, 8)
-    this.comparisonContainer.add(bg)
+  /** The tried piece against the worn one, or else the worn one. It stays until something else is picked. */
+  private drawCompare(list: Equipment[], area: Area): void {
+    const line = this.scene.add.graphics()
+    line.fillStyle(MENU_COLORS.BORDER, 1)
+    line.fillRect(area.x, area.y, area.width, 3)
+    this.container.add(line)
 
-    // Title
-    const title = this.scene.add.text(15, 10, current ? 'Stat Change (vs current):' : 'Stat Bonus:', {
-      ...TEXT_STYLES.SMALL,
-      fontSize: '12px',
-      color: '#ffd54f',
-    })
-    this.comparisonContainer.add(title)
-
-    const entries = Object.entries(diff) as [keyof CharacterStats, number][]
-    if (entries.length === 0) {
-      const noChange = this.scene.add.text(275, 50, 'No stat change', {
-        ...TEXT_STYLES.SMALL,
-        fontSize: '12px',
-        color: '#888888',
+    const inside = { x: area.x, y: area.y + 10, width: area.width, height: area.height - 10 }
+    const tried = this.picks.tried === null ? null : list[this.picks.tried]
+    const worn = getGameState(this.scene).player.equipment[this.picks.slot]
+    if (tried) this.drawTried(tried, worn, inside)
+    else if (worn) this.drawWorn(worn, inside)
+    else {
+      const words = this.picks.message ?? 'Press something to try it.'
+      const hint = addWords(this.scene, inside.x + inside.width / 2, inside.y + inside.height / 2, words, 24, {
+        align: 'center',
+        color: this.picks.message ? '#b9f6c6' : SOFT,
+        wordWrap: { width: inside.width },
       })
-      noChange.setOrigin(0.5)
-      this.comparisonContainer.add(noChange)
+      this.container.add(hint.setOrigin(0.5))
+    }
+  }
+
+  private nameWords(x: number, piece: Equipment, width: number): Phaser.GameObjects.Text {
+    return addWords(this.scene, x, 0, piece.name, 31, { fontFamily: FONTS.HEADING, wordWrap: { width } })
+  }
+
+  private drawWorn(worn: Equipment, area: Area): void {
+    const width = area.width - WEAR_WIDTH - 18
+    const bonuses = STAT_WORDS.filter(([stat]) => worn.statModifiers[stat])
+      .map(([stat, word]) => `${word} +${worn.statModifiers[stat]}`)
+      .join(', ')
+    const texts = [
+      this.nameWords(area.x, worn, width),
+      addWords(this.scene, area.x, 0, bonuses, 24, { wordWrap: { width } }),
+      addWords(this.scene, area.x, 0, this.picks.message ?? 'You are wearing this.', 24, {
+        color: this.picks.message ? '#b9f6c6' : SOFT,
+        wordWrap: { width },
+      }),
+    ]
+    const tall = texts.reduce((sum, text) => sum + text.height + 8, -8)
+    let y = area.y + Math.max(0, (area.height - tall) / 2)
+    for (const text of texts) {
+      this.container.add(text.setY(y))
+      y += text.height + 8
+    }
+    this.addAction('Take off', area, area.y + (area.height - WEAR_HEIGHT) / 2, false, () => this.takeOff())
+  }
+
+  private drawTried(piece: Equipment, worn: Equipment | null, area: Area): void {
+    const { player } = getGameState(this.scene)
+    const now = applyEquipmentStats(player.stats, player.equipment)
+    const diff = compareEquipment(worn, piece)
+    const changes = STAT_WORDS.filter(([stat]) => diff[stat])
+    // Up to two changes stand under the name, beside the button. More take the whole width below both
+    const narrow = changes.length <= 2
+    const nameWidth = area.width - WEAR_WIDTH - 18
+    const name = this.nameWords(area.x, piece, nameWidth)
+    const head = narrow ? name.height : Math.max(name.height, WEAR_HEIGHT)
+    const rows = narrow ? changes.length : Math.ceil(changes.length / 2)
+    const rowHeight = narrow ? 50 : 44
+    const body = changes.length === 0 ? 36 : rows * rowHeight
+    const top = area.y + Math.max(0, (area.height - head - body - 4) / 2)
+    this.container.add(name.setY(top + (head - name.height) / 2))
+
+    const below = top + head + 4
+    if (changes.length === 0) this.container.add(addWords(this.scene, area.x, below + 4, 'Just as strong.', 24))
+    const columnWidth = narrow ? nameWidth : (area.width - GAP) / 2
+    changes.forEach(([stat, word], index) => {
+      const x = narrow ? area.x : area.x + (index % 2) * (columnWidth + GAP)
+      const y = below + (narrow ? index : Math.floor(index / 2)) * rowHeight
+      const size = narrow ? 24 : 22
+      this.drawChange(word, now[stat], diff[stat]!, { x, y, width: columnWidth, height: rowHeight }, size)
+    })
+
+    const buttonY = narrow ? area.y + (area.height - WEAR_HEIGHT) / 2 : top + (head - WEAR_HEIGHT) / 2
+    if (piece.levelRequirement > player.level) {
+      const words = `You can wear it at level ${piece.levelRequirement}.`
+      const locked = addWords(this.scene, area.x + area.width - WEAR_WIDTH / 2, buttonY + WEAR_HEIGHT / 2, words, 24, {
+        align: 'center',
+        color: '#ffcf8a',
+        wordWrap: { width: WEAR_WIDTH },
+      })
+      this.container.add(locked.setOrigin(0.5))
     } else {
-      entries.forEach(([stat, change], index) => {
-        const x = 15 + (index % 4) * 135
-        const y = 35 + Math.floor(index / 4) * 22
-        const color = change > 0 ? '#66bb6a' : change < 0 ? '#ef5350' : '#888888'
-        const prefix = change > 0 ? '+' : ''
-        const text = this.scene.add.text(x, y, `${this.formatStatName(stat)}: ${prefix}${change}`, {
-          ...TEXT_STYLES.SMALL,
-          fontSize: '12px',
-          color,
-        })
-        this.comparisonContainer.add(text)
-      })
+      this.addAction('Wear it', area, buttonY, true, () => this.wear(piece))
     }
   }
 
-  private handleEquip(equipment: Equipment): void {
+  /** One thing that gets better or worse: its word, the two numbers and a bar with the difference. */
+  private drawChange(word: string, now: number, change: number, area: Area, size: number): void {
+    const { x, y, width, height } = area
+    const look = change > 0 ? BETTER : WORSE
+    const numbers = `${change > 0 ? '▲' : '▼'} ${now} to ${now + change}`
+    this.container.add([
+      addWords(this.scene, x, y, word, size),
+      addWords(this.scene, x + width, y, numbers, size, { color: look.words }).setOrigin(1, 0),
+    ])
+
+    const barHeight = height - size - 12
+    const barY = y + size + 5
+    const full = Math.max(now, now + change) * 1.15
+    const at = (value: number): number => x + (width * Math.max(0, value)) / full
+    const bar = this.scene.add.graphics()
+    bar.fillStyle(MENU_COLORS.TRACK, 1)
+    bar.fillRoundedRect(x, barY, width, barHeight, barHeight / 2)
+    bar.fillStyle(0x4fc3f7, 1)
+    const filled = at(now) - x
+    if (filled >= barHeight) bar.fillRoundedRect(x, barY, filled, barHeight, barHeight / 2)
+    else if (filled > 0) bar.fillRect(x, barY, filled, barHeight)
+    const from = at(Math.min(now, now + change))
+    const to = at(Math.max(now, now + change))
+    bar.fillStyle(look.bar, 1)
+    bar.fillRect(from, barY, to - from, barHeight)
+    bar.fillStyle(look.stripe, 1)
+    for (let stripe = from; stripe + 7 <= to; stripe += 14) bar.fillRect(stripe, barY, 7, barHeight)
+    this.container.add(bar)
+  }
+
+  private addAction(label: string, area: Area, y: number, main: boolean, onPress: () => void): void {
+    const words = addWords(this.scene, WEAR_WIDTH / 2, WEAR_HEIGHT / 2, label, main ? 31 : 24, {
+      fontFamily: main ? FONTS.HEADING : FONTS.BODY,
+    }).setOrigin(0.5)
+    const { button } = addButton(
+      this.scene,
+      { x: area.x + area.width - WEAR_WIDTH, y, width: WEAR_WIDTH, height: WEAR_HEIGHT },
+      main ? { fill: 0x2e9e46, edge: 0x8ef0a0 } : { fill: MENU_COLORS.PANEL, edge: MENU_COLORS.QUIET },
+      onPress,
+      [words],
+    )
+    this.container.add(button)
+  }
+
+  private wear(piece: Equipment): void {
     const state = getGameState(this.scene)
-    const result = equipItem(state.player, equipment)
+    const result = equipItem(state.player, piece)
     if (!result) return
 
-    // Remove equipment from inventory
-    const equipIndex = state.inventory.equipment.findIndex(
-      (e) => e.equipmentId === equipment.equipmentId,
-    )
-    const updatedEquipList = state.inventory.equipment.filter((_, i) => i !== equipIndex)
-
-    // If there was something equipped, put it back in inventory
-    const equipInventory = result.unequipped
-      ? [...updatedEquipList, result.unequipped]
-      : updatedEquipList
-
-    const updatedInventory = { ...state.inventory, equipment: equipInventory }
-    setGameState(this.scene, { ...state, player: result.player, inventory: updatedInventory })
-    this.refresh()
+    playSfx(SFX_KEYS.MENU_CONFIRM)
+    const owned = state.inventory.equipment
+    const index = owned.findIndex((e) => e.equipmentId === piece.equipmentId)
+    const rest = owned.filter((_, i) => i !== index)
+    const equipment = result.unequipped ? [...rest, result.unequipped] : rest
+    setGameState(this.scene, { ...state, player: result.player, inventory: { ...state.inventory, equipment } })
+    this.picks.tried = null
+    this.picks.message = `You are wearing the ${piece.name}.`
+    this.afterChange()
   }
 
-  private handleUnequip(slot: EquipmentSlot): void {
+  private takeOff(): void {
     const state = getGameState(this.scene)
-    const result = unequipItem(state.player, slot)
+    const { player, unequipped } = unequipItem(state.player, this.picks.slot)
+    if (!unequipped) return
 
-    const equipInventory = result.unequipped
-      ? [...state.inventory.equipment, result.unequipped]
-      : [...state.inventory.equipment]
-
-    const updatedInventory = { ...state.inventory, equipment: equipInventory }
-    setGameState(this.scene, { ...state, player: result.player, inventory: updatedInventory })
-
-    // The piece joins the end of its slot's list, so open that list's last page to show it.
-    this.selectedSlot = slot
-    const inSlot = equipInventory.filter((e) => e.slot === slot)
-    this.gearPage = Math.ceil(inSlot.length / GEAR_PER_PAGE) - 1
-    this.refresh()
+    playSfx(SFX_KEYS.MENU_CONFIRM)
+    const equipment = [...state.inventory.equipment, unequipped]
+    setGameState(this.scene, { ...state, player, inventory: { ...state.inventory, equipment } })
+    this.picks.message = `${unequipped.name} is back in your bag.`
+    // The piece joins the end of its slot's list, so show the list's end
+    this.picks.firstRow = Number.MAX_SAFE_INTEGER
+    this.afterChange()
   }
 
-  private formatStatModifiers(mods: Partial<CharacterStats>): string {
-    const parts: string[] = []
-    if (mods.attack) parts.push(`ATK+${mods.attack}`)
-    if (mods.defense) parts.push(`DEF+${mods.defense}`)
-    if (mods.magicAttack) parts.push(`MATK+${mods.magicAttack}`)
-    if (mods.magicDefense) parts.push(`MDEF+${mods.magicDefense}`)
-    if (mods.speed) parts.push(`SPD+${mods.speed}`)
-    if (mods.maxHp) parts.push(`HP+${mods.maxHp}`)
-    if (mods.maxMp) parts.push(`MP+${mods.maxMp}`)
-    if (mods.luck) parts.push(`LCK+${mods.luck}`)
-    return parts.join(' ') || 'No bonuses'
-  }
-
-  private formatStatName(stat: string): string {
-    const names: Record<string, string> = {
-      maxHp: 'HP',
-      currentHp: 'HP',
-      maxMp: 'MP',
-      currentMp: 'MP',
-      attack: 'ATK',
-      defense: 'DEF',
-      magicAttack: 'MATK',
-      magicDefense: 'MDEF',
-      speed: 'SPD',
-      luck: 'LCK',
-    }
-    return names[stat] ?? stat
-  }
-
-  private truncateText(text: string, maxLen: number): string {
-    if (text.length <= maxLen) return text
-    return text.substring(0, maxLen - 2) + '..'
+  /** The ring goes to the slot, so a second Enter does not undo the first. */
+  private afterChange(): void {
+    this.draw()
+    this.onPlayerChanged()
+    const index = SLOTS.indexOf(this.picks.slot)
+    const across = this.upright ? this.area.width - 2 * PAD : DOLL_WIDTH
+    const down = this.upright ? 330 : this.area.height - 2 * PAD
+    this.moveRing(
+      this.container.x + (index % 2 === 0 ? across * 0.15 : across * 0.85),
+      this.container.y + (index < 2 ? down * 0.25 : down * 0.75),
+    )
   }
 
   destroy(): void {
+    this.scene.input.off('pointerup', this.onDragEnd, this)
     this.container.destroy()
   }
 }

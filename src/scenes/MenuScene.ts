@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import type { WorldScene } from './WorldScene'
 import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, DEPTH } from '../config'
 import { InventoryPanel, newBagPicks, type BagPicks } from '../ui/menus/InventoryPanel'
-import { EquipmentPanel } from '../ui/menus/EquipmentPanel'
+import { EquipmentPanel, newGearPicks, type GearPicks } from '../ui/menus/EquipmentPanel'
 import { SquadPanel, newSquadPicks, type SquadPicks } from '../ui/menus/SquadPanel'
 import { BestiaryPanel } from '../ui/menus/BestiaryPanel'
 import { SettingsPanel } from '../ui/menus/SettingsPanel'
@@ -49,6 +49,7 @@ export class MenuScene extends Phaser.Scene {
   private layout: MenuLayout = menuLayout(false)
   private bagPicks: BagPicks = newBagPicks()
   private squadPicks: SquadPicks = newSquadPicks()
+  private gearPicks: GearPicks = newGearPicks()
   private keys!: MenuKeys
   private playTime: number = 0
 
@@ -64,6 +65,7 @@ export class MenuScene extends Phaser.Scene {
     this.activeTab = 'inventory'
     this.bagPicks = newBagPicks()
     this.squadPicks = newSquadPicks()
+    this.gearPicks = newGearPicks()
     this.frame = []
     this.tabButtons = []
 
@@ -118,6 +120,10 @@ export class MenuScene extends Phaser.Scene {
     if (this.squadPanel) {
       this.squadPanel.destroy()
       this.squadPanel = this.createSquadPanel()
+    }
+    if (this.equipmentPanel) {
+      this.equipmentPanel.destroy()
+      this.equipmentPanel = this.createEquipmentPanel()
     }
   }
 
@@ -194,6 +200,7 @@ export class MenuScene extends Phaser.Scene {
     this.bagPicks = newBagPicks()
     this.squadPicks = newSquadPicks()
     this.keys.leaveQuestion()
+    this.gearPicks = newGearPicks()
     this.showTab(tab)
     this.drawTabs()
   }
@@ -208,13 +215,24 @@ export class MenuScene extends Phaser.Scene {
     return new SquadPanel(this, this.layout.page, this.layout.upright, this.squadPicks)
   }
 
+  private createEquipmentPanel(): EquipmentPanel {
+    return new EquipmentPanel(
+      this,
+      this.layout.page,
+      this.layout.upright,
+      this.gearPicks,
+      () => this.drawHeader(),
+      (x, y) => this.keys.moveTo(x, y),
+    )
+  }
+
   private showTab(tab: MenuTab): void {
     this.destroyPanels()
 
     if (tab === 'inventory') {
       this.inventoryPanel = this.createInventoryPanel()
     } else if (tab === 'equipment') {
-      this.equipmentPanel = new EquipmentPanel(this, 70, PANEL_START_Y)
+      this.equipmentPanel = this.createEquipmentPanel()
     } else if (tab === 'squad') {
       this.squadPanel = this.createSquadPanel()
     } else if (tab === 'bestiary') {
