@@ -1,6 +1,19 @@
 import { test, expect, type Page } from '@playwright/test'
 import { clickText, sceneBoxes, waitForScene } from './game-helpers'
-import { COMPUTER, SIDEWAYS, TABS, UPRIGHT, gameSize, hitButtons, nextStep, openMenuFromMap, readButtons, tapAt } from './menu-helpers'
+import {
+  COMPUTER,
+  SIDEWAYS,
+  TABS,
+  UPRIGHT,
+  gameSize,
+  giveMonsters,
+  hitButtons,
+  nextStep,
+  openMenuFromMap,
+  readButtons,
+  readSquad,
+  tapAt,
+} from './menu-helpers'
 
 /**
  * Intent: the menu has eight large picture tabs, down the left on a wide screen and in two rows at
@@ -229,6 +242,56 @@ for (const [name, device] of [
       expect(buttons).toBeGreaterThan(TABS.length)
       await tapButton(page, 'Close')
       await waitForScene(page, 'WorldScene')
+    })
+
+    test('reaches every squad button by touch, and a swipe along the shelf moves nobody', async ({ page }) => {
+      await openMenuFromMap(page, { items: [] })
+      const squad = ['One', 'Two', 'Three', 'Four'].map((nickname) => ({ species: 'mossbun', nickname }))
+      const resting = Array.from({ length: 8 }, (_, i) => ({ species: 'pebblit', nickname: `Rest ${i + 1}` }))
+      await giveMonsters(page, squad, resting)
+      const named = async (label: string) => (await hitButtons(page)).find((b) => b.label.includes(label))!
+      const tap = async (label: string) => {
+        const { left, top, width, height } = await named(label)
+        await tapAt(page, left + width / 2, top + height / 2)
+      }
+
+      // A finger drawn from the third tile to the first brings later monsters, and joins none
+      const middle = async (label: string) => {
+        const { left, top, width, height } = await named(label)
+        const box = (await page.locator('canvas').boundingBox())!
+        const scale = box.width / (await gameSize(page))[0]
+        return { x: box.x + (left + width / 2) * scale, y: box.y + (top + height / 2) * scale }
+      }
+      const [from, to] = [await middle('Rest 3'), await middle('Rest 1')]
+      const finger = await page.context().newCDPSession(page)
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [to] })
+      await finger.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await nextStep(page)
+      expect(await named('Rest 1')).toBeUndefined()
+      expect(await readSquad(page)).toEqual({
+        squad: ['One', 'Two', 'Three', 'Four'],
+        resting: resting.map((m) => m.nickname),
+      })
+
+      await tap('◀')
+      await tap('▶')
+      await tap('◀')
+      await tap('Rest 1')
+      await tap('Never mind')
+      await tap('Rest 2')
+      await tap('Three')
+      expect((await readSquad(page)).squad).toEqual(['One', 'Two', 'Rest 2', 'Four'])
+      await tap('One')
+      await tap('Nickname')
+      await tap('Back')
+      // One had a name, so the first press took it back
+      await tap('Mossbun')
+      await tap('Send to rest')
+      expect((await readSquad(page)).squad).toEqual(['Two', 'Rest 2', 'Four'])
+      // With room in the squad, one tap is enough
+      await tap('Rest 1')
+      expect((await readSquad(page)).squad).toEqual(['Two', 'Rest 2', 'Four', 'Rest 1'])
     })
   })
 }

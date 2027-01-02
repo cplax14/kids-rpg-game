@@ -5,11 +5,13 @@ import {
   TABS,
   UPRIGHT,
   allItemIds,
+  giveMonsters,
   hitButtons,
   nextStep,
   openMenuFromMap,
   readBag,
   readButtons,
+  readSquad,
   type Button,
 } from './menu-helpers'
 
@@ -117,6 +119,32 @@ for (const [name, device] of [
       }
     })
 
+    test('arrow keys alone reach every squad button and all fifty resting monsters', async ({ page }) => {
+      await openMenuFromMap(page, { items: [] })
+      const squad = ['One', 'Two', 'Three', 'Four'].map((nickname) => ({ species: 'mossbun', nickname }))
+      const resting = Array.from({ length: 50 }, (_, i) => ({ species: 'pebblit', nickname: `Rest ${i + 1}` }))
+      await giveMonsters(page, squad, resting)
+      // The cards, then a card that is open, then the swap with its Never mind
+      const expectAllReached = async (view: string) => {
+        const buttons = (await hitButtons(page)).map(({ label }) => label.replace('\n', ' '))
+        const reached = await walk(page, 'words')
+        expect(buttons.filter((button) => !reached.includes(button)), `not reached on ${view}`).toEqual([])
+        return reached
+      }
+      const reached = await expectAllReached('the cards')
+      expect(resting.filter(({ nickname }) => !reached.includes(nickname))).toEqual([])
+      await clickText(page, 'Two')
+      await nextStep(page)
+      await expectAllReached('an open card')
+      await clickText(page, 'Back')
+      await nextStep(page)
+      // The walk leaves the shelf wherever it ends, so any resting monster on show will do
+      const onShow = (await hitButtons(page)).find(({ label }) => label.startsWith('Rest '))!
+      await clickText(page, onShow.label)
+      await nextStep(page)
+      await expectAllReached('a swap')
+    })
+
     test('arrow keys alone reach all thirty kinds of a full bag', async ({ page }) => {
       await openMenuFromMap(page, { items: [] })
       const kinds = (await allItemIds(page)).slice(0, 30)
@@ -167,6 +195,40 @@ test('Enter presses, Escape goes back a step and then closes, and M opens and cl
   await nextStep(page)
   expect(await page.evaluate(() => (window as unknown as { game: Phaser.Game }).game.scene.isActive('MenuScene'))).toBe(true)
   await page.keyboard.press('m')
+  await waitForScene(page, 'WorldScene')
+})
+
+test('on Squad, Enter opens and swaps, and Escape goes back a step before closing', async ({ page }) => {
+  await openMenuFromMap(page, { items: [] })
+  await giveMonsters(
+    page,
+    ['One', 'Two', 'Three', 'Four'].map((nickname) => ({ species: 'mossbun', nickname })),
+    [{ species: 'pebblit', nickname: 'Pip' }],
+  )
+  const focus = async () => (await readButtons(page)).focus!.label
+  await arrow(page, 'ArrowDown')
+  expect(await focus()).toContain('One')
+  await arrow(page, 'ArrowRight')
+  await arrow(page, 'Enter')
+  // The ring goes to Back as a card opens, and to the card again as Escape closes it
+  expect(await focus()).toBe('Back')
+  await arrow(page, 'Escape')
+  expect(await focus()).toContain('Two')
+
+  await arrow(page, 'ArrowDown')
+  await arrow(page, 'Enter')
+  expect(await focus()).toContain('One')
+  await arrow(page, 'Escape')
+  expect(await focus()).toContain('Pip')
+  expect((await readSquad(page)).resting).toEqual(['Pip'])
+
+  await arrow(page, 'Enter')
+  await arrow(page, 'ArrowRight')
+  await arrow(page, 'ArrowRight')
+  await arrow(page, 'Enter')
+  expect(await readSquad(page)).toEqual({ squad: ['One', 'Two', 'Pip', 'Four'], resting: ['Three'] })
+
+  await page.keyboard.press('Escape')
   await waitForScene(page, 'WorldScene')
 })
 

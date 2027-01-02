@@ -1,5 +1,5 @@
 import { devices, type Page } from '@playwright/test'
-import { waitForScene, waitForTestExports } from './game-helpers'
+import { clickText, waitForScene, waitForTestExports } from './game-helpers'
 
 export const COMPUTER = { viewport: { width: 1280, height: 720 } }
 const phone = (width: number, height: number) => ({
@@ -164,3 +164,62 @@ export async function tapAt(page: Page, x: number, y: number): Promise<void> {
   await page.touchscreen.tap(left + x * scale, top + y * scale)
   await nextStep(page)
 }
+
+export interface SeededMonster {
+  readonly species: string
+  readonly nickname?: string
+  readonly level?: number
+  /** The health it has left. Full health unless given. */
+  readonly hp?: number
+  readonly maxHp?: number
+  readonly bond?: number
+  readonly experience?: number
+}
+
+/** Gives the open game these monsters, each one's id its nickname or species, and opens Squad anew. */
+export async function giveMonsters(
+  page: Page,
+  squad: SeededMonster[],
+  resting: SeededMonster[] = [],
+): Promise<void> {
+  await page.evaluate(
+    async ({ squad, resting }) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { game, __TEST_EXPORTS__ } = window as any
+      const { MonsterSystem, GameStateManager } = __TEST_EXPORTS__
+      const data = async (file: string) => (await fetch(`/assets/data/${file}`)).json()
+      MonsterSystem.loadSpeciesData(await data('monsters.json'))
+      MonsterSystem.loadAbilityData(await data('abilities.json'))
+      const make = (seed: SeededMonster) => {
+        const monster = MonsterSystem.createMonsterInstance(seed.species, seed.level ?? 5)
+        const maxHp = seed.maxHp ?? monster.stats.maxHp
+        return {
+          ...monster,
+          instanceId: seed.nickname ?? seed.species,
+          nickname: seed.nickname ?? null,
+          bondLevel: seed.bond ?? 0,
+          experience: seed.experience ?? 0,
+          stats: { ...monster.stats, maxHp, currentHp: seed.hp ?? maxHp },
+        }
+      }
+      GameStateManager.setGameState(game, {
+        ...GameStateManager.getGameState(game),
+        squad: squad.map(make),
+        monsterStorage: resting.map(make),
+      })
+    },
+    { squad, resting },
+  )
+  await clickText(page, 'Squad')
+  await nextStep(page)
+}
+
+/** Which monsters are in the squad and which rest, by id and in order. */
+export const readSquad = (page: Page): Promise<{ squad: string[]; resting: string[] }> =>
+  page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { game, __TEST_EXPORTS__ } = window as any
+    const { squad, monsterStorage } = __TEST_EXPORTS__.GameStateManager.getGameState(game)
+    const ids = (list: { instanceId: string }[]) => list.map((monster) => monster.instanceId)
+    return { squad: ids(squad), resting: ids(monsterStorage) }
+  })
