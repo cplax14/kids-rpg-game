@@ -14,7 +14,10 @@ const ARROWS: Record<string, Direction> = {
 export const ARROW_DATA = 'menuArrow'
 /** Set on what Enter must leave alone: a press at no place would move a slider. */
 export const NO_ENTER_DATA = 'menuNoEnter'
-/** Set on the button the ring goes to when a question opens. */
+/**
+ * Set on the button the ring goes to when a question opens. Where one question can follow another,
+ * each gives its own name, so the ring moves to the next one's button.
+ */
 export const FIRST_DATA = 'menuFirst'
 /** Set on the tabs and other buttons around a page, which the ring does not start on. */
 export const AROUND_DATA = 'menuAround'
@@ -44,7 +47,8 @@ export class MenuKeys {
   private spot: { x: number; y: number } | null = null
   /** Where the ring was before a question took it. */
   private before: { x: number; y: number } | null = null
-  private inQuestion = false
+  /** What the open question's button is marked with, or null with no question. */
+  private question: unknown = null
 
   constructor(scene: Phaser.Scene, options: MenuKeysOptions) {
     this.scene = scene
@@ -60,6 +64,11 @@ export class MenuKeys {
 
   getRing(): Phaser.GameObjects.Graphics {
     return this.ring
+  }
+
+  /** For a press that leaves the page: the ring stays by what was pressed when the question goes. */
+  leaveQuestion(): void {
+    this.question = null
   }
 
   private hide(): void {
@@ -156,12 +165,13 @@ export class MenuKeys {
   /** Keeps the ring on a button while pages are drawn again and questions open and close. */
   private settle(targets: Target[]): void {
     const first = targets.find((t) => t.getData(FIRST_DATA))
-    if (first && !this.inQuestion) {
-      this.inQuestion = true
+    const question: unknown = first?.getData(FIRST_DATA) ?? null
+    if (first && question !== this.question) {
+      this.question = question
       this.before = this.spot
       if (this.spot) this.setFocus(first)
-    } else if (!first && this.inQuestion) {
-      this.inQuestion = false
+    } else if (!first && this.question !== null) {
+      this.question = null
       this.spot = this.before
       this.focus = null
     }

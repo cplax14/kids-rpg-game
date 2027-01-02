@@ -5,11 +5,13 @@ import {
   TABS,
   UPRIGHT,
   allItemIds,
+  giveMonsters,
   hitButtons,
   nextStep,
   openMenuFromMap,
   readBag,
   readButtons,
+  readSquad,
   type Button,
 } from './menu-helpers'
 
@@ -117,6 +119,32 @@ for (const [name, device] of [
       }
     })
 
+    test('arrow keys alone reach every squad button and all fifty resting monsters', async ({ page }) => {
+      await openMenuFromMap(page, { items: [] })
+      const squad = ['One', 'Two', 'Three', 'Four'].map((nickname) => ({ species: 'mossbun', nickname }))
+      const resting = Array.from({ length: 50 }, (_, i) => ({ species: 'pebblit', nickname: `Rest ${i + 1}` }))
+      await giveMonsters(page, squad, resting)
+      // The cards, then a card that is open, then the swap with its Never mind
+      const expectAllReached = async (view: string) => {
+        const buttons = (await hitButtons(page)).map(({ label }) => label.replace('\n', ' '))
+        const reached = await walk(page, 'words')
+        expect(buttons.filter((button) => !reached.includes(button)), `not reached on ${view}`).toEqual([])
+        return reached
+      }
+      const reached = await expectAllReached('the cards')
+      expect(resting.filter(({ nickname }) => !reached.includes(nickname))).toEqual([])
+      await clickText(page, 'Two')
+      await nextStep(page)
+      await expectAllReached('an open card')
+      await clickText(page, 'Back')
+      await nextStep(page)
+      // The walk leaves the shelf wherever it ends, so any resting monster on show will do
+      const onShow = (await hitButtons(page)).find(({ label }) => label.startsWith('Rest '))!
+      await clickText(page, onShow.label)
+      await nextStep(page)
+      await expectAllReached('a swap')
+    })
+
     test('arrow keys alone reach all thirty kinds of a full bag', async ({ page }) => {
       await openMenuFromMap(page, { items: [] })
       const kinds = (await allItemIds(page)).slice(0, 30)
@@ -170,6 +198,61 @@ test('Enter presses, Escape goes back a step and then closes, and M opens and cl
   await waitForScene(page, 'WorldScene')
 })
 
+test('on Squad, Enter opens and swaps, and Escape goes back a step before closing', async ({ page }) => {
+  await openMenuFromMap(page, { items: [] })
+  await giveMonsters(
+    page,
+    ['One', 'Two', 'Three', 'Four'].map((nickname) => ({ species: 'mossbun', nickname })),
+    [{ species: 'pebblit', nickname: 'Pip' }],
+  )
+  const focus = async () => (await readButtons(page)).focus!.label
+  await arrow(page, 'ArrowDown')
+  expect(await focus()).toContain('One')
+  await arrow(page, 'ArrowRight')
+  await arrow(page, 'Enter')
+  // The ring goes to Back as a card opens, and to the card again as Escape closes it
+  expect(await focus()).toBe('Back')
+  await arrow(page, 'Escape')
+  expect(await focus()).toContain('Two')
+
+  await arrow(page, 'ArrowDown')
+  await arrow(page, 'Enter')
+  expect(await focus()).toContain('One')
+  await arrow(page, 'Escape')
+  expect(await focus()).toContain('Pip')
+  expect((await readSquad(page)).resting).toEqual(['Pip'])
+
+  await arrow(page, 'Enter')
+  await arrow(page, 'ArrowRight')
+  await arrow(page, 'ArrowRight')
+  await arrow(page, 'Enter')
+  expect(await readSquad(page)).toEqual({ squad: ['One', 'Two', 'Pip', 'Four'], resting: ['Three'] })
+
+  await page.keyboard.press('Escape')
+  await waitForScene(page, 'WorldScene')
+})
+
+test('on Squad, picking a resting monster from an open card takes the ring to the first card', async ({ page }) => {
+  await openMenuFromMap(page, { items: [] })
+  await giveMonsters(
+    page,
+    ['One', 'Two', 'Three', 'Four'].map((nickname) => ({ species: 'mossbun', nickname })),
+    Array.from({ length: 5 }, (_, i) => ({ species: 'pebblit', nickname: `Rest ${i + 1}` })),
+  )
+  const focus = async () => (await readButtons(page)).focus!.label
+  await arrow(page, 'ArrowDown')
+  await arrow(page, 'Enter')
+  expect(await focus()).toBe('Back')
+  // Down to the shelf and along it to its last tile
+  await arrow(page, 'ArrowDown')
+  for (let i = 0; i < 5 && !(await focus()).includes('Rest 5'); i++) await arrow(page, 'ArrowRight')
+  expect(await focus()).toContain('Rest 5')
+  await arrow(page, 'Enter')
+  expect(await focus()).toContain('One')
+  await arrow(page, 'Escape')
+  expect(await focus()).toContain('Rest 5')
+})
+
 test('Escape answers no to the Save page question, and only then closes the menu', async ({ page }) => {
   await openMenuFromMap(page, { items: [] })
   await clickText(page, 'Save')
@@ -191,3 +274,41 @@ test('Escape answers no to the Save page question, and only then closes the menu
   await page.keyboard.press('Escape')
   await waitForScene(page, 'WorldScene')
 })
+
+test('on Squad, a tab pressed with a card open or a swap waiting keeps the ring', async ({ page }) => {
+  await openMenuFromMap(page, { items: [] })
+  await giveMonsters(
+    page,
+    ['One', 'Two', 'Three', 'Four'].map((nickname) => ({ species: 'mossbun', nickname })),
+    [{ species: 'pebblit', nickname: 'Rest' }],
+  )
+  const focus = async () => (await readButtons(page)).focus!.label
+  const pressTab = async (tab: string) => {
+    // Left to the column of tabs, then down it from its top
+    for (let i = 0; i < 6 && !/Inventory|Equipment|Squad|Bestiary|Quests|Badges|Settings|Save/.test(await focus()); i++) {
+      await arrow(page, 'ArrowLeft')
+    }
+    for (let i = 0; i < 8 && !(await focus()).includes('Inventory'); i++) await arrow(page, 'ArrowUp')
+    for (let i = 0; i < 8 && !(await focus()).includes(tab); i++) await arrow(page, 'ArrowDown')
+    expect(await focus()).toContain(tab)
+    await arrow(page, 'Enter')
+    await expect.poll(focus).toContain(tab)
+  }
+
+  // The card
+  await arrow(page, 'ArrowDown')
+  await arrow(page, 'Enter')
+  expect(await focus()).toBe('Back')
+  await pressTab('Bestiary')
+
+  // The swap
+  for (let i = 0; i < 8 && !(await focus()).includes('Squad'); i++) await arrow(page, 'ArrowUp')
+  expect(await focus()).toContain('Squad')
+  await arrow(page, 'Enter')
+  for (let i = 0; i < 4 && !(await focus()).includes('Rest'); i++) await arrow(page, i ? 'ArrowDown' : 'ArrowRight')
+  expect(await focus()).toContain('Rest')
+  await arrow(page, 'Enter')
+  expect(await focus()).toContain('One')
+  await pressTab('Quests')
+})
+

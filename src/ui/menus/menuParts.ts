@@ -111,3 +111,30 @@ export function addItemPicture(scene: Phaser.Scene, x: number, y: number, itemId
   const { key, frame } = itemPicture(itemId)
   return scene.add.image(x, y, key, frame).setDisplaySize(size, size)
 }
+
+/** The least of a bar that shows while anything is left of what it counts. */
+const LEAST_FILL = 6
+
+/**
+ * A round-ended bar. The fill is the track's own shape cut off at its share, so however little is
+ * left, its color stays inside the track.
+ */
+export function drawBar(graphics: Phaser.GameObjects.Graphics, { x, y, width, height }: Area, share: number, color: number): void {
+  const radius = height / 2
+  graphics.fillStyle(MENU_COLORS.TRACK, 1)
+  graphics.fillRoundedRect(x, y, width, height, radius)
+  if (share <= 0) return
+
+  const end = x + Math.max(LEAST_FILL, width * Math.min(share, 1))
+  // Down the round right end and back up the left one, with nothing right of the cut
+  const points = Array.from({ length: 34 }, (_, i) => {
+    const turn = (Math.PI * (i % 17)) / 16 + (i < 17 ? -Math.PI / 2 : Math.PI / 2)
+    const middle = i < 17 ? x + width - radius : x + radius
+    return new Phaser.Math.Vector2(
+      Math.min(middle + radius * Math.cos(turn), end),
+      y + radius + radius * Math.sin(turn),
+    )
+  })
+  graphics.fillStyle(color, 1)
+  graphics.fillPoints(points, true)
+}

@@ -17,6 +17,8 @@ import {
   swapSquadPositions,
   moveToStorage,
   moveToSquad,
+  sendToRest,
+  swapWithStorage,
   applyBondBonus,
   applyPostBattleBond,
   createSquadCombatants,
@@ -516,5 +518,35 @@ describe('getAliveSquadMonsters', () => {
     const squad = [dead]
 
     expect(getAliveSquadMonsters(squad)).toHaveLength(0)
+  })
+})
+
+describe('resting and swapping', () => {
+  const ids = (monsters: ReadonlyArray<MonsterInstance>) => monsters.map((m) => m.instanceId)
+  const named = (...names: string[]) => names.map((instanceId) => createMockMonster({ instanceId }))
+
+  it('swaps a full squad monster and a resting one into each other\'s place', () => {
+    const result = swapWithStorage(named('a', 'b', 'c', 'd'), named('x', 'y'), 'b', 'y')!
+
+    expect(ids(result.squad)).toEqual(['a', 'y', 'c', 'd'])
+    expect(ids(result.storage)).toEqual(['x', 'b'])
+    expect([result.squad[1].isInSquad, result.storage[1].isInSquad]).toEqual([true, false])
+  })
+
+  it('moves nobody when either monster is not where it should be', () => {
+    expect(swapWithStorage(named('a'), named('x'), 'x', 'x')).toBeNull()
+    expect(swapWithStorage(named('a'), named('x'), 'a', 'a')).toBeNull()
+  })
+
+  it('sends a monster to rest first in the storage', () => {
+    const result = sendToRest(named('a', 'b'), named('x'), 'b')!
+
+    expect(ids(result.squad)).toEqual(['a'])
+    expect(ids(result.storage)).toEqual(['b', 'x'])
+    expect(result.storage[0].isInSquad).toBe(false)
+  })
+
+  it('keeps the last squad monster', () => {
+    expect(sendToRest(named('a'), [], 'a')).toBeNull()
   })
 })

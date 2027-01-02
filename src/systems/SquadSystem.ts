@@ -117,6 +117,43 @@ export function moveToSquad(
   return { squad: newSquad, storage: newStorage }
 }
 
+/** Sends a monster to rest, first in the storage. The squad's last monster stays. */
+export function sendToRest(
+  squad: ReadonlyArray<MonsterInstance>,
+  storage: ReadonlyArray<MonsterInstance>,
+  instanceId: string,
+): { squad: ReadonlyArray<MonsterInstance>; storage: ReadonlyArray<MonsterInstance> } | null {
+  const monster = squad.find((m) => m.instanceId === instanceId)
+  if (!monster || squad.length <= 1) {
+    return null
+  }
+
+  return {
+    squad: squad.filter((m) => m !== monster),
+    storage: [setMonsterInSquad(monster, false), ...storage],
+  }
+}
+
+/** A squad monster and a resting one change places, each taking the other's. */
+export function swapWithStorage(
+  squad: ReadonlyArray<MonsterInstance>,
+  storage: ReadonlyArray<MonsterInstance>,
+  squadId: string,
+  storageId: string,
+): { squad: ReadonlyArray<MonsterInstance>; storage: ReadonlyArray<MonsterInstance> } | null {
+  const leaving = squad.findIndex((m) => m.instanceId === squadId)
+  const joining = storage.findIndex((m) => m.instanceId === storageId)
+  if (leaving < 0 || joining < 0) {
+    return null
+  }
+
+  const newSquad = [...squad]
+  const newStorage = [...storage]
+  newSquad[leaving] = setMonsterInSquad(storage[joining], true)
+  newStorage[joining] = setMonsterInSquad(squad[leaving], false)
+  return { squad: newSquad, storage: newStorage }
+}
+
 // ── Bond System ──
 
 export function applyBondBonus(monster: MonsterInstance): CharacterStats {

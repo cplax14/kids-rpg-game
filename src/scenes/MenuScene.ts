@@ -3,7 +3,7 @@ import type { WorldScene } from './WorldScene'
 import { SCENE_KEYS, GAME_WIDTH, GAME_HEIGHT, DEPTH } from '../config'
 import { InventoryPanel, newBagPicks, type BagPicks } from '../ui/menus/InventoryPanel'
 import { EquipmentPanel } from '../ui/menus/EquipmentPanel'
-import { SquadPanel } from '../ui/menus/SquadPanel'
+import { SquadPanel, newSquadPicks, type SquadPicks } from '../ui/menus/SquadPanel'
 import { BestiaryPanel } from '../ui/menus/BestiaryPanel'
 import { SettingsPanel } from '../ui/menus/SettingsPanel'
 import { SaveLoadPanel } from '../ui/menus/SaveLoadPanel'
@@ -48,6 +48,7 @@ export class MenuScene extends Phaser.Scene {
   private oldPage!: Phaser.GameObjects.Container
   private layout: MenuLayout = menuLayout(false)
   private bagPicks: BagPicks = newBagPicks()
+  private squadPicks: SquadPicks = newSquadPicks()
   private keys!: MenuKeys
   private playTime: number = 0
 
@@ -62,6 +63,7 @@ export class MenuScene extends Phaser.Scene {
   create(): void {
     this.activeTab = 'inventory'
     this.bagPicks = newBagPicks()
+    this.squadPicks = newSquadPicks()
     this.frame = []
     this.tabButtons = []
 
@@ -112,6 +114,10 @@ export class MenuScene extends Phaser.Scene {
     if (this.inventoryPanel) {
       this.inventoryPanel.destroy()
       this.inventoryPanel = this.createInventoryPanel()
+    }
+    if (this.squadPanel) {
+      this.squadPanel.destroy()
+      this.squadPanel = this.createSquadPanel()
     }
   }
 
@@ -186,6 +192,8 @@ export class MenuScene extends Phaser.Scene {
   private openTab(tab: MenuTab): void {
     this.activeTab = tab
     this.bagPicks = newBagPicks()
+    this.squadPicks = newSquadPicks()
+    this.keys.leaveQuestion()
     this.showTab(tab)
     this.drawTabs()
   }
@@ -196,6 +204,10 @@ export class MenuScene extends Phaser.Scene {
     )
   }
 
+  private createSquadPanel(): SquadPanel {
+    return new SquadPanel(this, this.layout.page, this.layout.upright, this.squadPicks)
+  }
+
   private showTab(tab: MenuTab): void {
     this.destroyPanels()
 
@@ -204,7 +216,7 @@ export class MenuScene extends Phaser.Scene {
     } else if (tab === 'equipment') {
       this.equipmentPanel = new EquipmentPanel(this, 70, PANEL_START_Y)
     } else if (tab === 'squad') {
-      this.squadPanel = new SquadPanel(this, 70, PANEL_START_Y)
+      this.squadPanel = this.createSquadPanel()
     } else if (tab === 'bestiary') {
       this.bestiaryPanel = new BestiaryPanel(this, 70, PANEL_START_Y)
     } else if (tab === 'quests') {
@@ -294,7 +306,12 @@ export class MenuScene extends Phaser.Scene {
 
   /** Escape goes back a step before it closes the menu. */
   private back(): boolean {
-    return Boolean(this.inventoryPanel?.back() || this.settingsPanel?.back() || this.saveLoadPanel?.back())
+    return Boolean(
+      this.inventoryPanel?.back() ||
+        this.squadPanel?.back() ||
+        this.settingsPanel?.back() ||
+        this.saveLoadPanel?.back(),
+    )
   }
 
   private closeMenu(): void {
