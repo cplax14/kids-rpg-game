@@ -10,7 +10,15 @@ import {
   overlaps,
   readFrame,
 } from './game-helpers'
-import { giveMonsters, nextStep, openMenuFromMap, readSquad, type SeededMonster } from './menu-helpers'
+import {
+  giveMonsters,
+  hitButtons,
+  nextStep,
+  openMenuFromMap,
+  readButtons,
+  readSquad,
+  type SeededMonster,
+} from './menu-helpers'
 
 // Intent: the squad page shows each monster's picture, element, level and health on a card, swaps a
 // full squad in one step without losing or doubling a monster, and never rests the last one. Six
@@ -111,13 +119,28 @@ test('names a monster Fluffy from beside Send to rest, and takes the name back',
   expect(await names()).toEqual([null, null])
 })
 
-/** Words that run into each other, or off the menu, among those on the Squad page itself. */
+/**
+ * Words that run into each other or off the menu, or lie partly on a button, among those on the
+ * Squad page itself.
+ */
 async function crowded(page: Page): Promise<string[]> {
   // The page's own words, which stand inside the frame
   const words = (await menuBoxes(page)).filter(
     ({ text, left, top }) => text !== 'click area' && left > 170 && top > 115,
   )
+  const buttons = (await hitButtons(page)).map(({ label, left, top, width, height }) => ({
+    text: label,
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+  }))
+  const inside = (word: Area, box: Area) =>
+    word.left >= box.left && word.right <= box.right && word.top >= box.top && word.bottom <= box.bottom
   return words.flatMap((word, i) => [
+    ...buttons
+      .filter((button) => overlaps(word, button) && !inside(word, button))
+      .map((button) => `${word.text} partly on the button ${button.text}`),
     ...(word.right > 1268 || word.bottom > 708 ? [`${word.text} is off the page`] : []),
     ...words.slice(i + 1).filter((other) => overlaps(word, other)).map((other) => `${word.text} on ${other.text}`),
   ])
@@ -136,7 +159,12 @@ test('fits the longest name and six attacks on the card, the shelf, the open car
     })
   await openSquad(
     page,
-    [{ species: 'chimeradrake', level: 20 }, { species: longest.speciesId, level: 20 }, ...four.slice(0, 2)],
+    [
+      { species: 'chimeradrake', level: 20 },
+      { species: longest.speciesId, level: 20 },
+      { ...four[0], level: 6 },
+      four[1],
+    ],
     [{ species: longest.speciesId, nickname: longest.name }, { species: 'pebblit' }],
   )
   expect(await shown(page, longest.name)).toHaveLength(2)
@@ -144,6 +172,13 @@ test('fits the longest name and six attacks on the card, the shelf, the open car
 
   const known = await attacks()
   expect(known).toHaveLength(6)
+  // Three attacks, with the shelf at its tallest under them
+  await press(page, 'One')
+  // Tackle, Scratch and Heal, however they are set out
+  expect((await menuBoxes(page)).filter(({ text }) => /^Tackle\W+Scratch\W+Heal$/.test(text))).toHaveLength(1)
+  expect(await crowded(page)).toEqual([])
+  await press(page, 'Back')
+
   await press(page, 'Dragon Horn Tusk')
   expect(await shown(page, known.join(', '))).toHaveLength(1)
   expect(await crowded(page)).toEqual([])
@@ -232,4 +267,43 @@ test('draws the Resting heading so it stands out from the panel', async ({ page 
     },
   })
   expect(await contrastIn(picture)).toBeGreaterThan(4.5)
+})
+
+test('the second press of a double click does nothing to what the first one brought up', async ({ page }) => {
+  await openSquad(page, four, [{ species: 'pebblit', nickname: 'Pip' }, { species: 'flamepup', nickname: 'Ash' }])
+  const canvas = (await page.locator('canvas').boundingBox())!
+  const doubleClick = async (x: number, y: number) => {
+    await page.mouse.click(canvas.x + x, canvas.y + y)
+    await nextStep(page)
+    await page.mouse.click(canvas.x + x, canvas.y + y)
+    await nextStep(page)
+  }
+  const opened = async () => (await shown(page, 'Back')).length
+  const middle = async (words: string) => {
+    const [word] = await shown(page, words)
+    return [(word.left + word.right) / 2, (word.top + word.bottom) / 2] as const
+  }
+  const unchanged = { squad: ['One', 'Two', 'Three', 'Four'], resting: ['Pip', 'Ash'] }
+
+  // Where Nickname and Send to rest come up over the fourth card
+  await press(page, 'Four')
+  const places = [await middle('Nickname'), await middle('Send to rest')]
+  await press(page, 'Back')
+  for (const place of places) {
+    await page.waitForTimeout(600)
+    await doubleClick(...place)
+    expect(await opened()).toBe(1)
+    expect(await readSquad(page)).toEqual(unchanged)
+    expect(await shown(page, 'Fluffy')).toHaveLength(0)
+    await page.waitForTimeout(600)
+    // Back lies over the fourth card too, which stays shut
+    await doubleClick(...(await middle('Back')))
+    expect(await opened()).toBe(0)
+  }
+
+  // The last shelf tile, whose second press would fall on Never mind
+  await page.waitForTimeout(600)
+  await doubleClick(...(await middle('Ash')))
+  expect((await readButtons(page)).buttons.map(({ label }) => label)).toContain('Never mind')
+  expect(await readSquad(page)).toEqual(unchanged)
 })

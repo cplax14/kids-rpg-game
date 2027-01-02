@@ -47,6 +47,9 @@ const GLOW = 'squad-glow'
 const DRAG = 24
 /** A resting monster's picture is never smaller than this. */
 const LEAST_PICTURE = 64
+/** A second press this soon and this near after one that changed the page is part of a double click. */
+const DOUBLE_CLICK_MS = 500
+const SAME_SPOT = 60
 
 const ELEMENT_COLORS: Record<string, number> = {
   fire: 0xff8a80,
@@ -89,8 +92,15 @@ function grayed(scene: Phaser.Scene, key: string): string {
     const source = scene.textures.get(key).getSourceImage() as HTMLImageElement
     const texture = scene.textures.createCanvas(gray, source.width, source.height)!
     const context = texture.getContext()
-    context.filter = 'grayscale(1) brightness(0.75)'
     context.drawImage(source, 0, 0)
+    // Worked out here, since Safari leaves the canvas's own gray filter switched off
+    const picture = context.getImageData(0, 0, source.width, source.height)
+    const { data } = picture
+    for (let i = 0; i < data.length; i += 4) {
+      const light = 0.75 * (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2])
+      data.fill(light, i, i + 3)
+    }
+    context.putImageData(picture, 0, 0)
     texture.refresh()
   }
   return gray
@@ -107,6 +117,8 @@ export class SquadPanel {
   private tileStep = 0
   /** The resting monster a finger is down on, which joins when it lifts without dragging. */
   private held: string | null = null
+  /** The last press that changed what the page shows. */
+  private changed = { time: -Infinity, x: 0, y: 0 }
 
   constructor(scene: Phaser.Scene, area: Area, upright: boolean, picks: SquadPicks) {
     this.scene = scene
@@ -220,11 +232,11 @@ export class SquadPanel {
       this.scene,
       area,
       { fill: MENU_COLORS.TILE, edge: MENU_COLORS.TILE_BORDER },
-      () => (swapping ? this.swap(monster) : this.open(monster)),
+      this.once(() => (swapping ? this.swap(monster) : this.open(monster))),
       content,
     )
     // With a monster waiting to join, the ring goes to the cards
-    if (swapping && first) press.setData(FIRST_DATA, true)
+    if (swapping && first) press.setData(FIRST_DATA, 'swap')
     this.container.add(button)
   }
 
@@ -299,12 +311,15 @@ export class SquadPanel {
 
     const rightX = this.upright ? leftWidth + 32 : width - 332
     const rightWidth = width - 16 - rightX
-    this.drawAttacks(monster, rightX, rightWidth)
-
     const buttonTop = height - 16 - 82
-    const close = () => this.closeCard()
-    const nickname = () => this.toggleNickname(monster)
-    const rest = () => this.rest(monster)
+    // Down to the stats held upright, and to the upper buttons held wide
+    const attacksEnd = this.upright ? levelTop + 40 : buttonTop - 82 - 8
+    this.drawAttacks(monster, rightX, rightWidth, attacksEnd)
+
+    const close = this.once(() => this.closeCard())
+    // Pressing Nickname again and again is meant, so it changes nothing a later press is held against
+    const nickname = this.once(() => this.toggleNickname(monster), false)
+    const rest = this.once(() => this.rest(monster))
     if (this.upright) {
       const statsTop = levelTop + 40
       this.drawStats(monster, { x: 16, y: statsTop, width: width - 32, height: buttonTop - 6 - statsTop })
@@ -326,18 +341,17 @@ export class SquadPanel {
     }
   }
 
-  private drawAttacks(monster: MonsterInstance, x: number, width: number): void {
+  private drawAttacks(monster: MonsterInstance, x: number, width: number, bottom: number): void {
     const heading = addWords(this.scene, x, 14, 'Attacks', 24, { fontFamily: FONTS.HEADING, color: HEADING })
     this.container.add(heading)
     const attacks = monster.learnedAbilities.map(({ name }) => name)
-    // Three fit one under the other; more run on, to stay clear of the buttons
-    const words = attacks.length > 3 ? attacks.join(', ') : attacks.join('\n')
-    this.container.add(
-      addWords(this.scene, x, 48, words, attacks.length > 3 ? MIN_WORD : 24, {
-        wordWrap: { width },
-        lineSpacing: attacks.length > 3 ? 0 : 4,
-      }),
-    )
+    // Up to three stand one under the other where there is room; otherwise they run on
+    let words = addWords(this.scene, x, 48, attacks.join('\n'), 24, { wordWrap: { width }, lineSpacing: 4 })
+    if (attacks.length > 3 || words.y + words.height > bottom) {
+      words.destroy()
+      words = addWords(this.scene, x, 48, attacks.join(', '), MIN_WORD, { wordWrap: { width } })
+    }
+    this.container.add(words)
   }
 
   private drawStats(monster: MonsterInstance, area: Area): void {
@@ -394,7 +408,7 @@ export class SquadPanel {
     }).setOrigin(0.5)
     const { button, press } = addButton(this.scene, area, { fill: 0x2e9e46, edge: 0x8ef0a0 }, onPress, [words])
     // The ring comes here as a card opens, and goes back to the card as it closes
-    press.setData(FIRST_DATA, true)
+    press.setData(FIRST_DATA, 'card')
     this.container.add(button)
   }
 
@@ -485,7 +499,7 @@ export class SquadPanel {
         this.scene,
         { x: width - buttonWidth - 16, y: top + (height - 82) / 2, width: buttonWidth, height: 82 },
         { fill: MENU_COLORS.TILE, edge: MENU_COLORS.QUIET },
-        () => this.cancelSwap(),
+        this.once(() => this.cancelSwap()),
         [words],
       ).button,
     )
@@ -584,7 +598,10 @@ export class SquadPanel {
     const inside = downX >= shelf.x && downX <= shelf.x + shelf.width && downY >= shelf.y && downY <= shelf.y + shelf.height
     if (!inside) return
     if (Math.hypot(upX - downX, upY - downY) < DRAG) {
-      if (held) this.join(held)
+      if (held && !this.isSecondPress(pointer)) {
+        this.mark(pointer)
+        this.join(held)
+      }
     } else {
       this.scroll(Math.round((downX - upX) / this.tileStep))
     }
@@ -597,6 +614,32 @@ export class SquadPanel {
     this.picks.first = first
     this.draw()
     return true
+  }
+
+  // ── Double clicks ──
+
+  /**
+   * A press that the second half of a double click cannot reach, since the first half may have put
+   * this button under the pointer. The keyboard's presses are never part of one.
+   */
+  private once(action: () => void, changesPage = true): () => void {
+    return () => {
+      const pointer = this.scene.input.activePointer
+      if (pointer.isDown) {
+        if (this.isSecondPress(pointer)) return
+        if (changesPage) this.mark(pointer)
+      }
+      action()
+    }
+  }
+
+  private isSecondPress({ downTime, downX, downY }: Phaser.Input.Pointer): boolean {
+    const { time, x, y } = this.changed
+    return downTime - time < DOUBLE_CLICK_MS && Math.hypot(downX - x, downY - y) < SAME_SPOT
+  }
+
+  private mark({ downTime, downX, downY }: Phaser.Input.Pointer): void {
+    this.changed = { time: downTime, x: downX, y: downY }
   }
 
   // ── Moves ──

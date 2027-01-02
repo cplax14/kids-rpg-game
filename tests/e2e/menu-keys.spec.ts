@@ -232,6 +232,27 @@ test('on Squad, Enter opens and swaps, and Escape goes back a step before closin
   await waitForScene(page, 'WorldScene')
 })
 
+test('on Squad, picking a resting monster from an open card takes the ring to the first card', async ({ page }) => {
+  await openMenuFromMap(page, { items: [] })
+  await giveMonsters(
+    page,
+    ['One', 'Two', 'Three', 'Four'].map((nickname) => ({ species: 'mossbun', nickname })),
+    Array.from({ length: 5 }, (_, i) => ({ species: 'pebblit', nickname: `Rest ${i + 1}` })),
+  )
+  const focus = async () => (await readButtons(page)).focus!.label
+  await arrow(page, 'ArrowDown')
+  await arrow(page, 'Enter')
+  expect(await focus()).toBe('Back')
+  // Down to the shelf and along it to its last tile
+  await arrow(page, 'ArrowDown')
+  for (let i = 0; i < 5 && !(await focus()).includes('Rest 5'); i++) await arrow(page, 'ArrowRight')
+  expect(await focus()).toContain('Rest 5')
+  await arrow(page, 'Enter')
+  expect(await focus()).toContain('One')
+  await arrow(page, 'Escape')
+  expect(await focus()).toContain('Rest 5')
+})
+
 test('Escape answers no to the Save page question, and only then closes the menu', async ({ page }) => {
   await openMenuFromMap(page, { items: [] })
   await clickText(page, 'Save')
