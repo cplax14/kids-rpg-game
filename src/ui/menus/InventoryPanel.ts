@@ -362,7 +362,7 @@ export class InventoryPanel {
     const use = this.useButton(slot, { x: area.x, y: useTop, width: area.width, height: 84 })
     const buttonsTop = use ? useTop : drop ? area.height - 82 : area.height
     const texts = this.detailWords(slot, area.width)
-    // The picture takes the room the words and buttons leave, in steps that keep its pixels even
+    // The picture takes the room the words and buttons leave, in steps of 16
     const room = buttonsTop - InventoryPanel.heightOf(texts) - 24
     const size = Phaser.Math.Clamp(Math.floor(room / 16) * 16, 64, 192)
     const middle = area.x + area.width / 2

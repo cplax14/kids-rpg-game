@@ -188,7 +188,7 @@ export class EquipmentPanel {
     this.container.add(button)
   }
 
-  /** The largest picture that fits the room, in steps that keep its pixels even. */
+  /** The largest picture that fits the room, in steps of 16. */
   private pictureSize(room: number): number {
     return Phaser.Math.Clamp(Math.floor(room / 16) * 16, 48, 80)
   }
@@ -264,7 +264,7 @@ export class EquipmentPanel {
     const picture = addItemPicture(this.scene, area.width / 2, space + size / 2, piece.equipmentId, size)
     const content: Phaser.GameObjects.GameObject[] = [picture, name]
     if (tooHigh) {
-      picture.setAlpha(0.4)
+      picture.setAlpha(0.7)
       const level = addWords(this.scene, 13, 8, `Lv ${piece.levelRequirement}`, 22, { color: '#ffcf8a' })
       const back = this.scene.add.graphics()
       back.fillStyle(MENU_COLORS.TRACK, 1)
