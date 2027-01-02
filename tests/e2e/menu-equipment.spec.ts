@@ -207,6 +207,12 @@ test.describe('on a computer', () => {
     // A second Enter on the slot takes nothing off
     await press('Enter')
     expect(await shown(page)).toContain('Take off')
+    // Longer than a double press
+    await page.waitForTimeout(600)
+    await go('ArrowRight', 'Take off')
+    await press('Enter')
+    expect(await shown(page)).toContain('Wooden Sword is back in your bag.')
+    expect(await focus()).toBe('Weapon Empty')
   })
 })
 
