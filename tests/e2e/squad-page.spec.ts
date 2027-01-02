@@ -8,6 +8,7 @@ import {
   longestNamedMonster,
   menuBoxes,
   overlaps,
+  pressAtTime,
   readFrame,
 } from './game-helpers'
 import {
@@ -269,41 +270,51 @@ test('draws the Resting heading so it stands out from the panel', async ({ page 
   expect(await contrastIn(picture)).toBeGreaterThan(4.5)
 })
 
+/** Two presses on one place, as close together as a double click or double tap makes them. */
+async function doubleClick(page: Page, place: Area): Promise<void> {
+  const now = await page.evaluate(() => performance.now())
+  await pressAtTime(page, place, now)
+  await pressAtTime(page, place, now + 100)
+  await nextStep(page)
+}
+
+async function wordsAt(page: Page, words: string): Promise<Area> {
+  const [word] = await shown(page, words)
+  return word
+}
+
 test('the second press of a double click does nothing to what the first one brought up', async ({ page }) => {
-  await openSquad(page, four, [{ species: 'pebblit', nickname: 'Pip' }, { species: 'flamepup', nickname: 'Ash' }])
-  const canvas = (await page.locator('canvas').boundingBox())!
-  const doubleClick = async (x: number, y: number) => {
-    await page.mouse.click(canvas.x + x, canvas.y + y)
-    await nextStep(page)
-    await page.mouse.click(canvas.x + x, canvas.y + y)
-    await nextStep(page)
-  }
+  const resting = ['Pip', 'Ash', 'Bo', 'Cy', 'Dee']
+  await openSquad(page, four, resting.map((nickname) => ({ species: 'pebblit', nickname })))
   const opened = async () => (await shown(page, 'Back')).length
-  const middle = async (words: string) => {
-    const [word] = await shown(page, words)
-    return [(word.left + word.right) / 2, (word.top + word.bottom) / 2] as const
-  }
-  const unchanged = { squad: ['One', 'Two', 'Three', 'Four'], resting: ['Pip', 'Ash'] }
+  const unchanged = { squad: ['One', 'Two', 'Three', 'Four'], resting }
 
   // Where Nickname and Send to rest come up over the fourth card
   await press(page, 'Four')
-  const places = [await middle('Nickname'), await middle('Send to rest')]
+  const places = [await wordsAt(page, 'Nickname'), await wordsAt(page, 'Send to rest')]
   await press(page, 'Back')
   for (const place of places) {
     await page.waitForTimeout(600)
-    await doubleClick(...place)
+    await doubleClick(page, place)
     expect(await opened()).toBe(1)
     expect(await readSquad(page)).toEqual(unchanged)
     expect(await shown(page, 'Fluffy')).toHaveLength(0)
     await page.waitForTimeout(600)
     // Back lies over the fourth card too, which stays shut
-    await doubleClick(...(await middle('Back')))
+    await doubleClick(page, await wordsAt(page, 'Back'))
     expect(await opened()).toBe(0)
   }
 
-  // The last shelf tile, whose second press would fall on Never mind
+  // The fifth shelf tile, whose second press would fall on Never mind
   await page.waitForTimeout(600)
-  await doubleClick(...(await middle('Ash')))
+  await doubleClick(page, await wordsAt(page, 'Dee'))
   expect((await readButtons(page)).buttons.map(({ label }) => label)).toContain('Never mind')
   expect(await readSquad(page)).toEqual(unchanged)
+})
+
+test('a double click on a resting monster brings in that one alone', async ({ page }) => {
+  await openSquad(page, four.slice(0, 2), [{ species: 'pebblit', nickname: 'Pip' }, { species: 'flamepup', nickname: 'Ash' }])
+  // Ash moves into Pip's place under the second press
+  await doubleClick(page, await wordsAt(page, 'Pip'))
+  expect(await readSquad(page)).toEqual({ squad: ['One', 'Two', 'Pip'], resting: ['Ash'] })
 })

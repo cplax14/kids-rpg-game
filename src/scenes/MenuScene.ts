@@ -193,6 +193,7 @@ export class MenuScene extends Phaser.Scene {
     this.activeTab = tab
     this.bagPicks = newBagPicks()
     this.squadPicks = newSquadPicks()
+    this.keys.leaveQuestion()
     this.showTab(tab)
     this.drawTabs()
   }

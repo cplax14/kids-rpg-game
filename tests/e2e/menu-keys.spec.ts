@@ -274,3 +274,41 @@ test('Escape answers no to the Save page question, and only then closes the menu
   await page.keyboard.press('Escape')
   await waitForScene(page, 'WorldScene')
 })
+
+test('on Squad, a tab pressed with a card open or a swap waiting keeps the ring', async ({ page }) => {
+  await openMenuFromMap(page, { items: [] })
+  await giveMonsters(
+    page,
+    ['One', 'Two', 'Three', 'Four'].map((nickname) => ({ species: 'mossbun', nickname })),
+    [{ species: 'pebblit', nickname: 'Rest' }],
+  )
+  const focus = async () => (await readButtons(page)).focus!.label
+  const pressTab = async (tab: string) => {
+    // Left to the column of tabs, then down it from its top
+    for (let i = 0; i < 6 && !/Inventory|Equipment|Squad|Bestiary|Quests|Badges|Settings|Save/.test(await focus()); i++) {
+      await arrow(page, 'ArrowLeft')
+    }
+    for (let i = 0; i < 8 && !(await focus()).includes('Inventory'); i++) await arrow(page, 'ArrowUp')
+    for (let i = 0; i < 8 && !(await focus()).includes(tab); i++) await arrow(page, 'ArrowDown')
+    expect(await focus()).toContain(tab)
+    await arrow(page, 'Enter')
+    await expect.poll(focus).toContain(tab)
+  }
+
+  // The card
+  await arrow(page, 'ArrowDown')
+  await arrow(page, 'Enter')
+  expect(await focus()).toBe('Back')
+  await pressTab('Bestiary')
+
+  // The swap
+  for (let i = 0; i < 8 && !(await focus()).includes('Squad'); i++) await arrow(page, 'ArrowUp')
+  expect(await focus()).toContain('Squad')
+  await arrow(page, 'Enter')
+  for (let i = 0; i < 4 && !(await focus()).includes('Rest'); i++) await arrow(page, i ? 'ArrowDown' : 'ArrowRight')
+  expect(await focus()).toContain('Rest')
+  await arrow(page, 'Enter')
+  expect(await focus()).toContain('One')
+  await pressTab('Quests')
+})
+

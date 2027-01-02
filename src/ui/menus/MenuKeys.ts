@@ -66,6 +66,11 @@ export class MenuKeys {
     return this.ring
   }
 
+  /** For a press that leaves the page: the ring stays by what was pressed when the question goes. */
+  leaveQuestion(): void {
+    this.question = null
+  }
+
   private hide(): void {
     this.setFocus(null)
     this.spot = null
